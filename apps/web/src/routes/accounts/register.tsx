@@ -1,0 +1,542 @@
+/** The account register (`/accounts/$accountId`) and the all-accounts view (`/accounts`). */
+import {
+  ActionIcon,
+  Alert,
+  Badge,
+  Box,
+  Button,
+  Card,
+  Group,
+  Menu,
+  Paper,
+  Stack,
+  Switch,
+  Table,
+  Text,
+  TextInput,
+  Title,
+  Tooltip,
+} from "@mantine/core";
+import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
+import {
+  IconCircleCheck,
+  IconCircleDashed,
+  IconDotsVertical,
+  IconSearch,
+} from "@tabler/icons-react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { type KeyboardEvent, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useFormat } from "../../i18n/format.ts";
+import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { AccountDialog } from "./account-dialog.tsx";
+import {
+  type Account,
+  ApiError,
+  accountsQuery,
+  entryCategoriesQuery,
+  payeesQuery,
+  type TransactionInput,
+  type TransactionRow,
+  toReviewCountQuery,
+  transactionsQuery,
+  useAccountMutations,
+  useCreateTransaction,
+  useDeleteTransaction,
+  useUpdateTransaction,
+} from "./queries.ts";
+import { TransactionForm } from "./transaction-form.tsx";
+
+export function RegisterPage() {
+  const { t } = useTranslation();
+  const { money, calendarDate } = useFormat();
+  const budgetId = useBudgetId();
+  const budget = useCurrentBudget();
+  const { accountId } = useParams({ strict: false }) as { accountId?: string };
+  const canEdit = budget?.role !== "viewer";
+  const currency = budget?.currency ?? "EUR";
+  const wide = useMediaQuery("(min-width: 62em)");
+
+  const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebouncedValue(search.trim(), 250);
+  const [review, setReview] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [restore, setRestore] = useState<{ nonce: number; input: TransactionInput }>();
+
+  // Closed accounts are only listed on request, but we still need the one we're looking at.
+  const accounts = useQuery(accountsQuery(budgetId, true));
+  const categories = useQuery(entryCategoriesQuery(budgetId));
+  const payees = useQuery(payeesQuery(budgetId));
+  const toReview = useQuery(toReviewCountQuery(budgetId));
+  const account = accounts.data?.accounts.find((a) => a.id === accountId);
+
+  const filters = {
+    accountId,
+    uncategorized: review || undefined,
+    q: debouncedSearch || undefined,
+  };
+  const list = useInfiniteQuery(transactionsQuery(budgetId, filters));
+  const rows = useMemo(() => list.data?.pages.flatMap((p) => p.transactions) ?? [], [list.data]);
+
+  const create = useCreateTransaction(budgetId);
+  const update = useUpdateTransaction(budgetId);
+  const remove = useDeleteTransaction(budgetId);
+
+  const categoryNames = useMemo(() => {
+    const names = new Map<string, string>();
+    if (categories.data) {
+      names.set(categories.data.income.id, t("transactions.readyToAssign"));
+      for (const group of categories.data.groups) {
+        for (const c of group.categories) names.set(c.id, c.name);
+      }
+    }
+    return names;
+  }, [categories.data, t]);
+  const accountById = useMemo(
+    () => new Map((accounts.data?.accounts ?? []).map((a) => [a.id, a])),
+    [accounts.data],
+  );
+  const selectable = (accounts.data?.accounts ?? []).filter((a) => !a.closedAt);
+
+  const fail = (message: string) => setProblem(message);
+  const submitNew = (input: TransactionInput) => {
+    setProblem(null);
+    create.mutate(input, {
+      onError: () => {
+        fail(t("transactions.saveFailed"));
+        setRestore({ nonce: Date.now(), input });
+      },
+    });
+  };
+  const submitEdit = (row: TransactionRow, input: TransactionInput) => {
+    setProblem(null);
+    setEditingId(null);
+    update.mutate(
+      { id: row.id, patch: input },
+      { onError: () => fail(t("transactions.saveFailed")) },
+    );
+  };
+  const toggleCleared = (row: TransactionRow) =>
+    update.mutate(
+      { id: row.id, patch: { cleared: row.cleared === "uncleared" } },
+      { onError: () => fail(t("transactions.saveFailed")) },
+    );
+  const deleteRow = (row: TransactionRow) => {
+    setProblem(null);
+    setEditingId(null);
+    remove.mutate(row.id, { onError: () => fail(t("transactions.deleteFailed")) });
+  };
+
+  if (accountId && accounts.isSuccess && !account) {
+    return <Alert color="yellow">{t("accounts.notFound")}</Alert>;
+  }
+  if (!budget) return null;
+
+  const formAccounts = account && !account.closedAt ? [account] : selectable;
+  const entryDisabled = (account?.closedAt ?? null) !== null || selectable.length === 0;
+
+  const renderRow = (row: TransactionRow) => {
+    const rowAccount = accountById.get(row.accountId);
+    const needsReview =
+      row.categoryId === null && !row.isTransfer && (rowAccount?.onBudget ?? true);
+    if (editingId === row.id) {
+      return (
+        <Paper key={row.id} withBorder p="sm" radius="sm">
+          <TransactionForm
+            mode="edit"
+            autoFocus
+            currency={currency}
+            accounts={rowAccount ? uniqueAccounts(selectable, rowAccount) : selectable}
+            categories={categories.data}
+            payees={payees.data?.payees ?? []}
+            defaultAccountId={undefined}
+            showAccount
+            initial={row}
+            onSubmit={(input) => submitEdit(row, input)}
+            onCancel={() => setEditingId(null)}
+            onDelete={() => deleteRow(row)}
+          />
+        </Paper>
+      );
+    }
+    return (
+      <TransactionLine
+        key={row.id}
+        row={row}
+        wide={Boolean(wide)}
+        showAccount={!accountId}
+        needsReview={needsReview}
+        categoryName={row.categoryId ? categoryNames.get(row.categoryId) : undefined}
+        canEdit={canEdit}
+        dateLabel={calendarDate(row.date)}
+        outflow={row.amount < 0 ? money(-row.amount, currency) : ""}
+        inflow={row.amount >= 0 ? money(row.amount, currency) : ""}
+        onEdit={() => setEditingId(row.id)}
+        onToggleCleared={() => toggleCleared(row)}
+      />
+    );
+  };
+
+  return (
+    <Stack gap="md">
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <div>
+          <Title order={3}>{account?.name ?? t("accounts.all")}</Title>
+          {account && (
+            <Group gap="md">
+              <Text size="sm">
+                {t("accounts.balance")}: <b>{money(account.balance, currency)}</b>
+              </Text>
+              <Text size="sm" c="dimmed">
+                {t("accounts.clearedBalance")}: {money(account.clearedBalance, currency)}
+              </Text>
+              {account.closedAt && (
+                <Badge variant="light" color="gray">
+                  {t("accounts.closed")}
+                </Badge>
+              )}
+            </Group>
+          )}
+        </div>
+        {account && canEdit && (
+          <AccountMenu budgetId={budgetId} account={account} currency={currency} />
+        )}
+      </Group>
+
+      {canEdit && !entryDisabled && (
+        <Card withBorder padding="sm" radius="md">
+          <TransactionForm
+            mode="new"
+            currency={currency}
+            accounts={formAccounts}
+            categories={categories.data}
+            payees={payees.data?.payees ?? []}
+            defaultAccountId={accountId ?? selectable[0]?.id}
+            showAccount={!accountId}
+            restore={restore}
+            onSubmit={submitNew}
+          />
+        </Card>
+      )}
+
+      {problem && (
+        <Alert color="red" withCloseButton onClose={() => setProblem(null)}>
+          {problem}
+        </Alert>
+      )}
+
+      <Group gap="md" align="flex-end">
+        <TextInput
+          style={{ flex: "1 1 220px" }}
+          leftSection={<IconSearch size={16} />}
+          placeholder={t("transactions.search")}
+          aria-label={t("transactions.search")}
+          value={search}
+          onChange={(e) => setSearch(e.currentTarget.value)}
+        />
+        <Switch
+          label={
+            <Group gap={6}>
+              {t("transactions.review")}
+              {toReview.data && toReview.data.count > 0 && (
+                <Badge size="sm" color="yellow">
+                  {toReview.data.count}
+                </Badge>
+              )}
+            </Group>
+          }
+          checked={review}
+          onChange={(e) => setReview(e.currentTarget.checked)}
+        />
+      </Group>
+
+      {list.isError && <Alert color="red">{t("transactions.loadFailed")}</Alert>}
+      {list.isSuccess && rows.length === 0 && (
+        <Text c="dimmed" ta="center" py="xl">
+          {search || review ? t("transactions.emptyFiltered") : t("transactions.empty")}
+        </Text>
+      )}
+      {rows.length > 0 &&
+        (wide ? (
+          <Table verticalSpacing={6} highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th w={120}>{t("transactions.date")}</Table.Th>
+                {!accountId && <Table.Th>{t("transactions.account")}</Table.Th>}
+                <Table.Th>{t("transactions.payee")}</Table.Th>
+                <Table.Th>{t("transactions.category")}</Table.Th>
+                <Table.Th>{t("transactions.memo")}</Table.Th>
+                <Table.Th ta="right">{t("transactions.outflow")}</Table.Th>
+                <Table.Th ta="right">{t("transactions.inflow")}</Table.Th>
+                <Table.Th w={44} />
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {rows.map((row) =>
+                editingId === row.id ? (
+                  <Table.Tr key={row.id}>
+                    <Table.Td colSpan={accountId ? 7 : 8}>{renderRow(row)}</Table.Td>
+                  </Table.Tr>
+                ) : (
+                  renderRow(row)
+                ),
+              )}
+            </Table.Tbody>
+          </Table>
+        ) : (
+          <Stack gap="xs">{rows.map(renderRow)}</Stack>
+        ))}
+      {list.hasNextPage && (
+        <Group justify="center">
+          <Button
+            variant="default"
+            loading={list.isFetchingNextPage}
+            onClick={() => list.fetchNextPage()}
+          >
+            {t("transactions.loadMore")}
+          </Button>
+        </Group>
+      )}
+    </Stack>
+  );
+}
+
+function uniqueAccounts(list: Account[], current: Account) {
+  return list.some((a) => a.id === current.id) ? list : [...list, current];
+}
+
+/** One transaction as a table row (wide screens) or a compact card (phones). */
+function TransactionLine({
+  row,
+  wide,
+  showAccount,
+  needsReview,
+  categoryName,
+  canEdit,
+  dateLabel,
+  outflow,
+  inflow,
+  onEdit,
+  onToggleCleared,
+}: {
+  row: TransactionRow;
+  wide: boolean;
+  showAccount: boolean;
+  needsReview: boolean;
+  categoryName: string | undefined;
+  canEdit: boolean;
+  dateLabel: string;
+  outflow: string;
+  inflow: string;
+  onEdit: () => void;
+  onToggleCleared: () => void;
+}) {
+  const { t } = useTranslation();
+  const pending = row.id.startsWith("pending-");
+  const cleared = row.cleared !== "uncleared";
+  const highlight = needsReview ? "var(--mantine-color-yellow-light)" : undefined;
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "Enter" && canEdit && !pending) {
+      event.preventDefault();
+      onEdit();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const sibling =
+        event.key === "ArrowDown"
+          ? event.currentTarget.nextElementSibling
+          : event.currentTarget.previousElementSibling;
+      if (sibling instanceof HTMLElement) sibling.focus();
+    }
+  };
+
+  const clearedButton = (
+    <Tooltip label={cleared ? t("transactions.markUncleared") : t("transactions.markCleared")}>
+      <ActionIcon
+        variant="subtle"
+        color={cleared ? "teal" : "gray"}
+        disabled={!canEdit || pending || row.cleared === "reconciled"}
+        aria-pressed={cleared}
+        aria-label={t("transactions.cleared")}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleCleared();
+        }}
+      >
+        {cleared ? <IconCircleCheck size={18} /> : <IconCircleDashed size={18} />}
+      </ActionIcon>
+    </Tooltip>
+  );
+  const category = row.categoryId ? (
+    categoryName
+  ) : needsReview ? (
+    <Text span c="orange" fs="italic" size="sm">
+      {t("transactions.uncategorized")}
+    </Text>
+  ) : null;
+
+  if (wide) {
+    return (
+      <Table.Tr
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        onDoubleClick={canEdit && !pending ? onEdit : undefined}
+        style={{ background: highlight, opacity: pending ? 0.6 : 1 }}
+      >
+        <Table.Td>{dateLabel}</Table.Td>
+        {showAccount && <Table.Td>{row.accountName}</Table.Td>}
+        <Table.Td>{row.payeeName}</Table.Td>
+        <Table.Td>{category}</Table.Td>
+        <Table.Td c="dimmed">{row.memo}</Table.Td>
+        <Table.Td ta="right">{outflow}</Table.Td>
+        <Table.Td ta="right">{inflow}</Table.Td>
+        <Table.Td>{clearedButton}</Table.Td>
+      </Table.Tr>
+    );
+  }
+  return (
+    <Paper
+      withBorder
+      p="sm"
+      radius="sm"
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      onClick={canEdit && !pending ? onEdit : undefined}
+      style={{ background: highlight, opacity: pending ? 0.6 : 1 }}
+    >
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <Box style={{ minWidth: 0 }}>
+          <Text fw={500} truncate>
+            {row.payeeName || row.memo || "–"}
+          </Text>
+          <Text size="xs" c="dimmed">
+            {dateLabel}
+            {showAccount && ` · ${row.accountName}`}
+          </Text>
+          {category && <Text size="sm">{category}</Text>}
+          {row.payeeName && row.memo && (
+            <Text size="xs" c="dimmed" truncate>
+              {row.memo}
+            </Text>
+          )}
+        </Box>
+        <Group gap={4} wrap="nowrap">
+          <Text fw={500} {...(row.amount >= 0 && { c: "teal" })}>
+            {outflow ? `−${outflow}` : inflow}
+          </Text>
+          {clearedButton}
+        </Group>
+      </Group>
+    </Paper>
+  );
+}
+
+function AccountMenu({
+  budgetId,
+  account,
+  currency,
+}: {
+  budgetId: string;
+  account: Account;
+  currency: string;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const mutations = useAccountMutations(budgetId);
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (action: () => Promise<unknown>, then?: () => Promise<void>) => {
+    setError(null);
+    try {
+      await action();
+      await then?.();
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.code === "has_transactions"
+          ? t("accounts.menu.hasTransactions")
+          : t("accounts.menu.failed"),
+      );
+    }
+    setConfirmDelete(false);
+  };
+
+  return (
+    <>
+      <Menu position="bottom-end" withinPortal>
+        <Menu.Target>
+          <ActionIcon variant="subtle" color="gray" aria-label={t("accounts.menu.edit")}>
+            <IconDotsVertical size={18} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Item onClick={() => setEditing(true)}>{t("accounts.menu.edit")}</Menu.Item>
+          {account.closedAt ? (
+            <Menu.Item onClick={() => run(() => mutations.reopen.mutateAsync(account.id))}>
+              {t("accounts.menu.reopen")}
+            </Menu.Item>
+          ) : (
+            <Menu.Item onClick={() => run(() => mutations.close.mutateAsync(account.id))}>
+              {t("accounts.menu.close")}
+            </Menu.Item>
+          )}
+          <Menu.Item color="red" onClick={() => setConfirmDelete(true)}>
+            {t("accounts.menu.delete")}
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+      {editing && (
+        <AccountDialog
+          budgetId={budgetId}
+          currency={currency}
+          account={account}
+          opened
+          onClose={() => setEditing(false)}
+        />
+      )}
+      {(confirmDelete || error) && (
+        <Alert
+          color="red"
+          pos="fixed"
+          bottom={16}
+          right={16}
+          style={{ zIndex: 300, maxWidth: 360 }}
+          withCloseButton
+          onClose={() => {
+            setConfirmDelete(false);
+            setError(null);
+          }}
+        >
+          {confirmDelete ? (
+            <Stack gap="xs">
+              <Text size="sm">{t("accounts.menu.deleteConfirm", { name: account.name })}</Text>
+              <Group>
+                <Button
+                  color="red"
+                  size="xs"
+                  onClick={() =>
+                    run(
+                      () => mutations.remove.mutateAsync(account.id),
+                      () => navigate({ to: "/budgets/$budgetId/accounts", params: { budgetId } }),
+                    )
+                  }
+                >
+                  {t("accounts.menu.delete")}
+                </Button>
+                <Button size="xs" variant="default" onClick={() => setConfirmDelete(false)}>
+                  {t("accounts.menu.cancel")}
+                </Button>
+              </Group>
+            </Stack>
+          ) : (
+            error
+          )}
+        </Alert>
+      )}
+    </>
+  );
+}

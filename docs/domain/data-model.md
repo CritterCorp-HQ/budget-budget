@@ -74,6 +74,21 @@ An account belongs to one budget and has a `type` (checking, savings, credit car
 An account is **manual** unless a `bank_accounts` row maps a bank account to it. Manual and synced
 accounts are otherwise identical; a synced account can be unlinked and continue as a manual one.
 
+Behaviour (`/api/budgets/:budgetId/accounts`, viewers read, editors write):
+
+- **Create**: name, type, optional `onBudget` (default by type: loans and investments are tracking,
+  everything else on budget), currency = the budget's currency. An optional **starting balance**
+  (amount + date) creates the account's first transaction, `cleared`. In an on-budget account it
+  is categorized into the income category (so it becomes money to assign, like YNAB); in a
+  tracking account it stays uncategorized. A zero balance creates nothing.
+- **Balances**: the list returns `balance` (all transactions) and `clearedBalance` (cleared and
+  reconciled) per account, plus `totals` for on-budget and tracking accounts.
+- **Close / reopen**: closed accounts are hidden from the list unless `?includeClosed=true`, but
+  their balances stay in `totals`. No new transactions can be entered into a closed account.
+- **Delete** only when the account has no transactions (409 `has_transactions`); otherwise close
+  it. The same rule guards flipping `onBudget`, since categorized history would change meaning.
+- **Reorder**: `POST …/accounts/reorder` with the ids in the new order (`sort_order`).
+
 ## Categories
 
 `category_groups` → `categories`, both sortable and hideable. Per month, `category_months` stores
@@ -93,6 +108,32 @@ the budget.
 - `import_data` keeps the raw bank payload for rules ("payee contains …") and debugging.
 - **Splits** (one payment, several categories) are planned as a child table
   `transaction_splits`; the parent's `category_id` stays null when split.
+
+API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
+
+- `GET` lists transactions of all accounts, newest first (date, then entry time), with optional
+  `accountId`, `uncategorized=true` ("to review"), `q` (payee or memo, case-insensitive) and
+  `limit` (default 100, max 500). Paging is keyset-based (`cursor` from `nextCursor`), so rows
+  entered while scrolling neither repeat nor get skipped.
+- `POST` / `PATCH …/:id` / `DELETE …/:id`: date, signed amount, payee, category, memo, cleared.
+  Cleared toggles between `uncleared` and `cleared`; `reconciled` (M3) is never changed here.
+  A tracking account takes no category (400 `category_not_allowed`).
+- `GET …/uncategorized-count`: transactions waiting for review, i.e. in an on-budget account,
+  without category and not a transfer.
+- **Every id in a request is looked up within the budget.** An account, category, payee or
+  transaction of another budget is rejected (400 `invalid_reference` for ids in the body, 404 for
+  ids in the path).
+
+**Payees** (`GET …/payees`) are unique per budget ignoring case. A transaction can name its
+payee by id or by `payeeName`, which finds the payee or creates it on the fly. Each payee remembers
+the category of its latest categorized transaction (`last_category_id`); the entry form suggests it
+when the payee is typed (until the category is picked by hand). Uncategorized entries don't erase
+the memory.
+
+The web register keeps entry fast: the entry row at the top (Enter saves and keeps the row ready,
+Tab walks the fields, Esc clears, `+`/`-` change the date, `t` is today) and optimistic updates, so
+a row appears before the server has answered and is rolled back (and the entry row refilled) if the
+save fails. Lists load page by page without virtualization.
 
 ## Bank import
 

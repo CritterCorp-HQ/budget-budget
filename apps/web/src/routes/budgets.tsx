@@ -1,8 +1,10 @@
 import {
   Alert,
   Badge,
+  Box,
   Button,
   Card,
+  Flex,
   Group,
   Stack,
   Tabs,
@@ -17,6 +19,7 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery } from "../session.ts";
+import { AccountsNav } from "./accounts/accounts-nav.tsx";
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
 
@@ -144,36 +147,53 @@ export function BudgetLayout() {
     ? "members"
     : pathname.endsWith("/settings")
       ? "settings"
-      : "overview";
+      : pathname.includes("/accounts")
+        ? null
+        : "overview";
   const navigate = useNavigate();
   const budgetId = useBudgetId();
 
   if (!budget) return null;
   return (
-    <Stack gap="md" maw={900} mx="auto">
-      <Title order={2}>{budget.name}</Title>
-      <Tabs
-        value={section}
-        onChange={(value) =>
-          navigate({
-            to:
-              value === "members"
-                ? "/budgets/$budgetId/members"
-                : value === "settings"
-                  ? "/budgets/$budgetId/settings"
-                  : "/budgets/$budgetId",
-            params: { budgetId },
-          })
-        }
-      >
-        <Tabs.List>
-          <Tabs.Tab value="overview">{t("budget.overview")}</Tabs.Tab>
-          <Tabs.Tab value="members">{t("budget.members")}</Tabs.Tab>
-          <Tabs.Tab value="settings">{t("budget.settings")}</Tabs.Tab>
-        </Tabs.List>
-      </Tabs>
-      <Outlet />
-    </Stack>
+    <Flex
+      direction={{ base: "column", md: "row" }}
+      gap="xl"
+      align="flex-start"
+      maw={1400}
+      mx="auto"
+    >
+      <Box w={{ base: "100%", md: 260 }} style={{ flexShrink: 0 }}>
+        <AccountsNav
+          budgetId={budgetId}
+          currency={budget.currency}
+          canEdit={budget.role !== "viewer"}
+        />
+      </Box>
+      <Stack gap="md" style={{ flex: 1, minWidth: 0, width: "100%" }}>
+        <Title order={2}>{budget.name}</Title>
+        <Tabs
+          value={section}
+          onChange={(value) =>
+            navigate({
+              to:
+                value === "members"
+                  ? "/budgets/$budgetId/members"
+                  : value === "settings"
+                    ? "/budgets/$budgetId/settings"
+                    : "/budgets/$budgetId",
+              params: { budgetId },
+            })
+          }
+        >
+          <Tabs.List>
+            <Tabs.Tab value="overview">{t("budget.overview")}</Tabs.Tab>
+            <Tabs.Tab value="members">{t("budget.members")}</Tabs.Tab>
+            <Tabs.Tab value="settings">{t("budget.settings")}</Tabs.Tab>
+          </Tabs.List>
+        </Tabs>
+        <Outlet />
+      </Stack>
+    </Flex>
   );
 }
 

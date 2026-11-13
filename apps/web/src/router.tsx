@@ -16,6 +16,7 @@ import { parseMonthParam } from "./budget-screen/data.ts";
 import { BudgetOverviewPage } from "./budget-screen/page.tsx";
 import { LanguageMenu } from "./language-menu.tsx";
 import { queryClient } from "./query-client.ts";
+import { RegisterPage } from "./routes/accounts/register.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
 import { BudgetLayout, BudgetSettingsPage, BudgetsPage } from "./routes/budgets.tsx";
 import { InvitePage } from "./routes/invite.tsx";
@@ -239,6 +240,18 @@ const membersRoute = createRoute({
   component: MembersPage,
 });
 
+// Accounts and transactions
+const accountsRoute = createRoute({
+  getParentRoute: () => budgetRoute,
+  path: "/accounts",
+  component: RegisterPage,
+});
+const accountRoute = createRoute({
+  getParentRoute: () => budgetRoute,
+  path: "/accounts/$accountId",
+  component: RegisterPage,
+});
+
 const systemRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/system",
@@ -255,7 +268,13 @@ export const router = createRouter({
     appRoute.addChildren([
       indexRoute,
       budgetsRoute,
-      budgetRoute.addChildren([budgetOverviewRoute, membersRoute, budgetSettingsRoute]),
+      budgetRoute.addChildren([
+        budgetOverviewRoute,
+        membersRoute,
+        budgetSettingsRoute,
+        accountsRoute,
+        accountRoute,
+      ]),
       systemRoute,
     ]),
   ]),
