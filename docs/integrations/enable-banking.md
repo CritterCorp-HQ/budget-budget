@@ -34,7 +34,7 @@ Code: [`apps/server/src/integrations/enable-banking/`](../../apps/server/src/int
 - Every request carries `Authorization: Bearer <JWT>`, an RS256 JWT signed with the application's
   private key. Header: `kid` = application ID. Claims: `iss: "enablebanking.com"`,
   `aud: "api.enablebanking.com"`, `iat`, `exp` (max. 24 h). Implemented in `jwt.ts`.
-- Endpoints we use: `GET /aspsps?country=…`, `POST /auth`, `POST /sessions`,
+- Endpoints we use: `GET /application` (credential check), `GET /aspsps?country=…`, `POST /auth`, `POST /sessions`,
   `DELETE /sessions/{id}`, `GET /accounts/{uid}/balances`,
   `GET /accounts/{uid}/transactions?date_from=…&continuation_key=…`. Implemented in `client.ts`.
 
@@ -42,14 +42,36 @@ Code: [`apps/server/src/integrations/enable-banking/`](../../apps/server/src/int
 
 A wizard under _Settings → Bank import_, written for people who have never seen Enable Banking:
 
-1. **Create the application.** Explain in steps with screenshots: sign up at enablebanking.com,
-   _Control panel → API applications → Register new application_, environment **Production**,
-   add the redirect URL shown in the wizard (`{APP_URL}/api/bank/callback`, copy button), let the
-   browser generate and download the private key.
-2. **Enter credentials.** Paste the application ID, upload or paste the `.pem` key. We validate
-   immediately by signing a token and calling the API, then store the key encrypted.
+1. **Create the application.** Numbered text with links, no screenshots: sign up at
+   enablebanking.com, _Control panel → API applications → Register new application_, environment
+   **Production**, add the redirect URL shown in the wizard (`{APP_URL}/api/bank/callback`, copy
+   button), let the browser generate and download the private key.
+2. **Enter credentials.** Application ID plus the `.pem` (file upload, read in the browser, or
+   paste). On submit the server validates and stores them (see below).
 3. **Activate restricted mode.** In the control panel, _Activate by linking accounts_ and link
-   your own accounts. The wizard explains that only linked accounts will be readable.
+   your own accounts. The wizard explains that only linked accounts will be readable, so a
+   partner's accounts must be linked as well.
+
+Once configured, the wizard is replaced by a card (application ID, "since", **Replace** reopens
+step 2, **Remove**). Only budget owners see the wizard; other members get a read-only status.
+
+### Credentials API
+
+`/api/budgets/:budgetId/bank/credentials` (code: `apps/server/src/bank/credentials-routes.ts`):
+
+- `GET` (viewer+): `{ credentials: { applicationId, createdAt, updatedAt } | null, redirectUrl }`.
+  The key is never returned.
+- `PUT` (owner) `{ applicationId, privateKeyPem }`. Validation, in order:
+  1. The PEM must parse as an RSA private key, else `400 invalid_key`.
+  2. We sign a JWT and call `GET /application`. An API answer below 500 (401/403/404, …) means
+     `422 credentials_rejected` with the API's message; 5xx or network errors mean
+     `502 provider_unreachable`. Nothing is stored in either case.
+  3. The key is sealed with `SecretBox` and upserted (one row per budget).
+
+  The response carries the application details and `warnings` (never failures):
+  `redirect_url_missing` (our callback URL isn't in `redirect_urls`), `not_production`,
+  `inactive`.
+- `DELETE` (owner): `409 has_connections` while `bank_connections` exist, else `204`.
 
 Then, per bank:
 
