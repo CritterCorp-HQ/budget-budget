@@ -19,6 +19,13 @@ don't matter. The UI quality is the whole point of the project (see vision).
   box. Custom styles via CSS modules with `postcss-preset-mantine`. No utility-class CSS
   framework (Tailwind was tried and removed: it puts styling into markup and leaves us building
   every component ourselves).
+- i18n with [i18next](https://www.i18next.com) + `react-i18next`: German is the source language
+  (`apps/web/src/i18n/de.ts`), English is typed against it (`en.ts`), so a missing or unknown key
+  is a compile error, also in `t("…")` calls. Chosen for plurals, interpolation and `<Trans>`
+  (markup inside translated sentences) without custom code; the translations are plain TS objects,
+  so replacing the library later only touches `i18n/` and the `t` call sites. Language comes from
+  `localStorage`, else `navigator.languages`, else German. Dates, numbers and money are formatted
+  through `useFormat()`.
 - Typed API calls via Hono's RPC client using the server's exported `Api` type — no generated
   client, no OpenAPI step.
 
