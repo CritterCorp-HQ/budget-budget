@@ -15,6 +15,13 @@
       "when": 1794578958802,
       "tag": "0001_income_category",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794579319403,
+      "tag": "0002_auth_and_invitations",
+      "breakpoints": true
     }
   ]
 }

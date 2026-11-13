@@ -33,16 +33,89 @@ const money = () => bigint({ mode: "number" });
 
 // --- Users & sharing ---------------------------------------------------------
 
-/** Shape matches better-auth's core `user` model so auth can map onto it (ADR 0007). */
-export const users = pgTable("users", {
-  id: text().primaryKey(),
-  name: text().notNull(),
-  email: text().notNull().unique(),
-  emailVerified: boolean().notNull().default(false),
-  image: text(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+/** `owner` administers the whole installation (system page, updates); there is exactly one. */
+export const instanceRole = pgEnum("instance_role", ["owner", "member"]);
+
+/**
+ * Matches better-auth's core `user` model (ADR 0007) plus `instanceRole`. The first
+ * account created on a fresh installation becomes the instance owner; the partial
+ * unique index makes "exactly one owner" race-safe at the database level.
+ */
+export const users = pgTable(
+  "users",
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    email: text().notNull().unique(),
+    emailVerified: boolean().notNull().default(false),
+    image: text(),
+    instanceRole: instanceRole().notNull().default("member"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("users_one_instance_owner")
+      .on(t.instanceRole)
+      .where(sql`${t.instanceRole} = 'owner'`),
+  ],
+);
+
+// better-auth's session, account (login methods, incl. the password hash) and verification tables.
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    token: text().notNull().unique(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    ipAddress: text(),
+    userAgent: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+/** Login methods of a user (better-auth calls this "account"; ours are money accounts). */
+export const authAccounts = pgTable(
+  "auth_accounts",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The user's id at the provider; for email + password this is the user id itself. */
+    accountId: text().notNull(),
+    /** `credential` for email + password, later the OIDC provider's id. */
+    providerId: text().notNull(),
+    accessToken: text(),
+    refreshToken: text(),
+    idToken: text(),
+    accessTokenExpiresAt: timestamp({ withTimezone: true }),
+    refreshTokenExpiresAt: timestamp({ withTimezone: true }),
+    scope: text(),
+    /** scrypt hash, never the password. */
+    password: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+export const verifications = pgTable(
+  "verifications",
+  {
+    id: text().primaryKey(),
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.identifier)],
+);
 
 export const budgetingMethod = pgEnum("budgeting_method", ["zero_based_envelope"]);
 
@@ -71,6 +144,30 @@ export const budgetMembers = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.budgetId, t.userId] })],
+);
+
+/** One-time link that lets a person join a budget (and sign up, once the instance is closed). */
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: id(),
+    budgetId: uuid()
+      .notNull()
+      .references(() => budgets.id, { onDelete: "cascade" }),
+    role: memberRole().notNull(),
+    /** If set, only this address (case-insensitive) can accept. */
+    email: text(),
+    /** SHA-256 of the token in the link; the token itself is never stored. */
+    tokenHash: text().notNull().unique(),
+    createdBy: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    acceptedAt: timestamp({ withTimezone: true }),
+    acceptedBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.budgetId)],
 );
 
 // --- Accounts ----------------------------------------------------------------

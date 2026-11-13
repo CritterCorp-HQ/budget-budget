@@ -17,6 +17,7 @@
     "@budget-budget/core": "workspace:*",
     "@budget-budget/updater": "workspace:*",
     "@hono/node-server": "^2.1.7",
+    "better-auth": "^1.7.22",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.18",
     "pino": "^10.4.0",
@@ -24,6 +25,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16",
     "drizzle-kit": "^0.31.11"
   }
 }
