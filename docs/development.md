@@ -52,4 +52,12 @@ deployable**: work on branches, merge when green.
   `fetch`; no network in unit tests.
 - **Docs** are updated in the same change as the behaviour they describe. Hard-to-reverse
   decisions get an ADR in `docs/adr/`.
-- **UI language**: German first; all strings go through i18n once it's set up (English second).
+- **UI language**: German first, English second. No hard-coded UI strings: add the key to
+  `apps/web/src/i18n/de.ts` (grouped by screen, natural German, not a literal translation), the
+  English text to `en.ts` (a missing key is a type error), and use `const { t } = useTranslation()`
+  → `t("screen.key")`; use `<Trans>` when a sentence contains markup. Interpolate values
+  (`{{count}}`), don't concatenate strings. Format money, dates and months with `useFormat()`
+  (`apps/web/src/i18n/format.ts`), never with a hard-coded locale. Parse what users type into
+  amount fields with `parseAmountInput` from `@budget-budget/core` (`useFormat().parseMoney`): the
+  locale's decimal separator wins, `12,-` means whole units, and a lone foreign separator such as
+  `12.50` in German is rejected as ambiguous (only `1.234` / `1.234.567` count as grouping).

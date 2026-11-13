@@ -25,7 +25,7 @@ Milestones in order. Each ends with something usable.
 - [ ] Categories and groups
 - [x] Budget engine in `packages/core` (rules decided: [ADR 0010](adr/0010-budget-rules.md))
 - [ ] Budget screen: assign, move money, Ready to Assign
-- [ ] i18n (German, English)
+- [x] i18n (German, English)
 
 ## M2 — Automatic bank import
 
