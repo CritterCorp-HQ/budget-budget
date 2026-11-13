@@ -156,8 +156,20 @@ export function accountRoutes({
             .where(and(eq(accounts.budgetId, budgetId), inArray(accounts.id, ids)));
           if (owned.length !== ids.length)
             return c.json({ error: "invalid_reference" as const }, 400);
+          // `ids` may be a subset (one section of the navigation, no closed accounts): the listed
+          // accounts take over each other's places in the budget-wide order, the others keep theirs.
           await db.transaction(async (tx) => {
-            for (const [index, id] of ids.entries()) {
+            const current = await tx
+              .select({ id: accounts.id })
+              .from(accounts)
+              .where(eq(accounts.budgetId, budgetId))
+              .orderBy(asc(accounts.sortOrder), asc(accounts.name), asc(accounts.createdAt));
+            const listed = new Set(ids);
+            const queue = [...ids];
+            const merged = current.map((row) =>
+              listed.has(row.id) ? (queue.shift() ?? row.id) : row.id,
+            );
+            for (const [index, id] of merged.entries()) {
               await tx
                 .update(accounts)
                 .set({ sortOrder: index })
