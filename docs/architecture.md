@@ -33,7 +33,10 @@ apps/
       app.ts         Hono app; `createApi` defines /api routes
       api.ts         type-only export for the web client (Hono RPC)
       config.ts      environment parsing (zod)
+      auth/          better-auth setup (sign-up rules), session/role middleware, invitations
+      budgets/       /api/budgets: budgets, members, invitations
       db/            Drizzle schema, client, migrations runner
+      test/          test harness: real app + real migrations on PGlite
       integrations/
         enable-banking/   JWT auth, API client, API types
         healthchecks/     ping client
@@ -77,11 +80,29 @@ docs/                you are here
 - **Secrets at rest**: credentials we must store (the Enable Banking private key) are encrypted
   with AES-256-GCM using a key derived from `APP_SECRET` (`lib/secret-box.ts`).
 
+## Authentication and authorization
+
+Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
+
+- **Authentication**: better-auth (email + password, cookie sessions in PostgreSQL) under
+  `/api/auth/*`. The first account becomes the instance owner; afterwards sign-up needs an
+  invitation. OIDC (Authelia, Authentik, Pocket ID …) is planned.
+- **Every `/api/*` route needs a session**, except `/api/health`, `/api/auth/*`, `/api/setup` (is
+  first-run setup pending?) and the public half of the invitation flow
+  (`/api/invitations/:token`, `…/sign-up`). `/api/admin/*` additionally needs the **instance
+  owner**.
+- **Budget routes** (`/api/budgets/:budgetId/...`) use `requireBudgetRole(minimum)` from
+  `auth/middleware.ts`: it resolves the budget, checks `budget_members.role` (`viewer` < `editor`
+  < `owner`), answers 404 to non-members (indistinguishable from a missing budget) and 403 to
+  members whose role is too low, and exposes `c.get("budget")` and `c.get("role")`. All later
+  budget data (accounts, transactions, categories) goes through it and is scoped by that budget id.
+- **Tests** exercise the real app through `app.request(...)` against PGlite with the real
+  migrations (`src/test/harness.ts`), so SQL, constraints and the auth flow are covered without
+  Docker.
+
 ## Planned pieces
 
 | Piece          | Plan                                                                         | Reference                                                            |
 | -------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Authentication | better-auth: email + password, later OIDC (Authelia, Authentik, Pocket ID …) | [ADR 0007](adr/0007-authentication-with-better-auth.md)              |
 | Job scheduling | pg-boss (PostgreSQL-backed queue + cron), so no Redis is needed              | [ADR 0006](adr/0006-single-process-api-and-importer.md)              |
-| Authorization  | every API route resolves the budget and checks `budget_members.role`         | [data-model.md](domain/data-model.md#users-and-sharing)              |
 | Notifications  | in-app first (banner for expiring bank access); email/push later             | [enable-banking.md](integrations/enable-banking.md#re-authorization) |
