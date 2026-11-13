@@ -49,6 +49,11 @@ Transfers between two on-budget accounts are not income or spending and carry no
 Transfers between an on-budget and a tracking account need a category (they leave or enter the
 budget).
 
+The engine is `summarizeMonth` in [`packages/core/src/budget.ts`](../../packages/core/src/budget.ts).
+It takes per-month sums (the server aggregates transactions in SQL) and returns what the budget
+screen shows for one month: per category assigned, activity and available, plus income, totals,
+overspending and Ready to Assign.
+
 ### Overspending
 
 An overspent category **stays negative** and carries the negative balance into the next month.
