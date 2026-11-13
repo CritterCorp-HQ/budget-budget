@@ -44,6 +44,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../dnd.tsx";
 import { useFormat } from "../i18n/format.ts";
+import { toReviewCountQuery } from "../routes/accounts/queries.ts";
 import { useBudgetId, useCurrentBudget } from "../routes/budgets.tsx";
 import { AssignedInput } from "./assigned-input.tsx";
 import {
@@ -90,6 +91,7 @@ export function BudgetOverviewPage() {
 
   const categories = useQuery(categoriesQuery(budgetId));
   const data = useQuery({ ...monthQuery(budgetId, month), placeholderData: (prev) => prev });
+  const reviewCount = useQuery(toReviewCountQuery(budgetId)).data?.count ?? 0;
   const actions = useBudgetActions(budgetId, month);
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
@@ -188,12 +190,14 @@ export function BudgetOverviewPage() {
           {t("budgetScreen.overspent", { count: overspentCount, amount: money(summary.overspent) })}
         </Alert>
       )}
-      {summary.uncategorized.count > 0 && (
+      {(summary.uncategorized.count > 0 || reviewCount > 0) && (
         <Alert color="yellow" icon={<IconInfoCircle size={16} />}>
-          {t("budgetScreen.uncategorized", {
-            count: summary.uncategorized.count,
-            amount: money(summary.uncategorized.sum),
-          })}{" "}
+          {summary.uncategorized.count > 0
+            ? t("budgetScreen.uncategorized", {
+                count: summary.uncategorized.count,
+                amount: money(summary.uncategorized.sum),
+              })
+            : t("budgetScreen.unapproved", { count: reviewCount })}{" "}
           <Anchor
             renderRoot={(props) => (
               <Link
@@ -204,7 +208,7 @@ export function BudgetOverviewPage() {
               />
             )}
           >
-            {t("transactions.toReview")}
+            {t("transactions.toReview")} ({reviewCount})
           </Anchor>
         </Alert>
       )}

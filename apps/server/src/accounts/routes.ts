@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { accounts, accountType, categories, transactions } from "../db/schema.ts";
+import { accounts, accountType, bankAccounts, categories, transactions } from "../db/schema.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
 
@@ -29,6 +29,7 @@ const updateAccount = z.object({
   type: type.optional(),
   onBudget: z.boolean().optional(),
 });
+const balanceAdjustment = z.object({ memo: z.string().trim().min(1).max(200).optional() });
 const reorderAccounts = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
 
 export function accountRoutes({
@@ -51,17 +52,31 @@ export function accountRoutes({
         closedAt: accounts.closedAt,
         balance: sql<number>`coalesce(sum(${transactions.amount}), 0)::float8`,
         clearedBalance: sql<number>`coalesce(sum(${transactions.amount}) filter (where ${transactions.cleared} <> 'uncleared'), 0)::float8`,
+        bankBalance: bankAccounts.bankBalance,
+        bankBalanceAt: bankAccounts.bankBalanceAt,
       })
       .from(accounts)
       .leftJoin(transactions, eq(transactions.accountId, accounts.id))
+      .leftJoin(bankAccounts, eq(bankAccounts.accountId, accounts.id))
       .where(
         and(eq(accounts.budgetId, budgetId), accountId ? eq(accounts.id, accountId) : undefined),
       )
-      .groupBy(accounts.id)
+      .groupBy(accounts.id, bankAccounts.id)
       .orderBy(asc(accounts.sortOrder), asc(accounts.name), asc(accounts.createdAt));
-    return rows.map(({ closedAt, ...row }) => ({
+    return rows.map(({ closedAt, bankBalance, bankBalanceAt, ...row }) => ({
       ...row,
       closedAt: closedAt?.toISOString() ?? null,
+      // What the bank reported at the last sync and how far we are from it. Imported transactions
+      // are booked = cleared, and transactions entered by hand but not yet at the bank stay
+      // uncleared, so the comparison is against the *cleared* balance.
+      bank:
+        bankBalance === null
+          ? null
+          : {
+              balance: bankBalance,
+              balanceAt: bankBalanceAt?.toISOString() ?? null,
+              difference: bankBalance - row.clearedBalance,
+            },
     }));
   }
 
@@ -211,6 +226,57 @@ export function accountRoutes({
           }
           const [account] = await listAccounts(budgetId, id);
           return c.json(account);
+        },
+      )
+      // Books the difference to the bank's balance as a cleared, approved transaction (ADR 0011).
+      .post(
+        "/:budgetId/accounts/:accountId/balance-adjustment",
+        requireBudgetRole("editor"),
+        jsonBody(balanceAdjustment),
+        async (c) => {
+          const budgetId = c.get("budget").id;
+          const id = c.req.param("accountId");
+          const existing = uuid.safeParse(id).success ? await ownAccount(budgetId, id) : undefined;
+          if (!existing) return c.json(notFound, 404);
+          if (existing.closedAt) return c.json({ error: "account_closed" as const }, 409);
+          const memo = c.req.valid("json").memo ?? "Balance adjustment";
+          const booked = await db.transaction(async (tx) => {
+            // Lock the account row so two clicks can't both book the same difference.
+            await tx.execute(
+              sql`select 1 from ${accounts} where ${accounts.id} = ${id} for update`,
+            );
+            const [row] = await tx
+              .select({
+                bankBalance: bankAccounts.bankBalance,
+                cleared: sql<number>`coalesce((select sum(${transactions.amount}) from ${transactions} where ${transactions.accountId} = ${accounts.id} and ${transactions.cleared} <> 'uncleared'), 0)::float8`,
+              })
+              .from(accounts)
+              .leftJoin(bankAccounts, eq(bankAccounts.accountId, accounts.id))
+              .where(eq(accounts.id, id));
+            if (!row || row.bankBalance === null) return false;
+            const difference = row.bankBalance - row.cleared;
+            if (difference === 0) return false;
+            // On budget, the difference is income (money to assign), like a starting balance.
+            const [income] = existing.onBudget
+              ? await tx
+                  .select({ id: categories.id })
+                  .from(categories)
+                  .where(and(eq(categories.budgetId, budgetId), eq(categories.kind, "income")))
+              : [];
+            await tx.insert(transactions).values({
+              accountId: id,
+              date: new Date().toISOString().slice(0, 10),
+              amount: difference,
+              categoryId: income?.id ?? null,
+              memo,
+              cleared: "cleared",
+              approved: true,
+            });
+            return true;
+          });
+          if (!booked) return c.json({ error: "no_difference" as const }, 409);
+          const [account] = await listAccounts(budgetId, id);
+          return c.json(account, 201);
         },
       )
       .post("/:budgetId/accounts/:accountId/close", requireBudgetRole("editor"), (c) =>

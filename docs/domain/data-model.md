@@ -84,6 +84,16 @@ Behaviour (`/api/budgets/:budgetId/accounts`, viewers read, editors write):
   marked `transactions.starting_balance`.
 - **Balances**: the list returns `balance` (all transactions) and `clearedBalance` (cleared and
   reconciled) per account, plus `totals` for on-budget and tracking accounts.
+- **Bank balance**: an account mapped via `bank_accounts.account_id` whose `bank_balance` is set
+  returns `bank: { balance, balanceAt, difference }` (else `null`), with
+  `difference = bank balance − clearedBalance`. Imported transactions are booked = cleared, while
+  entries made by hand that the bank doesn't know yet are still uncleared, so they must not count
+  towards the comparison. The register shows a warning when `difference ≠ 0`.
+- **Balance adjustment**: `POST …/accounts/:id/balance-adjustment` (editor, optional `{ memo }`,
+  default "Balance adjustment"; the UI sends the text in the user's language) books `difference`
+  as a cleared, approved transaction dated today: income category in an on-budget account,
+  uncategorized in a tracking account. 409 `no_difference` without bank balance or difference,
+  409 `account_closed` for closed accounts.
 - **Close / reopen**: closed accounts are hidden from the list unless `?includeClosed=true`, but
   their balances stay in `totals`. No new transactions can be entered into a closed account.
 - **Delete** only when the account has no transactions besides its starting balance (409
@@ -121,14 +131,19 @@ the budget.
 API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
 
 - `GET` lists transactions of all accounts, newest first (date, then entry time), with optional
-  `accountId`, `uncategorized=true` ("to review"), `q` (payee or memo, case-insensitive) and
+  `accountId`, `review=true` ("to review"), `q` (payee or memo, case-insensitive) and
   `limit` (default 100, max 500). Paging is keyset-based (`cursor` from `nextCursor`), so rows
   entered while scrolling neither repeat nor get skipped.
+  Every row carries `approved` and `imported` (`import_id` is set).
 - `POST` / `PATCH …/:id` / `DELETE …/:id`: date, signed amount, payee, category, memo, cleared.
+  **Any PATCH approves** the transaction. Deleting a transaction with an `import_id` also inserts
+  `(account_id, import_id)` into `ignored_imports` (same DB transaction).
+- `POST …/approve` `{ ids }` (editor, 1–500 ids): approves in bulk; one id outside the budget
+  rejects the whole request (400 `invalid_reference`). Answers `{ approved: n }`.
   Cleared toggles between `uncleared` and `cleared`; `reconciled` (M3) is never changed here.
   A tracking account takes no category (400 `category_not_allowed`).
-- `GET …/uncategorized-count`: transactions waiting for review, i.e. in an on-budget account,
-  without category and not a transfer.
+- `GET …/review-count`: transactions waiting for review, i.e. in an on-budget account, not a
+  transfer, and without category **or** not approved ([ADR 0011](../adr/0011-imported-transactions.md)).
 - **Every id in a request is looked up within the budget.** An account, category, payee or
   transaction of another budget is rejected (400 `invalid_reference` for ids in the body, 404 for
   ids in the path).

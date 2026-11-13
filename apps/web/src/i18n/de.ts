@@ -225,6 +225,8 @@ export const de = {
       "{{count}} Kategorien sind im Minus (zusammen {{amount}}). Weise ihnen Geld zu oder verschiebe welches.",
     uncategorized_one: "{{count}} Buchung wartet auf eine Kategorie ({{amount}}).",
     uncategorized_other: "{{count}} Buchungen warten auf eine Kategorie (zusammen {{amount}}).",
+    unapproved_one: "{{count}} Buchung wartet auf Freigabe.",
+    unapproved_other: "{{count}} Buchungen warten auf Freigabe.",
     category: "Kategorie",
     assigned: "Zugewiesen",
     activity: "Aktivität",
@@ -379,6 +381,22 @@ export const de = {
       not_production: "Die Anwendung ist nicht für die Umgebung Production angelegt.",
       inactive: "Die Anwendung ist bei Enable Banking noch nicht aktiv (siehe nächster Schritt).",
     },
+  },
+  approval: {
+    new: "Neu",
+    approve: "Freigeben",
+    approveAll: "Alle freigeben",
+    failed: "Das Freigeben hat nicht geklappt.",
+    imported: "Von der Bank importiert",
+    bankBalance: "Kontostand laut Bank: {{balance}} — Abweichung {{difference}}",
+    differenceHint:
+      "Verglichen wird mit dem gebuchten Kontostand; noch nicht gebuchte Einträge zählen nicht mit.",
+    differenceTooltip: "Kontostand weicht von der Bank ab",
+    adjust: "Ausgleichsbuchung anlegen",
+    adjustConfirm: "Ausgleichsbuchung über {{amount}} anlegen?",
+    adjustYes: "Anlegen",
+    adjustMemo: "Saldo-Korrektur",
+    adjustFailed: "Die Ausgleichsbuchung konnte nicht angelegt werden.",
   },
 };
 

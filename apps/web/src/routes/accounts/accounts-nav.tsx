@@ -1,8 +1,8 @@
 /** Account list for the budget layout's navigation: on-budget and tracking, with balances. */
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { Badge, Box, Button, Group, NavLink, Skeleton, Stack, Text } from "@mantine/core";
-import { IconPlus } from "@tabler/icons-react";
+import { Badge, Box, Button, Group, NavLink, Skeleton, Stack, Text, Tooltip } from "@mantine/core";
+import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
@@ -74,6 +74,13 @@ export function AccountsNav({
                   >
                     {account.name}
                   </Text>
+                  {account.bank && account.bank.difference !== 0 && (
+                    <Tooltip label={t("approval.differenceTooltip")}>
+                      <Text span c="yellow.7" lh={1}>
+                        <IconAlertTriangle size={14} aria-label={t("approval.differenceTooltip")} />
+                      </Text>
+                    </Tooltip>
+                  )}
                   {account.closedAt && (
                     <Badge size="xs" variant="light" color="gray">
                       {t("accounts.closed")}

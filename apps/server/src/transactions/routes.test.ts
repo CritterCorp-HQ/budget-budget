@@ -311,7 +311,7 @@ describe("listing", () => {
     expect((await page(w, s.base, `?accountId=${s.loan}`)).transactions).toHaveLength(1);
     // "To review": on-budget and uncategorized only (the tracking account's rows don't count).
     expect(
-      (await page(w, s.base, "?uncategorized=true")).transactions.map((t) => t.payeeName ?? t.memo),
+      (await page(w, s.base, "?review=true")).transactions.map((t) => t.payeeName ?? t.memo),
     ).toEqual(["Edeka", "Geschenk 100%"]);
     expect((await page(w, s.base, "?q=rew")).transactions.map((t) => t.payeeName)).toEqual([
       "REWE",
@@ -349,11 +349,8 @@ describe("listing", () => {
     const w = await createWorld(database);
     const s = await setup(w);
     const count = async () =>
-      (
-        await json<{ count: number }>(
-          await w.viewer.get(`${s.base}/transactions/uncategorized-count`),
-        )
-      ).count;
+      (await json<{ count: number }>(await w.viewer.get(`${s.base}/transactions/review-count`)))
+        .count;
     expect(await count()).toBe(0);
     const a = await add(w, s.base, { accountId: s.checking });
     await add(w, s.base, { accountId: s.checking, categoryId: s.food });
@@ -371,7 +368,7 @@ describe("access", () => {
     const created = await add(w, s.base, { accountId: s.checking });
     const body = { accountId: s.checking, date: "2026-03-01", amount: 1 };
 
-    for (const path of ["/transactions", "/payees", "/transactions/uncategorized-count"]) {
+    for (const path of ["/transactions", "/payees", "/transactions/review-count"]) {
       expect((await w.viewer.get(`${s.base}${path}`)).status).toBe(200);
       expect((await w.outsider.get(`${s.base}${path}`)).status).toBe(404);
     }
