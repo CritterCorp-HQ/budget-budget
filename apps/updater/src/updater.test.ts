@@ -165,7 +165,9 @@ describe("Updater", () => {
     const status = updater.status();
     expect(status.state).toBe("failed");
     expect(status.lastUpdate).toMatchObject({ ok: false, to: "main@new" });
-    expect(status.lastUpdate?.backupFile).toMatch(/^data\/backups\/budget-.*before-main_old\.sql\.gz$/);
+    expect(status.lastUpdate?.backupFile).toMatch(
+      /^data\/backups\/budget-.*before-main_old\.sql\.gz$/,
+    );
     expect(docker.calls).toEqual(["pull", "dump", "recreate"]);
   });
 
