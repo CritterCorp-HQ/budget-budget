@@ -16,7 +16,7 @@ Milestones in order. Each ends with something usable.
 - [x] Updates from the admin page (updater sidecar), tested end to end in CI
 - [x] First deployment on the server
 
-## M1 — Log in and budget by hand (in progress)
+## M1 — Log in and budget by hand (done)
 
 - [x] Authentication (better-auth, email + password), first user becomes owner; admin page for
       instance owners only ([ADR 0007](adr/0007-authentication-with-better-auth.md))
