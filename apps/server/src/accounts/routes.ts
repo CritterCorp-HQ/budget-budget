@@ -2,7 +2,7 @@
  * `/api/budgets/:budgetId/accounts`: manual (and later synced) accounts with their balances
  * (docs/domain/data-model.md#accounts). Viewers read, editors write.
  */
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
@@ -131,6 +131,7 @@ export function accountRoutes({
                 amount: start.amount,
                 categoryId: income?.id ?? null,
                 cleared: "cleared",
+                startingBalance: true,
               });
             }
             return created.id;
@@ -217,13 +218,26 @@ export function accountRoutes({
           return c.json(notFound, 404);
         }
         // Accounts with history are closed, not deleted: the history stays (and keeps counting).
-        const [used] = await db
-          .select({ id: transactions.id })
-          .from(transactions)
-          .where(eq(transactions.accountId, id))
-          .limit(1);
-        if (used) return c.json({ error: "has_transactions" as const }, 409);
-        await db.delete(accounts).where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+        // Only the opening balance doesn't count as history; it goes with the account (cascade).
+        // One statement, so a transaction entered meanwhile can't be deleted along with it.
+        const deleted = await db
+          .delete(accounts)
+          .where(
+            and(
+              eq(accounts.budgetId, budgetId),
+              eq(accounts.id, id),
+              notExists(
+                db
+                  .select({ id: transactions.id })
+                  .from(transactions)
+                  .where(
+                    and(eq(transactions.accountId, id), eq(transactions.startingBalance, false)),
+                  ),
+              ),
+            ),
+          )
+          .returning({ id: accounts.id });
+        if (deleted.length === 0) return c.json({ error: "has_transactions" as const }, 409);
         return c.body(null, 204);
       })
   );

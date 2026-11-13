@@ -293,6 +293,8 @@ export const transactions = pgTable(
     importId: text(),
     /** Raw data as received from the bank, kept for rules and debugging. */
     importData: jsonb(),
+    /** Created with the account as its opening balance; such an account may still be deleted. */
+    startingBalance: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

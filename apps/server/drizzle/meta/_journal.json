@@ -29,6 +29,13 @@
       "when": 1794581087317,
       "tag": "0003_accounts_transactions_payees",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794601147290,
+      "tag": "0004_transaction_starting_balance",
+      "breakpoints": true
     }
   ]
 }

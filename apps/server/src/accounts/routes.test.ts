@@ -1,5 +1,6 @@
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { categories, transactions } from "../db/schema.ts";
+import { accounts, categories, transactions } from "../db/schema.ts";
 import { createTestDatabase } from "../test/harness.ts";
 import { createWorld, json, type World } from "../test/world.ts";
 
@@ -202,18 +203,50 @@ describe("editing accounts", () => {
 });
 
 describe("deleting accounts", () => {
-  it("deletes empty accounts and refuses ones with transactions", async () => {
+  it("deletes accounts that only hold their starting balance, refuses ones with history", async () => {
     const w = await createWorld(database);
     const empty = await create(w, { name: "Leer", type: "cash" });
+    const fresh = await create(w, {
+      name: "Vertippt",
+      type: "checking",
+      startingBalance: { amount: 100, date: "2026-01-01" },
+    });
     const used = await create(w, {
       name: "Benutzt",
       type: "cash",
       startingBalance: { amount: 100, date: "2026-01-01" },
     });
+    await database.db
+      .insert(transactions)
+      .values({ accountId: used.id, date: "2026-01-02", amount: -50 });
+
     expect((await w.owner.delete(`/budgets/${w.home}/accounts/${empty.id}`)).status).toBe(204);
+    expect((await w.owner.delete(`/budgets/${w.home}/accounts/${fresh.id}`)).status).toBe(204);
     expect((await w.owner.delete(`/budgets/${w.home}/accounts/${used.id}`)).status).toBe(409);
     expect((await list(w)).accounts.map((a) => a.name)).toEqual(["Benutzt"]);
+    expect(
+      await database.db.select().from(transactions).where(eq(transactions.accountId, fresh.id)),
+    ).toEqual([]);
     expect((await w.owner.delete(`/budgets/${w.home}/accounts/${empty.id}`)).status).toBe(404);
+  });
+
+  it("stores the starting balance in the account's database transaction", async () => {
+    // Migration 0004 relies on this to backfill `starting_balance`: same created_at as the account.
+    const w = await createWorld(database);
+    const account = await create(w, {
+      name: "Giro",
+      type: "checking",
+      startingBalance: { amount: 100, date: "2026-01-01" },
+    });
+    const [row] = await database.db
+      .select({
+        startingBalance: transactions.startingBalance,
+        sameTime: sql<boolean>`${transactions.createdAt} = ${accounts.createdAt}`,
+      })
+      .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .where(eq(accounts.id, account.id));
+    expect(row).toEqual({ startingBalance: true, sameTime: true });
   });
 });
 

@@ -100,7 +100,10 @@ export const de = {
       reopen: "Konto wieder öffnen",
       delete: "Konto löschen",
       deleteConfirm: "Konto „{{name}}“ endgültig löschen?",
-      hasTransactions: "Ein Konto mit Buchungen lässt sich nur schließen, nicht löschen.",
+      hasTransactions:
+        "Ein Konto mit Buchungen (außer dem Anfangssaldo) lässt sich nur schließen, nicht löschen.",
+      onBudgetLocked:
+        "Sobald ein Konto Buchungen hat, lässt sich nicht mehr ändern, ob es zum Budget gehört.",
       failed: "Das hat nicht geklappt.",
       save: "Speichern",
       cancel: "Abbrechen",

@@ -82,7 +82,7 @@ export function AccountDialog({
     } catch (e) {
       setError(
         e instanceof ApiError && e.code === "has_transactions"
-          ? t("accounts.menu.hasTransactions")
+          ? t("accounts.menu.onBudgetLocked")
           : account
             ? t("accounts.menu.failed")
             : t("accounts.form.failed"),
