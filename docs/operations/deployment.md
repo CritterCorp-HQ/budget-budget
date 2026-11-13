@@ -3,10 +3,6 @@
 Requirement: [R6](../vision.md#hard-requirements). Budget Budget ships as one Docker image that
 serves the web app, the API and runs the importer. It needs PostgreSQL.
 
-> **No login yet.** Until authentication lands (roadmap M1), anyone who can reach the app can use
-> it — including the update button on the admin page. Keep it on localhost/LAN or behind a
-> reverse proxy with its own authentication.
-
 ## Images
 
 Built by GitHub Actions ([`ci.yml`](../../.github/workflows/ci.yml)) for `linux/amd64` and
@@ -48,6 +44,18 @@ docker compose up -d
 ```
 
 Database migrations run automatically when the container starts.
+
+## First start: create the owner account
+
+**The first person to open the app creates the owner account** — the app shows a setup screen
+until an account exists, and whoever submits it becomes the _instance owner_ (the only one who
+sees the System page and can update from the UI). So open the app **right after the first start,
+and right after updating from a version without login**, before anyone else can reach it.
+
+Afterwards sign-up is closed. Further people join only through an invitation link that a budget
+owner creates on the budget's **Members** page; opening the link lets them create an account.
+There is no password reset yet (it needs email or a CLI command, both not built); keep the owner's
+password safe.
 
 ## Updating
 

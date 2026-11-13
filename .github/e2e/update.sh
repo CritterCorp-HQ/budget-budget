@@ -1,6 +1,7 @@
 #!/bin/sh
-# End-to-end test of the deployment: starts compose.yaml with image v1, then
-# lets the updater (via the app's admin API) roll out v2 and update itself.
+# End-to-end test of the deployment: starts compose.yaml with image v1, creates the
+# instance owner (the admin API requires one), then lets the updater (via the app's
+# admin API) roll out v2 and update itself.
 # Expects local images budget-budget:e2e-v1 and budget-budget:e2e-v2.
 set -eu
 
@@ -22,7 +23,14 @@ ENV
 
 trap 'status=$?; if [ $status -ne 0 ]; then docker compose ps -a; docker compose logs --tail 100; fi' EXIT
 
-api() { curl -fsS -X "$1" "http://localhost:3000/api$2"; }
+# Session cookie of the instance owner, created below.
+jar="$work/cookies"
+api() { curl -fsS -b "$jar" -X "$1" "http://localhost:3000/api$2"; }
+auth_post() { # auth_post <path> <json>: like the browser, with the app's origin
+  curl -fsS -c "$jar" -b "$jar" -H 'origin: http://localhost:3000' \
+    -H 'content-type: application/json' -d "$2" "http://localhost:3000/api/auth/$1"
+}
+status_of() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 wait_for() { # wait_for <description> <command>
   for _ in $(seq 1 60); do
     if sh -c "$2" > /dev/null 2>&1; then echo "✓ $1"; return 0; fi
@@ -37,6 +45,17 @@ docker compose up --detach --wait
 api GET /health | grep -q '"version":"e2e-v1"'
 echo "✓ v1 is running"
 
+# A fresh installation is open for exactly one sign-up: the owner's.
+curl -fsS localhost:3000/api/setup | jq -e '.needed == true' > /dev/null
+[ "$(status_of localhost:3000/api/admin/system)" = 401 ]
+auth_post sign-up/email '{"name":"Owner","email":"owner@example.com","password":"e2e-password-1"}' > /dev/null
+api GET /me | jq -e '.user.instanceRole == "owner"' > /dev/null
+curl -fsS localhost:3000/api/setup | jq -e '.needed == false' > /dev/null
+[ "$(status_of -H 'origin: http://localhost:3000' -H 'content-type: application/json' \
+  -d '{"name":"X","email":"x@example.com","password":"e2e-password-1"}' \
+  localhost:3000/api/auth/sign-up/email)" = 403 ]
+echo "✓ first sign-up created the owner, sign-up is closed"
+
 api GET /admin/system | jq -e '.updater.kind == "ok"' > /dev/null
 echo "✓ app reaches the updater"
 
@@ -47,13 +66,17 @@ echo "✓ updater sees v2"
 api POST /admin/system/update > /dev/null
 wait_for "app runs v2" "curl -fsS localhost:3000/api/health | grep -q '\"version\":\"e2e-v2\"'"
 wait_for "update recorded as successful" \
-  "curl -fsS localhost:3000/api/admin/system | jq -e '.updater.status.lastUpdate.ok == true and .updater.status.state == \"idle\"'"
+  "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.lastUpdate.ok == true and .updater.status.state == \"idle\"'"
 
 v2="$(docker image inspect -f '{{.Id}}' budget-budget:e2e-v2)"
 wait_for "updater replaced itself with v2" \
   "[ \"\$(docker inspect -f '{{.Image}}' \$(docker compose ps -q updater))\" = '$v2' ]"
 wait_for "updater is back and remembers the update" \
-  "curl -fsS localhost:3000/api/admin/system | jq -e '.updater.kind == \"ok\" and .updater.status.lastUpdate.to == \"e2e-v2\"'"
+  "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.kind == \"ok\" and .updater.status.lastUpdate.to == \"e2e-v2\"'"
+
+# The owner's login survived the update (sessions live in the database).
+api GET /me | jq -e '.user.email == "owner@example.com"' > /dev/null
+echo "✓ session and account survived the update"
 
 ls data/backups/*.sql.gz > /dev/null
 gunzip -c data/backups/*.sql.gz | grep -q "PostgreSQL database dump"
