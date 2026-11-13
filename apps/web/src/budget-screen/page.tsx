@@ -1,5 +1,16 @@
 import { addMonths, type MonthKey } from "@budget-budget/core";
 import {
+  type CollisionDetection,
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  type DragOverEvent,
+  DragOverlay,
+  type DragStartEvent,
+  pointerWithin,
+} from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import {
   ActionIcon,
   Alert,
   Anchor,
@@ -23,13 +34,15 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconDots,
+  IconGripVertical,
   IconInfoCircle,
   IconPlus,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../dnd.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { useBudgetId, useCurrentBudget } from "../routes/budgets.tsx";
 import { AssignedInput } from "./assigned-input.tsx";
@@ -44,6 +57,15 @@ import {
   useBudgetActions,
 } from "./data.ts";
 import { DeleteCategoryDialog, DeleteGroupDialog, InlineName, MoveForm } from "./dialogs.tsx";
+import {
+  applyLayout,
+  arrayMove,
+  containerOf,
+  type Layout,
+  layoutOf,
+  moveToContainer,
+  sameLayout,
+} from "./reorder.ts";
 
 type Actions = ReturnType<typeof useBudgetActions>;
 type Editing = { kind: "group" | "category"; id: string } | null;
@@ -97,7 +119,6 @@ export function BudgetOverviewPage() {
 
   const ready = summary.readyToAssign;
   const overspentCount = Object.values(summary.categories).filter((c) => c.available < 0).length;
-  const visibleGroups = list.groups.filter((g) => showHidden || !g.hidden);
   const hasHidden = list.groups.some((g) => g.hidden || g.categories.some((c) => c.hidden));
 
   return (
@@ -210,56 +231,20 @@ export function BudgetOverviewPage() {
           </Stack>
         </Card>
       ) : (
-        <Table.ScrollContainer minWidth={380}>
-          <Table verticalSpacing={6} highlightOnHover={false} stickyHeader>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>{t("budgetScreen.category")}</Table.Th>
-                <Table.Th ta="right">{t("budgetScreen.assigned")}</Table.Th>
-                <Table.Th ta="right" visibleFrom="sm">
-                  {t("budgetScreen.activity")}
-                </Table.Th>
-                <Table.Th ta="right">{t("budgetScreen.available")}</Table.Th>
-                <Table.Th w={36} />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {visibleGroups.map((group) => (
-                <GroupRows
-                  key={group.id}
-                  group={group}
-                  groups={list.groups}
-                  list={list}
-                  summary={summary}
-                  currency={currency}
-                  canEdit={canEdit}
-                  showHidden={showHidden}
-                  actions={actions}
-                  editing={editing}
-                  setEditing={setEditing}
-                  adding={adding}
-                  setAdding={setAdding}
-                  askDeleteCategory={setDeletingCategory}
-                  askDeleteGroup={setDeletingGroup}
-                />
-              ))}
-              {adding?.kind === "group" && (
-                <Table.Tr>
-                  <Table.Td colSpan={5}>
-                    <InlineName
-                      label={t("categories.groupName")}
-                      onSubmit={(name) => {
-                        actions.addGroup(name);
-                        setAdding(null);
-                      }}
-                      onCancel={() => setAdding(null)}
-                    />
-                  </Table.Td>
-                </Table.Tr>
-              )}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
+        <CategoryTable
+          list={list}
+          summary={summary}
+          currency={currency}
+          canEdit={canEdit}
+          showHidden={showHidden}
+          actions={actions}
+          editing={editing}
+          setEditing={setEditing}
+          adding={adding}
+          setAdding={setAdding}
+          askDeleteCategory={setDeletingCategory}
+          askDeleteGroup={setDeletingGroup}
+        />
       )}
 
       {canEdit && list.groups.length > 0 && adding?.kind !== "group" && (
@@ -327,18 +312,6 @@ function RowMenu({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-/** `ids` with the element at `index` swapped with its neighbour, or null at the edge. */
-function swapped(ids: string[], index: number, by: -1 | 1) {
-  const other = index + by;
-  const a = ids[index];
-  const b = ids[other];
-  if (a === undefined || b === undefined) return null;
-  const next = [...ids];
-  next[index] = b;
-  next[other] = a;
-  return next;
-}
-
 function GroupRows({
   group,
   groups,
@@ -383,30 +356,41 @@ function GroupRows({
     totals.activity += row.activity;
     totals.available += row.available;
   }
-  const groupIndex = groups.findIndex((g) => g.id === group.id);
-  const groupIds = groups.map((g) => g.id);
-  const categoryIds = group.categories.map((c) => c.id);
+  const sortable = useSortableItem(group.id, "group", !canEdit);
+  const visibleCategories = group.categories.filter((c) => showHidden || !c.hidden);
   const otherGroups = groups.filter((g) => g.id !== group.id);
 
   return (
-    <>
+    <Table.Tbody ref={sortable.ref} style={sortable.style}>
       <Table.Tr bg="var(--mantine-color-default-hover)" opacity={group.hidden ? 0.6 : 1}>
         <Table.Td>
-          {editing?.kind === "group" && editing.id === group.id ? (
-            <InlineName
-              initial={group.name}
-              label={t("categories.groupName")}
-              onSubmit={(name) => {
-                actions.renameGroup(group.id, name);
-                setEditing(null);
-              }}
-              onCancel={() => setEditing(null)}
-            />
-          ) : (
-            <Text fw={700} size="sm">
-              {group.name}
-            </Text>
-          )}
+          <NameCell
+            handle={
+              canEdit && (
+                <DragHandle
+                  handle={sortable.handle}
+                  label={t("dnd.handle", { name: group.name })}
+                  tabStop={false}
+                />
+              )
+            }
+          >
+            {editing?.kind === "group" && editing.id === group.id ? (
+              <InlineName
+                initial={group.name}
+                label={t("categories.groupName")}
+                onSubmit={(name) => {
+                  actions.renameGroup(group.id, name);
+                  setEditing(null);
+                }}
+                onCancel={() => setEditing(null)}
+              />
+            ) : (
+              <Text fw={700} size="sm">
+                {group.name}
+              </Text>
+            )}
+          </NameCell>
         </Table.Td>
         <Table.Td ta="right">
           <Text size="sm" fw={600} component="span">
@@ -436,24 +420,6 @@ function GroupRows({
               <Menu.Item onClick={() => actions.hideGroup(group.id, !group.hidden)}>
                 {group.hidden ? t("categories.unhide") : t("categories.hide")}
               </Menu.Item>
-              <Menu.Item
-                disabled={groupIndex === 0}
-                onClick={() => {
-                  const next = swapped(groupIds, groupIndex, -1);
-                  if (next) actions.orderGroups(next);
-                }}
-              >
-                {t("categories.moveUp")}
-              </Menu.Item>
-              <Menu.Item
-                disabled={groupIndex === groups.length - 1}
-                onClick={() => {
-                  const next = swapped(groupIds, groupIndex, 1);
-                  if (next) actions.orderGroups(next);
-                }}
-              >
-                {t("categories.moveDown")}
-              </Menu.Item>
               <Tooltip
                 label={t("categories.groupNotEmpty")}
                 disabled={group.categories.length === 0}
@@ -474,137 +440,148 @@ function GroupRows({
         </Table.Td>
       </Table.Tr>
 
-      {group.categories
-        .filter((c) => showHidden || !c.hidden)
-        .map((category) => {
+      <SortableContext
+        items={visibleCategories.map((c) => c.id)}
+        strategy={verticalListSortingStrategy}
+      >
+        {visibleCategories.map((category) => {
           const row = summary.categories[category.id] ?? { assigned: 0, activity: 0, available: 0 };
-          const index = categoryIds.indexOf(category.id);
           return (
-            <Table.Tr key={category.id} opacity={category.hidden || group.hidden ? 0.6 : 1}>
-              <Table.Td pl="lg">
-                {editing?.kind === "category" && editing.id === category.id ? (
-                  <InlineName
-                    initial={category.name}
-                    label={t("categories.categoryName")}
-                    onSubmit={(name) => {
-                      actions.renameCategory(category.id, name);
-                      setEditing(null);
-                    }}
-                    onCancel={() => setEditing(null)}
-                  />
-                ) : (
-                  <Text size="sm">{category.name}</Text>
-                )}
-              </Table.Td>
-              <Table.Td ta="right">
-                {canEdit ? (
-                  <AssignedInput
-                    value={row.assigned}
-                    currency={currency}
-                    label={t("budgetScreen.assignedFor", { name: category.name })}
-                    onCommit={(amount) => actions.assign(category.id, amount)}
-                  />
-                ) : (
-                  <Amount value={row.assigned} money={money(row.assigned)} />
-                )}
-              </Table.Td>
-              <Table.Td ta="right" visibleFrom="sm">
-                <Amount value={row.activity} money={money(row.activity)} />
-              </Table.Td>
-              <Table.Td ta="right">
-                {canEdit ? (
-                  <Popover
-                    opened={moveFor === category.id}
-                    onChange={(open) => setMoveFor(open ? category.id : null)}
-                    position="bottom-end"
-                    withinPortal
-                    trapFocus
-                  >
-                    <Popover.Target>
-                      <Anchor
-                        component="button"
-                        type="button"
-                        underline="hover"
-                        tabIndex={-1}
-                        aria-label={t("budgetScreen.move.open", { name: category.name })}
-                        onClick={() => setMoveFor(moveFor === category.id ? null : category.id)}
-                      >
-                        <Amount value={row.available} money={money(row.available)} signal />
-                      </Anchor>
-                    </Popover.Target>
-                    <Popover.Dropdown>
-                      <MoveForm
-                        categoryId={category.id}
-                        name={category.name}
-                        available={row.available}
+            <SortableTr
+              key={category.id}
+              id={category.id}
+              disabled={!canEdit}
+              opacity={category.hidden || group.hidden ? 0.6 : 1}
+            >
+              {(handle) => (
+                <>
+                  <Table.Td pl="xs">
+                    <NameCell
+                      handle={
+                        canEdit && (
+                          <DragHandle
+                            handle={handle}
+                            label={t("dnd.handle", { name: category.name })}
+                            tabStop={false}
+                          />
+                        )
+                      }
+                    >
+                      {editing?.kind === "category" && editing.id === category.id ? (
+                        <InlineName
+                          initial={category.name}
+                          label={t("categories.categoryName")}
+                          onSubmit={(name) => {
+                            actions.renameCategory(category.id, name);
+                            setEditing(null);
+                          }}
+                          onCancel={() => setEditing(null)}
+                        />
+                      ) : (
+                        <Text size="sm">{category.name}</Text>
+                      )}
+                    </NameCell>
+                  </Table.Td>
+                  <Table.Td ta="right">
+                    {canEdit ? (
+                      <AssignedInput
+                        value={row.assigned}
                         currency={currency}
-                        list={list}
-                        busy={false}
-                        onSubmit={actions.move}
-                        onClose={() => setMoveFor(null)}
+                        label={t("budgetScreen.assignedFor", { name: category.name })}
+                        onCommit={(amount) => actions.assign(category.id, amount)}
                       />
-                    </Popover.Dropdown>
-                  </Popover>
-                ) : (
-                  <Amount value={row.available} money={money(row.available)} signal />
-                )}
-              </Table.Td>
-              <Table.Td>
-                {canEdit && (
-                  <RowMenu label={category.name}>
-                    <Menu.Item onClick={() => setEditing({ kind: "category", id: category.id })}>
-                      {t("categories.rename")}
-                    </Menu.Item>
-                    <Menu.Item onClick={() => actions.hideCategory(category.id, !category.hidden)}>
-                      {category.hidden ? t("categories.unhide") : t("categories.hide")}
-                    </Menu.Item>
-                    <Menu.Item
-                      disabled={index === 0}
-                      onClick={() => {
-                        const next = swapped(categoryIds, index, -1);
-                        if (next) actions.orderCategories(group.id, next);
-                      }}
-                    >
-                      {t("categories.moveUp")}
-                    </Menu.Item>
-                    <Menu.Item
-                      disabled={index === categoryIds.length - 1}
-                      onClick={() => {
-                        const next = swapped(categoryIds, index, 1);
-                        if (next) actions.orderCategories(group.id, next);
-                      }}
-                    >
-                      {t("categories.moveDown")}
-                    </Menu.Item>
-                    {otherGroups.length > 0 && (
-                      <Menu.Sub>
-                        <Menu.Sub.Target>
-                          <Menu.Sub.Item>{t("categories.moveToGroup")}</Menu.Sub.Item>
-                        </Menu.Sub.Target>
-                        <Menu.Sub.Dropdown>
-                          {otherGroups.map((g) => (
-                            <Menu.Item
-                              key={g.id}
-                              onClick={() => actions.moveCategoryToGroup(category.id, g.id)}
-                            >
-                              {g.name}
-                            </Menu.Item>
-                          ))}
-                        </Menu.Sub.Dropdown>
-                      </Menu.Sub>
+                    ) : (
+                      <Amount value={row.assigned} money={money(row.assigned)} />
                     )}
-                    <Menu.Item
-                      color="red"
-                      onClick={() => askDeleteCategory({ id: category.id, name: category.name })}
-                    >
-                      {t("categories.delete")}
-                    </Menu.Item>
-                  </RowMenu>
-                )}
-              </Table.Td>
-            </Table.Tr>
+                  </Table.Td>
+                  <Table.Td ta="right" visibleFrom="sm">
+                    <Amount value={row.activity} money={money(row.activity)} />
+                  </Table.Td>
+                  <Table.Td ta="right">
+                    {canEdit ? (
+                      <Popover
+                        opened={moveFor === category.id}
+                        onChange={(open) => setMoveFor(open ? category.id : null)}
+                        position="bottom-end"
+                        withinPortal
+                        trapFocus
+                      >
+                        <Popover.Target>
+                          <Anchor
+                            component="button"
+                            type="button"
+                            underline="hover"
+                            tabIndex={-1}
+                            aria-label={t("budgetScreen.move.open", { name: category.name })}
+                            onClick={() => setMoveFor(moveFor === category.id ? null : category.id)}
+                          >
+                            <Amount value={row.available} money={money(row.available)} signal />
+                          </Anchor>
+                        </Popover.Target>
+                        <Popover.Dropdown>
+                          <MoveForm
+                            categoryId={category.id}
+                            name={category.name}
+                            available={row.available}
+                            currency={currency}
+                            list={list}
+                            busy={false}
+                            onSubmit={actions.move}
+                            onClose={() => setMoveFor(null)}
+                          />
+                        </Popover.Dropdown>
+                      </Popover>
+                    ) : (
+                      <Amount value={row.available} money={money(row.available)} signal />
+                    )}
+                  </Table.Td>
+                  <Table.Td>
+                    {canEdit && (
+                      <RowMenu label={category.name}>
+                        <Menu.Item
+                          onClick={() => setEditing({ kind: "category", id: category.id })}
+                        >
+                          {t("categories.rename")}
+                        </Menu.Item>
+                        <Menu.Item
+                          onClick={() => actions.hideCategory(category.id, !category.hidden)}
+                        >
+                          {category.hidden ? t("categories.unhide") : t("categories.hide")}
+                        </Menu.Item>
+                        {otherGroups.length > 0 && (
+                          <Menu.Sub>
+                            <Menu.Sub.Target>
+                              <Menu.Sub.Item>{t("categories.moveToGroup")}</Menu.Sub.Item>
+                            </Menu.Sub.Target>
+                            <Menu.Sub.Dropdown>
+                              {otherGroups.map((g) => (
+                                <Menu.Item
+                                  key={g.id}
+                                  onClick={() => actions.moveCategoryToGroup(category.id, g.id)}
+                                >
+                                  {g.name}
+                                </Menu.Item>
+                              ))}
+                            </Menu.Sub.Dropdown>
+                          </Menu.Sub>
+                        )}
+                        <Menu.Item
+                          color="red"
+                          onClick={() =>
+                            askDeleteCategory({ id: category.id, name: category.name })
+                          }
+                        >
+                          {t("categories.delete")}
+                        </Menu.Item>
+                      </RowMenu>
+                    )}
+                  </Table.Td>
+                </>
+              )}
+            </SortableTr>
           );
         })}
+      </SortableContext>
 
       {adding?.kind === "category" && adding.groupId === group.id && (
         <Table.Tr>
@@ -620,6 +597,244 @@ function GroupRows({
           </Table.Td>
         </Table.Tr>
       )}
-    </>
+    </Table.Tbody>
+  );
+}
+
+/** Drag handle (if any) next to the name. */
+function NameCell({ handle, children }: { handle: ReactNode; children: ReactNode }) {
+  return (
+    <Group gap={4} wrap="nowrap">
+      {handle}
+      <Box style={{ flex: 1, minWidth: 0 }}>{children}</Box>
+    </Group>
+  );
+}
+
+function SortableTr({
+  id,
+  disabled,
+  opacity,
+  children,
+}: {
+  id: string;
+  disabled: boolean;
+  opacity: number;
+  children: (handle: ReturnType<typeof useSortableItem>["handle"]) => ReactNode;
+}) {
+  const sortable = useSortableItem(id, "category", disabled);
+  const { opacity: dragging, ...style } = sortable.style;
+  return (
+    <Table.Tr ref={sortable.ref} style={style} opacity={dragging ?? opacity}>
+      {children(sortable.handle)}
+    </Table.Tr>
+  );
+}
+
+/**
+ * While dragging a category, the pointer decides: the category under it, else the group under it
+ * (which also covers empty groups); by keyboard the nearest category.
+ */
+const collision: CollisionDetection = (args) => {
+  const containers = args.droppableContainers;
+  const ofKind = (kind: string) => containers.filter((c) => c.data.current?.kind === kind);
+  if (args.active.data.current?.kind === "group") {
+    return closestCenter({ ...args, droppableContainers: ofKind("group") });
+  }
+  const categories = ofKind("category");
+  const hit = pointerWithin({ ...args, droppableContainers: categories });
+  if (hit.length > 0) return hit;
+  const group = pointerWithin({ ...args, droppableContainers: ofKind("group") });
+  if (group.length > 0) return group;
+  return closestCenter({ ...args, droppableContainers: categories });
+};
+
+/** The budget table with drag and drop for groups and categories (moving between groups too). */
+function CategoryTable({
+  list,
+  summary,
+  currency,
+  canEdit,
+  showHidden,
+  actions,
+  editing,
+  setEditing,
+  adding,
+  setAdding,
+  askDeleteCategory,
+  askDeleteGroup,
+}: {
+  list: CategoryList;
+  summary: MonthData;
+  currency: string;
+  canEdit: boolean;
+  showHidden: boolean;
+  actions: Actions;
+  editing: Editing;
+  setEditing: (e: Editing) => void;
+  adding: Adding;
+  setAdding: (a: Adding) => void;
+  askDeleteCategory: (c: { id: string; name: string }) => void;
+  askDeleteGroup: (g: { id: string; name: string }) => void;
+}) {
+  const { t } = useTranslation();
+  const sensors = useDragSensors();
+  /** The layout while a drag is under way (a category may already sit in another group). */
+  const [draft, setDraft] = useState<Layout | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  const shown = draft ? applyLayout(list, draft) : list;
+  const visibleGroups = shown.groups.filter((g) => showHidden || !g.hidden);
+  const activeGroup = shown.groups.find((g) => g.id === activeId);
+  const activeCategory = shown.groups.flatMap((g) => g.categories).find((c) => c.id === activeId);
+
+  const accessibility = useDragAccessibility((id) => {
+    const group = shown.groups.find((g) => g.id === id);
+    if (group) {
+      return {
+        name: group.name,
+        position: visibleGroups.indexOf(group) + 1,
+        count: visibleGroups.length,
+      };
+    }
+    for (const g of shown.groups) {
+      const visible = g.categories.filter((c) => showHidden || !c.hidden);
+      const category = visible.find((c) => c.id === id);
+      if (category) {
+        return {
+          name: category.name,
+          position: visible.indexOf(category) + 1,
+          count: visible.length,
+        };
+      }
+    }
+    return null;
+  });
+
+  const reset = () => {
+    setDraft(null);
+    setActiveId(null);
+  };
+  const onDragStart = ({ active }: DragStartEvent) => {
+    setActiveId(String(active.id));
+    setDraft(layoutOf(list));
+  };
+  const onDragOver = ({ active, over }: DragOverEvent) => {
+    if (!over || active.data.current?.kind !== "category") return;
+    const rect = active.rect.current.translated;
+    const below = rect ? rect.top > over.rect.top + over.rect.height / 2 : false;
+    setDraft((current) =>
+      current ? moveToContainer(current, String(active.id), String(over.id), below) : current,
+    );
+  };
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    const start = layoutOf(list);
+    const current = draft ?? start;
+    reset();
+    if (!over) return;
+    const id = String(active.id);
+    const overId = String(over.id);
+    if (active.data.current?.kind === "group") {
+      const from = current.groups.indexOf(id);
+      const to = current.groups.indexOf(overId);
+      if (to < 0 || from === to) return;
+      actions.dropGroup({ ...current, groups: arrayMove(current.groups, from, to) });
+      return;
+    }
+    const group = containerOf(current, id);
+    if (!group) return;
+    let next = current;
+    const ids = current.categories[group] ?? [];
+    if (overId !== id && !current.groups.includes(overId) && ids.includes(overId)) {
+      next = {
+        ...current,
+        categories: {
+          ...current.categories,
+          [group]: arrayMove(ids, ids.indexOf(id), ids.indexOf(overId)),
+        },
+      };
+    }
+    if (sameLayout(next, start)) return;
+    actions.dropCategory(next, id, group, group !== containerOf(start, id));
+  };
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={collision}
+      accessibility={accessibility}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDragEnd={onDragEnd}
+      onDragCancel={reset}
+    >
+      <Table.ScrollContainer minWidth={380}>
+        <Table verticalSpacing={6} highlightOnHover={false} stickyHeader>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t("budgetScreen.category")}</Table.Th>
+              <Table.Th ta="right">{t("budgetScreen.assigned")}</Table.Th>
+              <Table.Th ta="right" visibleFrom="sm">
+                {t("budgetScreen.activity")}
+              </Table.Th>
+              <Table.Th ta="right">{t("budgetScreen.available")}</Table.Th>
+              <Table.Th w={36} />
+            </Table.Tr>
+          </Table.Thead>
+          <SortableContext
+            items={visibleGroups.map((g) => g.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            {visibleGroups.map((group) => (
+              <GroupRows
+                key={group.id}
+                group={group}
+                groups={shown.groups}
+                list={list}
+                summary={summary}
+                currency={currency}
+                canEdit={canEdit}
+                showHidden={showHidden}
+                actions={actions}
+                editing={editing}
+                setEditing={setEditing}
+                adding={adding}
+                setAdding={setAdding}
+                askDeleteCategory={askDeleteCategory}
+                askDeleteGroup={askDeleteGroup}
+              />
+            ))}
+          </SortableContext>
+          {adding?.kind === "group" && (
+            <Table.Tbody>
+              <Table.Tr>
+                <Table.Td colSpan={5}>
+                  <InlineName
+                    label={t("categories.groupName")}
+                    onSubmit={(name) => {
+                      actions.addGroup(name);
+                      setAdding(null);
+                    }}
+                    onCancel={() => setAdding(null)}
+                  />
+                </Table.Td>
+              </Table.Tr>
+            </Table.Tbody>
+          )}
+        </Table>
+      </Table.ScrollContainer>
+      <DragOverlay>
+        {activeGroup || activeCategory ? (
+          <Paper withBorder shadow="md" radius="sm" p="xs">
+            <Group gap="xs" wrap="nowrap">
+              <IconGripVertical size={16} />
+              <Text size="sm" fw={activeGroup ? 700 : 400} truncate>
+                {(activeGroup ?? activeCategory)?.name}
+              </Text>
+            </Group>
+          </Paper>
+        ) : null}
+      </DragOverlay>
+    </DndContext>
   );
 }

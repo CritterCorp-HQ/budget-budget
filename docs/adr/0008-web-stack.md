@@ -26,6 +26,11 @@ don't matter. The UI quality is the whole point of the project (see vision).
   so replacing the library later only touches `i18n/` and the `t` call sites. Language comes from
   `localStorage`, else `navigator.languages`, else German. Dates, numbers and money are formatted
   through `useFormat()`.
+- Drag and drop with [dnd-kit](https://dndkit.com) (`@dnd-kit/core` + `sortable`): maintained,
+  works with React 19 and plain DOM/Mantine elements (table rows included), and ships pointer,
+  touch and keyboard sensors plus screen-reader announcements, which we localize. Dragging starts
+  at a dedicated handle only, so touch scrolling never drags. Failures surface as Mantine
+  notifications (`@mantine/notifications`).
 - Typed API calls via Hono's RPC client using the server's exported `Api` type — no generated
   client, no OpenAPI step.
 

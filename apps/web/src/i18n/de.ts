@@ -251,6 +251,17 @@ export const de = {
       readyToAssign: "Zu verteilen",
     },
   },
+  dnd: {
+    handle: "„{{name}}“ verschieben",
+    instructions:
+      "Zum Verschieben Leertaste drücken, mit den Pfeiltasten bewegen, mit der Leertaste ablegen, mit Escape abbrechen.",
+    picked: "„{{name}}“ aufgenommen.",
+    over: "„{{name}}“ liegt jetzt an Position {{position}} von {{count}}.",
+    dropped: "„{{name}}“ an Position {{position}} von {{count}} abgelegt.",
+    cancelled: "Verschieben abgebrochen, „{{name}}“ ist wieder an seinem Platz.",
+    failed: "Die neue Reihenfolge konnte nicht gespeichert werden.",
+    stale: "Die Reihenfolge hat sich zwischenzeitlich geändert. Die Liste wurde neu geladen.",
+  },
   categories: {
     addGroup: "Gruppe hinzufügen",
     addCategory: "Kategorie hinzufügen",
@@ -260,8 +271,6 @@ export const de = {
     rename: "Umbenennen",
     hide: "Ausblenden",
     unhide: "Einblenden",
-    moveUp: "Nach oben",
-    moveDown: "Nach unten",
     moveToGroup: "In Gruppe verschieben",
     delete: "Löschen",
     groupNotEmpty: "Nur leere Gruppen können gelöscht werden.",

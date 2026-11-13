@@ -176,6 +176,20 @@ describe("editing accounts", () => {
     expect((await list(w)).accounts.map((x) => x.name)).toEqual(["C", "A", "B"]);
   });
 
+  it("reorders a subset and leaves the other accounts in place", async () => {
+    const w = await createWorld(database);
+    const a = await create(w, { name: "A", type: "checking" });
+    await create(w, { name: "B", type: "savings" });
+    const c = await create(w, { name: "C", type: "checking" });
+    await create(w, { name: "D", type: "cash" });
+    const e = await create(w, { name: "E", type: "checking" });
+    const res = await w.owner.post(`/budgets/${w.home}/accounts/reorder`, {
+      ids: [e.id, c.id, a.id],
+    });
+    expect(res.status).toBe(200);
+    expect((await list(w)).accounts.map((x) => x.name)).toEqual(["E", "B", "C", "D", "A"]);
+  });
+
   it("hides closed accounts by default but still counts them", async () => {
     const w = await createWorld(database);
     const old = await create(w, {

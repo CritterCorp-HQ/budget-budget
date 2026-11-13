@@ -77,6 +77,48 @@ describe("managing groups and categories", () => {
     ]);
   });
 
+  it("moves a category to a position, within its group or into another", async () => {
+    const { owner, budget } = await budgetWorld(database);
+    const base = `/budgets/${budget.id}`;
+    await owner.post(`${base}/category-groups`, { name: "G1" });
+    await owner.post(`${base}/category-groups`, { name: "G2" });
+    let list = await json<CategoryList>(await owner.get(`${base}/categories`));
+    const [g1, g2] = list.groups;
+    if (!g1 || !g2) throw new Error("setup");
+    for (const n of ["a", "b", "c"]) {
+      await owner.post(`${base}/categories`, { groupId: g1.id, name: n });
+    }
+    for (const n of ["x", "y"]) {
+      await owner.post(`${base}/categories`, { groupId: g2.id, name: n });
+    }
+    list = await json<CategoryList>(await owner.get(`${base}/categories`));
+    const [a, , c] = list.groups[0]?.categories ?? [];
+    if (!a || !c) throw new Error("setup");
+
+    // Within the group
+    let res = await owner.patch(`${base}/categories/${c.id}`, { groupId: g1.id, position: 0 });
+    expect(names(await json<CategoryList>(res))[0]).toEqual(["G1", ["c", "a", "b"]]);
+    // Into another group, in the middle; both groups stay consistent
+    res = await owner.patch(`${base}/categories/${a.id}`, { groupId: g2.id, position: 1 });
+    expect(names(await json<CategoryList>(res))).toEqual([
+      ["G1", ["c", "b"]],
+      ["G2", ["x", "a", "y"]],
+    ]);
+    // A position past the end appends
+    res = await owner.patch(`${base}/categories/${a.id}`, { groupId: g1.id, position: 99 });
+    expect(names(await json<CategoryList>(res))).toEqual([
+      ["G1", ["c", "b", "a"]],
+      ["G2", ["x", "y"]],
+    ]);
+    // `position` needs `groupId`; foreign group is rejected and nothing changes
+    expect((await owner.patch(`${base}/categories/${a.id}`, { position: 0 })).status).toBe(400);
+    res = await owner.patch(`${base}/categories/${a.id}`, {
+      groupId: "00000000-0000-4000-8000-000000000000",
+      position: 0,
+    });
+    expect(res.status).toBe(400);
+  });
+
   it("deletes empty groups only", async () => {
     const { owner, budget, seed } = await budgetWorld(database);
     const ids = await seed(budget.id, { Voll: ["A"], Leer: [] });

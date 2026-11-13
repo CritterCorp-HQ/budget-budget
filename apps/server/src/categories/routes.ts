@@ -12,7 +12,7 @@
  *   that takes both over (docs/domain/budgeting.md#deleting-a-category).
  * - Writes lock the budget row, which serializes concurrent structure changes of one budget.
  */
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
@@ -31,8 +31,15 @@ const updateGroup = z
   .refine((v) => v.name !== undefined || v.hidden !== undefined);
 const createCategory = z.object({ groupId: id, name });
 const updateCategory = z
-  .object({ name: name.optional(), hidden: z.boolean().optional(), groupId: id.optional() })
-  .refine((v) => v.name !== undefined || v.hidden !== undefined || v.groupId !== undefined);
+  .object({
+    name: name.optional(),
+    hidden: z.boolean().optional(),
+    groupId: id.optional(),
+    // Index among the target group's categories (hidden ones included); needs `groupId`.
+    position: z.number().int().min(0).max(1000).optional(),
+  })
+  .refine((v) => v.name !== undefined || v.hidden !== undefined || v.groupId !== undefined)
+  .refine((v) => v.position === undefined || v.groupId !== undefined);
 const order = z.object({ ids: z.array(id).max(1000) });
 const deleteQuery = z.object({ replacementId: id.optional() });
 const starter = z.object({ language: z.enum(["de", "en"]).default("de") });
@@ -306,7 +313,8 @@ export function categoryRoutes({
           return c.json(await reply(budgetId), 201);
         },
       )
-      // Moving to another group (`groupId`) appends the category to that group.
+      // Moving to another group (`groupId`) appends the category to that group, or inserts it at
+      // `position` (also within its own group) and renumbers that group, in one transaction.
       .patch(
         "/:budgetId/categories/:categoryId",
         requireBudgetRole("editor"),
@@ -315,7 +323,7 @@ export function categoryRoutes({
           const budgetId = c.get("budget").id;
           const categoryId = c.req.param("categoryId");
           if (!isUuid(categoryId)) return c.json(notFound, 404);
-          const { name, hidden, groupId } = c.req.valid("json");
+          const { name, hidden, groupId, position } = c.req.valid("json");
           const result = await db.transaction(async (tx) => {
             await lockBudget(tx, budgetId);
             // The income category is not "regular": it can't be changed at all.
@@ -326,14 +334,25 @@ export function categoryRoutes({
               if (!(await groupExists(tx, budgetId, groupId))) return "bad_group" as const;
               moveTo = { groupId, sortOrder: await nextCategoryOrder(tx, groupId) };
             }
-            await tx
-              .update(categories)
-              .set({
-                ...(name !== undefined && { name }),
-                ...(hidden !== undefined && { hidden }),
-                ...moveTo,
-              })
-              .where(eq(categories.id, categoryId));
+            const changes = {
+              ...(name !== undefined && { name }),
+              ...(hidden !== undefined && { hidden }),
+              ...moveTo,
+            };
+            // Nothing to write when only the current group was named.
+            if (Object.keys(changes).length > 0) {
+              await tx.update(categories).set(changes).where(eq(categories.id, categoryId));
+            }
+            if (groupId !== undefined && position !== undefined) {
+              const siblings = await tx
+                .select({ id: categories.id })
+                .from(categories)
+                .where(and(eq(categories.groupId, groupId), ne(categories.id, categoryId)))
+                .orderBy(asc(categories.sortOrder), asc(categories.name));
+              const ids = siblings.map((row) => row.id);
+              ids.splice(Math.min(position, ids.length), 0, categoryId);
+              await applyOrder(tx, "categories", ids);
+            }
             return "ok" as const;
           });
           if (result === "not_found") return c.json(notFound, 404);

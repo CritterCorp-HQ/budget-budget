@@ -1,13 +1,16 @@
 /** Account list for the budget layout's navigation: on-budget and tracking, with balances. */
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { Badge, Box, Button, Group, NavLink, Skeleton, Stack, Text } from "@mantine/core";
 import { IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useRouterState } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../../dnd.tsx";
 import { useFormat } from "../../i18n/format.ts";
 import { AccountDialog } from "./account-dialog.tsx";
-import { accountsQuery, toReviewCountQuery } from "./queries.ts";
+import { type Account, accountsQuery, toReviewCountQuery, useReorderAccounts } from "./queries.ts";
 
 export function AccountsNav({
   budgetId,
@@ -26,6 +29,7 @@ export function AccountsNav({
   const [adding, setAdding] = useState(false);
   const accounts = useQuery(accountsQuery(budgetId, showClosed));
   const review = useQuery(toReviewCountQuery(budgetId));
+  const reorder = useReorderAccounts(budgetId);
 
   const section = (onBudget: boolean) =>
     accounts.data?.accounts.filter((a) => a.onBudget === onBudget) ?? [];
@@ -46,38 +50,42 @@ export function AccountsNav({
           </Text>
           {total !== undefined && balance(total)}
         </Group>
-        {rows.map((account) => (
-          <NavLink
-            key={account.id}
-            renderRoot={(props) => (
-              <Link
-                to="/budgets/$budgetId/accounts/$accountId"
-                params={{ budgetId, accountId: account.id }}
-                {...props}
-              />
-            )}
-            active={accountId === account.id}
-            label={
-              <Group gap={6} wrap="nowrap">
-                <Text
-                  size="sm"
-                  truncate
-                  style={{ flex: 1 }}
-                  {...(account.closedAt && { c: "dimmed" })}
-                >
-                  {account.name}
-                </Text>
-                {account.closedAt && (
-                  <Badge size="xs" variant="light" color="gray">
-                    {t("accounts.closed")}
-                  </Badge>
-                )}
-              </Group>
-            }
-            rightSection={balance(account.balance)}
-            style={{ borderRadius: "var(--mantine-radius-sm)" }}
-          />
-        ))}
+        <SortableAccounts
+          rows={rows}
+          canReorder={canEdit && rows.length > 1}
+          onReorder={reorder}
+          renderRow={(account) => (
+            <NavLink
+              renderRoot={(props) => (
+                <Link
+                  to="/budgets/$budgetId/accounts/$accountId"
+                  params={{ budgetId, accountId: account.id }}
+                  {...props}
+                />
+              )}
+              active={accountId === account.id}
+              label={
+                <Group gap={6} wrap="nowrap">
+                  <Text
+                    size="sm"
+                    truncate
+                    style={{ flex: 1 }}
+                    {...(account.closedAt && { c: "dimmed" })}
+                  >
+                    {account.name}
+                  </Text>
+                  {account.closedAt && (
+                    <Badge size="xs" variant="light" color="gray">
+                      {t("accounts.closed")}
+                    </Badge>
+                  )}
+                </Group>
+              }
+              rightSection={balance(account.balance)}
+              style={{ borderRadius: "var(--mantine-radius-sm)", flex: 1, minWidth: 0 }}
+            />
+          )}
+        />
       </Box>
     );
   };
@@ -139,5 +147,72 @@ export function AccountsNav({
         />
       )}
     </Stack>
+  );
+}
+
+/** One section of the navigation; its accounts can be dragged into a new order. */
+function SortableAccounts({
+  rows,
+  canReorder,
+  onReorder,
+  renderRow,
+}: {
+  rows: Account[];
+  canReorder: boolean;
+  onReorder: (ids: string[]) => void;
+  renderRow: (account: Account) => ReactNode;
+}) {
+  const sensors = useDragSensors();
+  const ids = rows.map((a) => a.id);
+  const accessibility = useDragAccessibility((id) => {
+    const index = ids.indexOf(String(id));
+    const account = rows[index];
+    return account ? { name: account.name, position: index + 1, count: rows.length } : null;
+  });
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    const next = [...ids];
+    next.splice(to, 0, ...next.splice(from, 1));
+    onReorder(next);
+  };
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      accessibility={accessibility}
+      onDragEnd={onDragEnd}
+    >
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        {rows.map((account) => (
+          <SortableAccount key={account.id} account={account} canReorder={canReorder}>
+            {renderRow(account)}
+          </SortableAccount>
+        ))}
+      </SortableContext>
+    </DndContext>
+  );
+}
+
+function SortableAccount({
+  account,
+  canReorder,
+  children,
+}: {
+  account: Account;
+  canReorder: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const sortable = useSortableItem(account.id, "account", !canReorder);
+  return (
+    <Group gap={2} wrap="nowrap" ref={sortable.ref} style={sortable.style}>
+      {canReorder && (
+        <DragHandle handle={sortable.handle} label={t("dnd.handle", { name: account.name })} />
+      )}
+      {children}
+    </Group>
   );
 }
