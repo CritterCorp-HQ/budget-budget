@@ -8,6 +8,8 @@ const schema = z.object({
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
   /** Shown in the UI and /api/health; set by the image build (branch@commit or release tag). */
   APP_VERSION: z.string().default("dev"),
+  /** Internal URL of the updater sidecar; enables updates from the admin page. */
+  UPDATER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
   /** Directory with the built web app. Served by the API process in production. */
   WEB_DIST: z.string().optional(),
 });

@@ -1,0 +1,3 @@
+/** What the server needs from the updater: the shared token and the API types. */
+export { deriveUpdaterToken } from "./token.ts";
+export type { ImageInfo, UpdateRecord, UpdaterState, UpdaterStatus } from "./types.ts";

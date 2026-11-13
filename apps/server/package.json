@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@budget-budget/core": "workspace:*",
+    "@budget-budget/updater": "workspace:*",
     "@hono/node-server": "^2.1.7",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.18",

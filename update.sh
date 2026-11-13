@@ -1,7 +1,8 @@
 #!/bin/sh
 # Updates a Budget Budget installation to the newest image of its channel
-# (default: edge = latest main). Backs up the database first, because new
-# versions may run migrations.
+# (default: edge = latest main) from the command line — the same thing the
+# admin page does via the updater service. Backs up the database first,
+# because new versions may run migrations.
 #
 # Usage: ./update.sh            (run next to compose.yaml and .env)
 #        KEEP_BACKUPS=30 ./update.sh
@@ -9,17 +10,17 @@ set -eu
 
 cd "$(dirname "$0")"
 KEEP_BACKUPS="${KEEP_BACKUPS:-14}"
-mkdir -p backups
+mkdir -p data/backups
 
 echo "→ Pulling images"
 docker compose pull
 
 if [ -n "$(docker compose ps --status running -q db)" ]; then
-  backup="backups/budget-$(date +%Y%m%d-%H%M%S).sql.gz"
+  backup="data/backups/budget-$(date -u +%Y-%m-%dT%H-%M-%S-000Z).sql.gz"
   echo "→ Backing up database to $backup"
   docker compose exec -T db pg_dump -U budget -d budget | gzip > "$backup"
   # Keep only the newest $KEEP_BACKUPS backups.
-  ls -1t backups/budget-*.sql.gz | tail -n +"$((KEEP_BACKUPS + 1))" | xargs -r rm --
+  ls -1t data/backups/*.sql.gz | tail -n +"$((KEEP_BACKUPS + 1))" | xargs -r rm --
 fi
 
 echo "→ Restarting"
