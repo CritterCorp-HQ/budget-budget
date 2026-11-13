@@ -80,13 +80,16 @@ Behaviour (`/api/budgets/:budgetId/accounts`, viewers read, editors write):
   everything else on budget), currency = the budget's currency. An optional **starting balance**
   (amount + date) creates the account's first transaction, `cleared`. In an on-budget account it
   is categorized into the income category (so it becomes money to assign, like YNAB); in a
-  tracking account it stays uncategorized. A zero balance creates nothing.
+  tracking account it stays uncategorized. A zero balance creates nothing. The transaction is
+  marked `transactions.starting_balance`.
 - **Balances**: the list returns `balance` (all transactions) and `clearedBalance` (cleared and
   reconciled) per account, plus `totals` for on-budget and tracking accounts.
 - **Close / reopen**: closed accounts are hidden from the list unless `?includeClosed=true`, but
   their balances stay in `totals`. No new transactions can be entered into a closed account.
-- **Delete** only when the account has no transactions (409 `has_transactions`); otherwise close
-  it. The same rule guards flipping `onBudget`, since categorized history would change meaning.
+- **Delete** only when the account has no transactions besides its starting balance (409
+  `has_transactions`); otherwise close it. The starting balance is deleted with the account, so a
+  mistyped new account can simply be removed. Flipping `onBudget` is refused as soon as there is
+  any transaction (starting balance included), since categorized history would change meaning.
 - **Reorder**: `POST …/accounts/reorder` with the ids in the new order (`sort_order`).
 
 ## Categories

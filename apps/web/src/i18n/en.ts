@@ -99,7 +99,9 @@ export const en: Translation = {
       reopen: "Reopen account",
       delete: "Delete account",
       deleteConfirm: "Delete account “{{name}}” permanently?",
-      hasTransactions: "An account with transactions can only be closed, not deleted.",
+      hasTransactions:
+        "An account with transactions (besides its starting balance) can only be closed, not deleted.",
+      onBudgetLocked: "Whether an account is on budget can't be changed once it has transactions.",
       failed: "That didn't work.",
       save: "Save",
       cancel: "Cancel",
