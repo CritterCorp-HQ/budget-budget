@@ -15,7 +15,9 @@ pnpm db:up          # PostgreSQL on localhost:5432 (compose.dev.yaml)
 pnpm dev            # server on :3000 (auto-restarts), web on http://localhost:5173
 ```
 
-The Vite dev server proxies `/api` to the server.
+The Vite dev server proxies `/api` to the server (and sends `Origin: http://localhost:3000`, which
+the auth library requires — keep `APP_URL` at that value in development). The first account you
+create in a fresh development database becomes the instance owner.
 
 ## Commands
 
@@ -49,7 +51,10 @@ deployable**: work on branches, merge when green.
   or deleted** — fix mistakes with a new migration. Avoid destructive changes (dropping columns
   with data) without a data migration.
 - **Tests** live next to the code (`*.test.ts`). External APIs are tested with an injected
-  `fetch`; no network in unit tests.
+  `fetch`; no network in unit tests. Server tests that touch the database use PGlite (PostgreSQL
+  in WebAssembly, no Docker) with the real migration files: `createTestDatabase()` and
+  `createTestApp()` from `apps/server/src/test/harness.ts`, then call the API through
+  `app.request(...)` (`TestClient` keeps a cookie jar). Call `reset()` in `beforeEach`.
 - **Docs** are updated in the same change as the behaviour they describe. Hard-to-reverse
   decisions get an ADR in `docs/adr/`.
 - **UI language**: German first, English second. No hard-coded UI strings: add the key to

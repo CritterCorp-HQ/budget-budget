@@ -2,6 +2,7 @@ import { deriveUpdaterToken } from "@budget-budget/updater";
 import { serve } from "@hono/node-server";
 import pino from "pino";
 import { createApp } from "./app.ts";
+import { createAuth } from "./auth/auth.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
@@ -17,7 +18,15 @@ log.info("database migrated");
 const updater = config.UPDATER_URL
   ? new UpdaterClient(config.UPDATER_URL, deriveUpdaterToken(config.APP_SECRET))
   : undefined;
-const app = createApp({ db, version: config.APP_VERSION, webDist: config.WEB_DIST, updater });
+const auth = createAuth({ db, secret: config.APP_SECRET, baseURL: config.APP_URL });
+const app = createApp({
+  db,
+  auth,
+  appUrl: config.APP_URL,
+  version: config.APP_VERSION,
+  webDist: config.WEB_DIST,
+  updater,
+});
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   log.info(
     { port, url: config.APP_URL, version: config.APP_VERSION },

@@ -1,25 +1,171 @@
-import { Anchor, AppShell, Group, Title } from "@mantine/core";
-import { IconSettings } from "@tabler/icons-react";
-import { createRootRoute, createRoute, createRouter, Link, Outlet } from "@tanstack/react-router";
+import { Anchor, AppShell, Box, Container, Group, Menu, Paper, Select, Title } from "@mantine/core";
+import { IconLogout, IconSettings, IconUser } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Link,
+  Outlet,
+  redirect,
+  useNavigate,
+  useParams,
+} from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { LanguageMenu } from "./language-menu.tsx";
-import { HomePage } from "./routes/home.tsx";
+import { queryClient } from "./query-client.ts";
+import { LoginPage, SetupPage } from "./routes/auth.tsx";
+import { BudgetLayout, BudgetOverviewPage, BudgetsPage } from "./routes/budgets.tsx";
+import { InvitePage } from "./routes/invite.tsx";
+import { MembersPage } from "./routes/members.tsx";
 import { SystemPage } from "./routes/system.tsx";
+import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
 
-function RootLayout() {
+const LAST_BUDGET_KEY = "bb.lastBudget";
+const NEW_BUDGET = "__new__";
+
+function readLastBudget(): string | null {
+  try {
+    return localStorage.getItem(LAST_BUDGET_KEY);
+  } catch {
+    return null;
+  }
+}
+function rememberBudget(id: string) {
+  try {
+    localStorage.setItem(LAST_BUDGET_KEY, id);
+  } catch {
+    // Not essential: the budget list is always one click away.
+  }
+}
+
+const rootRoute = createRootRoute({ component: () => <Outlet /> });
+
+// --- Public pages (no session): first-run setup, login, invitations ---------------
+
+function PublicLayout() {
   const { t } = useTranslation();
+  return (
+    <Box mih="100vh">
+      <Group justify="space-between" p="md">
+        <Title order={4}>{t("common.appName")}</Title>
+        <LanguageMenu />
+      </Group>
+      <Container size={460} py="xl">
+        <Paper withBorder p="xl" radius="md">
+          <Outlet />
+        </Paper>
+      </Container>
+    </Box>
+  );
+}
+
+const publicRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "public",
+  component: PublicLayout,
+});
+
+const setupRoute = createRoute({
+  getParentRoute: () => publicRoute,
+  path: "/setup",
+  beforeLoad: async () => {
+    if (!(await queryClient.fetchQuery(setupQuery)).needed) throw redirect({ to: "/login" });
+  },
+  component: SetupPage,
+});
+
+const loginRoute = createRoute({
+  getParentRoute: () => publicRoute,
+  path: "/login",
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
+    const target = safeRedirect(search.redirect);
+    return target ? { redirect: target } : {};
+  },
+  beforeLoad: async () => {
+    if ((await queryClient.fetchQuery(setupQuery)).needed) throw redirect({ to: "/setup" });
+    if (await queryClient.fetchQuery(meQuery)) throw redirect({ to: "/" });
+  },
+  component: function Login() {
+    const { redirect } = loginRoute.useSearch();
+    return <LoginPage redirect={redirect} />;
+  },
+});
+
+const inviteRoute = createRoute({
+  getParentRoute: () => publicRoute,
+  path: "/invite/$token",
+  component: InvitePage,
+});
+
+// --- Authenticated app --------------------------------------------------------
+
+function AppLayout() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const me = useQuery(meQuery);
+  const { budgetId } = useParams({ strict: false }) as { budgetId?: string };
+  const user = me.data?.user;
+
   return (
     <AppShell header={{ height: 56 }} padding="md">
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Anchor component={Link} to="/" underline="never" c="inherit">
-            <Title order={4}>{t("common.appName")}</Title>
-          </Anchor>
-          <Group gap="sm">
-            <LanguageMenu />
-            <Anchor component={Link} to="/admin/system" c="dimmed" aria-label={t("nav.system")}>
-              <IconSettings size={20} stroke={1.5} />
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
+          <Group gap="md" wrap="nowrap">
+            <Anchor component={Link} to="/" underline="never" c="inherit">
+              <Title order={4}>{t("common.appName")}</Title>
             </Anchor>
+            {me.data && (
+              <Select
+                size="xs"
+                w={200}
+                aria-label={t("shell.budget")}
+                placeholder={t("shell.budget")}
+                allowDeselect={false}
+                value={budgetId ?? null}
+                data={[
+                  ...me.data.budgets.map((b) => ({ value: b.id, label: b.name })),
+                  { value: NEW_BUDGET, label: t("shell.newBudget") },
+                ]}
+                onChange={(value) => {
+                  if (value === NEW_BUDGET) navigate({ to: "/budgets" });
+                  else if (value)
+                    navigate({ to: "/budgets/$budgetId", params: { budgetId: value } });
+                }}
+              />
+            )}
+          </Group>
+          <Group gap="sm" wrap="nowrap">
+            <LanguageMenu />
+            {user?.instanceRole === "owner" && (
+              <Anchor component={Link} to="/admin/system" c="dimmed" aria-label={t("nav.system")}>
+                <IconSettings size={20} stroke={1.5} />
+              </Anchor>
+            )}
+            {user && (
+              <Menu position="bottom-end" withinPortal>
+                <Menu.Target>
+                  <Anchor component="button" type="button" c="dimmed" aria-label={user.name}>
+                    <IconUser size={20} stroke={1.5} />
+                  </Anchor>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Label>{t("shell.loggedInAs", { name: user.name })}</Menu.Label>
+                  <Menu.Item component={Link} to="/budgets">
+                    {t("shell.allBudgets")}
+                  </Menu.Item>
+                  <Menu.Item
+                    leftSection={<IconLogout size={14} />}
+                    onClick={async () => {
+                      await signOut();
+                      await navigate({ to: "/login" });
+                    }}
+                  >
+                    {t("shell.logout")}
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
+            )}
           </Group>
         </Group>
       </AppShell.Header>
@@ -30,16 +176,79 @@ function RootLayout() {
   );
 }
 
-const rootRoute = createRootRoute({ component: RootLayout });
-
-const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: HomePage });
-const systemRoute = createRoute({
+/** Route guard: first-run setup pending → /setup; nobody logged in → /login. */
+const appRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: "app",
+  beforeLoad: async ({ location }) => {
+    if ((await queryClient.fetchQuery(setupQuery)).needed) throw redirect({ to: "/setup" });
+    const me = await queryClient.fetchQuery(meQuery);
+    if (!me) throw redirect({ to: "/login", search: { redirect: location.href } });
+    return { me };
+  },
+  component: AppLayout,
+});
+
+/** `/` goes to the last used budget, or the budget list. */
+const indexRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/",
+  beforeLoad: ({ context: { me } }) => {
+    const last = me.budgets.find((b) => b.id === readLastBudget()) ?? me.budgets[0];
+    if (last) throw redirect({ to: "/budgets/$budgetId", params: { budgetId: last.id } });
+    throw redirect({ to: "/budgets" });
+  },
+});
+
+const budgetsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/budgets",
+  component: BudgetsPage,
+});
+
+const budgetRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/budgets/$budgetId",
+  // Fresh membership data, so a budget that was just created, left or deleted is handled.
+  beforeLoad: async ({ params }) => {
+    const me = await queryClient.fetchQuery(meQuery);
+    if (!me?.budgets.some((b) => b.id === params.budgetId)) throw redirect({ to: "/budgets" });
+    rememberBudget(params.budgetId);
+  },
+  component: BudgetLayout,
+});
+const budgetOverviewRoute = createRoute({
+  getParentRoute: () => budgetRoute,
+  path: "/",
+  component: BudgetOverviewPage,
+});
+const membersRoute = createRoute({
+  getParentRoute: () => budgetRoute,
+  path: "/members",
+  component: MembersPage,
+});
+
+const systemRoute = createRoute({
+  getParentRoute: () => appRoute,
   path: "/admin/system",
+  // Only the instance owner sees (and may use) the system page; the API enforces it as well.
+  beforeLoad: ({ context: { me } }) => {
+    if (me.user.instanceRole !== "owner") throw redirect({ to: "/" });
+  },
   component: SystemPage,
 });
 
-export const router = createRouter({ routeTree: rootRoute.addChildren([homeRoute, systemRoute]) });
+export const router = createRouter({
+  routeTree: rootRoute.addChildren([
+    publicRoute.addChildren([setupRoute, loginRoute, inviteRoute]),
+    appRoute.addChildren([
+      indexRoute,
+      budgetsRoute,
+      budgetRoute.addChildren([budgetOverviewRoute, membersRoute]),
+      systemRoute,
+    ]),
+  ]),
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

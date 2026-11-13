@@ -12,6 +12,8 @@ users ──< budget_members >── budgets ──< accounts ──< transactio
                                                                           └──< import_runs
 ```
 
+Also: `users` ──< `sessions`, `auth_accounts` (login); `budgets` ──< `invitations`.
+
 ## Conventions
 
 - **Money**: `bigint` minor units, mapped to JS `number` (safe up to ±9·10¹⁵, i.e. 90 trillion
@@ -27,8 +29,18 @@ users ──< budget_members >── budgets ──< accounts ──< transactio
 
 ## Users and sharing
 
-`users` matches better-auth's user model ([ADR 0007](../adr/0007-authentication-with-better-auth.md)).
-Sessions and login methods get their own tables when auth lands.
+`users` matches better-auth's user model ([ADR 0007](../adr/0007-authentication-with-better-auth.md))
+plus `instance_role`. better-auth also owns `sessions` (cookie sessions), `auth_accounts` (login
+methods, incl. the password hash; "auth" because `accounts` are money accounts) and
+`verifications`.
+
+**Instance role vs. budget role.** `users.instance_role` is `owner` or `member` and is about the
+_installation_: the instance owner sees the System page and can update the app. It is set once:
+the first account created on an empty `users` table becomes `owner` (a partial unique index allows
+only one, which also makes two simultaneous first sign-ups safe), everyone else is `member`. It
+is not the budget role below.
+
+**Sign-up is closed** once a user exists. The only way in is an invitation.
 
 `budget_members` links users to budgets with a role:
 
@@ -37,6 +49,18 @@ Sessions and login methods get their own tables when auth lands.
 | `owner`  | everything, incl. members, bank credentials, deleting the budget      |
 | `editor` | budget, transactions, accounts, bank connections (link, re-authorize) |
 | `viewer` | read only                                                             |
+
+Every budget keeps at least one `owner` (changing a role or removing a member that would remove
+the last one is rejected with 409). Creating a budget makes the creator its `owner` and creates
+its income category in the same transaction. Members may leave a budget themselves.
+
+`invitations` are one-time links to join a budget with a given role (and optionally restricted to
+one email address). The link carries a random 256-bit token; only its SHA-256 (`token_hash`) is
+stored, so the link can't be recovered later, only shown once on creation. They expire after 7
+days and are consumed by one atomic `UPDATE` (`accepted_at` / `accepted_by`), so a token works once
+even if used concurrently. Opening a link lets a new person sign up (it is the only way to create
+an account after the first) or lets a logged-in user join. Already being a member keeps the higher
+role.
 
 A user can be a member of several budgets (e.g. household + personal).
 
