@@ -5,14 +5,20 @@
 The model follows YNAB's four rules: every euro gets a job, embrace true expenses, roll with the
 punches, age your money. In practice:
 
-- Money that arrives in an **on-budget account** and is categorized as income lands in
+- Money that arrives in an **on-budget account** and is categorized as income — the built-in
+  category "Ready to Assign" ([data model](data-model.md#categories)) — lands in
   **Ready to Assign** (RTA).
 - The user **assigns** money from RTA to **categories** (envelopes) per month.
   RTA should reach exactly zero — that's the "zero-based" part.
 - Spending is a transaction categorized into a category; it reduces that category's
   **available** amount.
-- Whatever is left in a category **rolls over** into the next month.
+- Whatever is left in a category **rolls over** into the next month — including a negative
+  balance (see [overspending](#overspending)).
 - Moving money between categories is just changing assignments.
+- Money can be assigned to **any month**, including future ones: income is assigned when it
+  arrives, often one or two months ahead.
+
+These rules are recorded in [ADR 0010](../adr/0010-budget-rules.md).
 
 ### Definitions
 
@@ -21,35 +27,80 @@ For a category `c` and month `m` (all amounts in minor units):
 ```
 assigned(c, m)   = category_months.assigned
 activity(c, m)   = Σ amount of transactions in on-budget accounts with category c, dated in m
-available(c, m)  = carryover(c, m - 1) + assigned(c, m) + activity(c, m)
-carryover(c, m)  = available(c, m)      if ≥ 0
-                   0                    if < 0   (cash overspending, see below)
+available(c, m)  = available(c, m - 1) + assigned(c, m) + activity(c, m)
+                 = Σ over all months k ≤ m of (assigned(c, k) + activity(c, k))
 ```
 
 ```
+income(m)          = Σ amount of transactions in on-budget accounts in the income category, dated in m
 ready_to_assign(m) = Σ income up to and including m
                    − Σ assigned over all categories and all months, including months after m
-                     (assigning ahead reduces what's left now)
-                   − Σ cash overspending of months before m
 ```
+
+- **Assigning ahead** reduces Ready to Assign right away, in every month's view: money assigned
+  to January is no longer available in November.
+- **Future-dated income** only counts from its month on. Assigning it earlier makes Ready to
+  Assign of the earlier months negative — shown as a warning, not prevented.
+- Ready to Assign can be negative (more assigned than received). The budget screen shows that
+  prominently; it's fixed by assigning less or receiving more.
+- **Uncategorized** transactions in on-budget accounts are neither income nor activity until they
+  are categorized. The UI lists them as "to review".
 
 Transfers between two on-budget accounts are not income or spending and carry no category.
 Transfers between an on-budget and a tracking account need a category (they leave or enter the
 budget).
 
-### Open questions
+The engine is `summarizeMonth` in [`packages/core/src/budget.ts`](../../packages/core/src/budget.ts).
+It takes per-month sums (the server aggregates transactions in SQL; the income category's sums
+go into `income`, all others into `activity`) and returns what the budget
+screen shows for one month: per category assigned, activity and available, plus income, totals,
+overspending and Ready to Assign.
 
-To decide before implementing the budget engine (`packages/core`):
+### Overspending
 
-- **Overspending:** YNAB deducts cash overspending from next month's RTA, and turns credit card
-  overspending into debt. Do we copy that, or make overspending carry over as negative available?
-- **Credit cards:** YNAB's payment categories (spending on a card moves money from the spending
-  category to the card's payment category). Needed if credit cards are used for day-to-day
-  spending.
-- **Income timing:** income available in the month it arrives, or "next month" mode
-  (budgeting last month's income)?
-- **Goals / targets:** monthly amount, target balance by date, "needed for spending" — which ones,
-  and how they're displayed.
+An overspent category **stays negative** and carries the negative balance into the next month.
+Unlike YNAB it is not deducted from next month's Ready to Assign. The overspending is visible
+where it happened, and it's fixed by assigning (or moving) money to that category — in this
+month or a later one.
+
+### Credit cards
+
+Not handled specially yet: a credit card account is an on-budget account like a checking account
+(spending reduces the category, the account balance goes negative, paying the card is a transfer).
+YNAB-style payment categories can be added later without changing the rules above, since they
+only move assignments between categories. See the [roadmap](../roadmap.md) (M3).
+
+### Targets
+
+Targets (goals) are optional, one per category. They only compute how much **still needs to be
+assigned in a month** (`needed(c, m)`) and the progress shown next to the category. They never
+move money by themselves; the budget screen offers "assign what's needed" for one category or all
+of them.
+
+Notation: `start(c, m) = available(c, m − 1)` is the balance a category enters the month with.
+
+- **Balance** — "have X" (YNAB: _have a balance of X_). A savings pot without a deadline.
+  No monthly need; progress = `available / X`.
+- **Balance by date** — "have X by month D" (YNAB: _have a balance of X by date_).
+  `needed = (X − start) ÷ months left until D, including m`.
+- **Set aside** — "X every N weeks / months / years, next due on date D" (YNAB: _set aside
+  another X each …_, Firefly III: subscriptions). For exactly predictable recurring costs.
+  Progress counts what was **assigned** since the last due date, so spending doesn't undo it.
+  - Weekly and monthly: `needed = X × due dates in m`.
+  - Longer periods: the rest of X is spread evenly over the months up to D,
+    `needed = (X − assigned since last due date, before m) ÷ months left until D, including m`.
+  - After D, the next period starts (D moves by N periods).
+- **Refill** — "top up to X every N months" (YNAB: _refill up to X each …_). For pots that variable
+  spending is paid from (groceries, fuel). In the first month of each period:
+  `needed = X − start`; in other months nothing.
+
+For all types:
+
+- `needed` is reduced by what's already assigned in month `m` and is never negative.
+- Divisions round **up** to the minor unit, so following the targets never ends a cent short.
+
+Targets land with M3 ([roadmap](../roadmap.md)); storage (`category_targets`) is designed then.
+The rules above are the contract it has to fulfil.
 
 ## Other budgeting methods
 

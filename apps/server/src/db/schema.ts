@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -116,18 +117,31 @@ export const categoryGroups = pgTable("category_groups", {
   hidden: boolean().notNull().default(false),
 });
 
-export const categories = pgTable("categories", {
-  id: id(),
-  budgetId: uuid()
-    .notNull()
-    .references(() => budgets.id, { onDelete: "cascade" }),
-  groupId: uuid()
-    .notNull()
-    .references(() => categoryGroups.id, { onDelete: "restrict" }),
-  name: text().notNull(),
-  sortOrder: integer().notNull().default(0),
-  hidden: boolean().notNull().default(false),
-});
+/**
+ * `income` is the built-in "Ready to Assign" category: transactions in it are
+ * income. Exactly one per budget, outside any group, never assigned to.
+ */
+export const categoryKind = pgEnum("category_kind", ["regular", "income"]);
+
+export const categories = pgTable(
+  "categories",
+  {
+    id: id(),
+    budgetId: uuid()
+      .notNull()
+      .references(() => budgets.id, { onDelete: "cascade" }),
+    kind: categoryKind().notNull().default("regular"),
+    /** Null only for the income category. */
+    groupId: uuid().references(() => categoryGroups.id, { onDelete: "restrict" }),
+    name: text().notNull(),
+    sortOrder: integer().notNull().default(0),
+    hidden: boolean().notNull().default(false),
+  },
+  (t) => [
+    check("categories_group_matches_kind", sql`(${t.kind} = 'income') = (${t.groupId} is null)`),
+    uniqueIndex("categories_one_income_per_budget").on(t.budgetId).where(sql`${t.kind} = 'income'`),
+  ],
+);
 
 /** How much was assigned to a category in a month (the "envelope" fill). */
 export const categoryMonths = pgTable(

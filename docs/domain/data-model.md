@@ -55,6 +55,12 @@ accounts are otherwise identical; a synced account can be unlinked and continue 
 `category_groups` → `categories`, both sortable and hideable. Per month, `category_months` stores
 the assigned amount; activity and available are derived (see [budgeting.md](budgeting.md)).
 
+`categories.kind` is `regular` or `income`. Every budget has exactly one **income** category,
+shown as "Ready to Assign" (like YNAB's _Inflow: Ready to Assign_): a transaction categorized
+into it is income. It belongs to no group (`group_id` is null exactly for it, enforced by a check
+constraint), can't be assigned to and isn't listed on the budget screen. It's created together with
+the budget.
+
 ## Transactions
 
 - `category_id` null means uncategorized (to be reviewed).
