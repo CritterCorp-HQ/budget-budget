@@ -171,14 +171,15 @@ export class Updater {
     await mkdir(backupDir, { recursive: true });
     const stamp = this.#now().toISOString().replace(/[:.]/g, "-");
     const file = `budget-${stamp}-before-${version.replace(/[^\w.-]+/g, "_")}.sql.gz`;
-    this.#info(`Backing up database to backups/${file}`);
+    this.#info(`Backing up database to data/backups/${file}`);
     await this.#docker.dumpDatabase(dbService, dbUser, dbName, join(backupDir, file));
 
     const backups = (await readdir(backupDir)).filter((f) => f.endsWith(".sql.gz")).sort();
     for (const old of backups.slice(0, Math.max(0, backups.length - keepBackups))) {
       await rm(join(backupDir, old));
     }
-    return `backups/${file}`;
+    // As seen from the Compose project directory on the host (./data is mounted at dataDir).
+    return `data/backups/${file}`;
   }
 
   async #waitUntilHealthy(): Promise<void> {

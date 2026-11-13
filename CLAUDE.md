@@ -20,3 +20,5 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 - Infrastructure config via env; everything user-facing (bank credentials, schedules, Healthchecks URLs) via UI + database.
 - Update the docs in `docs/` together with behaviour changes; hard-to-reverse decisions get an ADR (`docs/adr/`).
 - Docs and code in English; UI German first.
+- `main` is deployed (image `edge`) to a real installation with real data: work on branches, merge
+  only when CI (incl. the e2e update test) is green, never edit a migration that is on `main`.

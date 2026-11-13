@@ -30,7 +30,9 @@ The Vite dev server proxies `/api` to the server.
 | `pnpm --filter @budget-budget/server db:migrate`                | apply migrations (also happens on server start) |
 | `pnpm db:up` / `pnpm db:down`                                   | start / stop the dev database                   |
 
-CI runs `check`, `typecheck`, `test`, `build` and a Docker build on every push and PR. Every
+CI runs `check`, `typecheck`, `test`, `build`, and an end-to-end deployment test
+([`.github/e2e/update.sh`](../.github/e2e/update.sh): `compose.yaml` with image v1, update to v2
+via the admin API) on every push and PR. Every
 push to `main` publishes the `edge` image, which the test server runs — so **`main` is always
 deployable**: work on branches, merge when green.
 
