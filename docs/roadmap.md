@@ -1,0 +1,53 @@
+# Roadmap
+
+Milestones in order. Each ends with something usable.
+
+## M0 — Foundation (in progress)
+
+- [x] Repository, docs, ADRs
+- [x] pnpm workspace: `core`, `server`, `web`
+- [x] Server: config, Hono API, health endpoint, Drizzle schema + initial migration
+- [x] Enable Banking: JWT auth and API client (unit-tested, not yet tried against the real API)
+- [x] Healthchecks ping client
+- [x] Dockerfile, Compose, CI
+- [x] Mantine as UI framework
+- [x] Private GitHub repository, images on GHCR (`edge` from `main`)
+- [x] Semi-productive deployment: `compose.yaml` + `update.sh` with backup before update
+- [ ] First deployment on the server
+
+## M1 — Log in and budget by hand
+
+- [ ] Authentication (better-auth, email + password), first user becomes owner
+- [ ] Budgets, invite members, roles
+- [ ] Manual accounts, transactions (fast entry, keyboard-first)
+- [ ] Categories and groups
+- [ ] Budget engine in `packages/core` (resolve [open questions](domain/budgeting.md#open-questions) first)
+- [ ] Budget screen: assign, move money, Ready to Assign
+- [ ] i18n (German, English)
+
+## M2 — Automatic bank import
+
+- [ ] Enable Banking setup wizard (credentials, validation, encrypted storage)
+- [ ] Link bank, map accounts, import start date
+- [ ] Scheduler (pg-boss), sync job, de-duplication, import history
+- [ ] Re-authorization flow + expiry banner
+- [ ] Healthchecks per connection, test ping
+- [ ] Payee and category rules
+
+## M3 — Daily driver
+
+- [ ] Transfers, splits, reconciliation
+- [ ] Credit card handling
+- [ ] Goals / targets
+- [ ] Reports (spending, net worth)
+- [ ] YNAB import (migrate existing budget)
+- [ ] Published Docker image (GHCR), versioned releases
+
+## Later
+
+- OIDC login
+- Other budgeting methods ([budgeting.md](domain/budgeting.md#other-budgeting-methods))
+- Pending transactions
+- Healthchecks management API
+- Multi-currency budgets
+- PWA / offline entry

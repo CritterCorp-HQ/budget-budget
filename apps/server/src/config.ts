@@ -1,0 +1,23 @@
+import { z } from "zod";
+
+const schema = z.object({
+  APP_URL: z.url().default("http://localhost:3000"),
+  PORT: z.coerce.number().int().positive().default(3000),
+  DATABASE_URL: z.url(),
+  APP_SECRET: z.string().min(32, "APP_SECRET must be at least 32 characters"),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+  /** Shown in the UI and /api/health; set by the image build (branch@commit or release tag). */
+  APP_VERSION: z.string().default("dev"),
+  /** Directory with the built web app. Served by the API process in production. */
+  WEB_DIST: z.string().optional(),
+});
+
+export type Config = z.infer<typeof schema>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const result = schema.safeParse(env);
+  if (!result.success) {
+    throw new Error(`Invalid configuration:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data;
+}

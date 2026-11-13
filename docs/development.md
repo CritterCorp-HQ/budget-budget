@@ -1,0 +1,53 @@
+# Development
+
+## Prerequisites
+
+- Node.js ≥ 24 (see `.node-version`)
+- pnpm via Corepack: `corepack enable` (version pinned in `package.json` → `packageManager`)
+- Docker for the local PostgreSQL (or any PostgreSQL ≥ 16)
+
+## Setup
+
+```sh
+pnpm install
+cp .env.example .env
+pnpm db:up          # PostgreSQL on localhost:5432 (compose.dev.yaml)
+pnpm dev            # server on :3000 (auto-restarts), web on http://localhost:5173
+```
+
+The Vite dev server proxies `/api` to the server.
+
+## Commands
+
+| Command                                                         | What it does                                    |
+| --------------------------------------------------------------- | ----------------------------------------------- |
+| `pnpm dev`                                                      | server + web in watch mode                      |
+| `pnpm test`                                                     | all unit tests (Vitest, all workspaces)         |
+| `pnpm typecheck`                                                | `tsc` in every workspace                        |
+| `pnpm check` / `pnpm fix`                                       | Biome lint + format check / autofix             |
+| `pnpm build`                                                    | production build of the web app                 |
+| `pnpm --filter @budget-budget/server db:generate --name <name>` | generate a migration from `schema.ts`           |
+| `pnpm --filter @budget-budget/server db:migrate`                | apply migrations (also happens on server start) |
+| `pnpm db:up` / `pnpm db:down`                                   | start / stop the dev database                   |
+
+CI runs `check`, `typecheck`, `test`, `build` and a Docker build on every push and PR. Every
+push to `main` publishes the `edge` image, which the test server runs — so **`main` is always
+deployable**: work on branches, merge when green.
+
+## Conventions
+
+- **TypeScript, erasable syntax only.** The server runs `.ts` directly with Node's type
+  stripping: no `enum`, no parameter properties, no `namespace`; relative imports end in `.ts`.
+  Use string unions or `as const` objects instead of enums.
+- **Money is integer minor units.** Use the helpers in `@budget-budget/core`
+  (`parseDecimal`, `formatMoney`). Never `parseFloat` an amount.
+- **Domain logic goes into `packages/core`** — pure functions, no I/O, thoroughly tested.
+- **Schema changes** go through `schema.ts` → `db:generate`; commit the generated SQL. A real
+  installation with real data runs `edge`, so once a migration is on `main` it is **never edited
+  or deleted** — fix mistakes with a new migration. Avoid destructive changes (dropping columns
+  with data) without a data migration.
+- **Tests** live next to the code (`*.test.ts`). External APIs are tested with an injected
+  `fetch`; no network in unit tests.
+- **Docs** are updated in the same change as the behaviour they describe. Hard-to-reverse
+  decisions get an ADR in `docs/adr/`.
+- **UI language**: German first; all strings go through i18n once it's set up (English second).

@@ -1,0 +1,37 @@
+# Budget Budget + PostgreSQL. Copy this file and .env.example to your server:
+#   cp .env.example .env   # set APP_URL, APP_SECRET and POSTGRES_PASSWORD
+#   docker compose up -d
+# Update to the latest build: ./update.sh (see docs/operations/deployment.md)
+services:
+  app:
+    image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/frdnspnzr/budget-budget:edge}
+    restart: unless-stopped
+    ports:
+      # Localhost only by default: put a reverse proxy in front, or set PUBLISH=3000 to expose it.
+      - "${PUBLISH:-127.0.0.1:3000}:3000"
+    environment:
+      APP_URL: ${APP_URL:?set APP_URL in .env}
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
+      DATABASE_URL: postgres://budget:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/budget
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: budget
+      POSTGRES_DB: budget
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U budget -d budget"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db:
