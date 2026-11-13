@@ -14,7 +14,7 @@ import {
 } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Outlet, useNavigate, useParams, useRouter } from "@tanstack/react-router";
+import { Outlet, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
@@ -141,8 +141,8 @@ export function BudgetsPage() {
 export function BudgetLayout() {
   const { t } = useTranslation();
   const budget = useCurrentBudget();
-  const router = useRouter();
-  const pathname = router.state.location.pathname;
+  // Subscribes to navigation; reading `router.state` directly wouldn't re-render the tabs.
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const section = pathname.endsWith("/members")
     ? "members"
     : pathname.endsWith("/settings")
