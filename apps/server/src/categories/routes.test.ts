@@ -1,0 +1,68 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { categories, categoryGroups } from "../db/schema.ts";
+import { createTestApp, createTestDatabase } from "../test/harness.ts";
+
+let database: Awaited<ReturnType<typeof createTestDatabase>>;
+beforeAll(async () => {
+  database = await createTestDatabase();
+});
+afterAll(() => database.close());
+beforeEach(() => database.reset());
+
+describe("listing categories", () => {
+  it("returns groups in order with their categories and the income category apart", async () => {
+    const { client } = createTestApp(database.db);
+    const owner = client();
+    await owner.signUp("owner@example.com");
+    const budget = (await (await owner.post("/budgets", { name: "Home" })).json()) as {
+      id: string;
+    };
+    const [fixed, daily] = await database.db
+      .insert(categoryGroups)
+      .values([
+        { budgetId: budget.id, name: "Fixkosten", sortOrder: 1 },
+        { budgetId: budget.id, name: "Alltag", sortOrder: 0 },
+      ])
+      .returning({ id: categoryGroups.id });
+    await database.db.insert(categories).values([
+      { budgetId: budget.id, groupId: fixed?.id, name: "Miete" },
+      { budgetId: budget.id, groupId: daily?.id, name: "Lebensmittel", sortOrder: 1 },
+      { budgetId: budget.id, groupId: daily?.id, name: "Tanken", sortOrder: 0, hidden: true },
+    ]);
+
+    const res = await owner.get(`/budgets/${budget.id}/categories`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      income: { id: expect.any(String), name: "Ready to Assign" },
+      groups: [
+        {
+          id: daily?.id,
+          name: "Alltag",
+          sortOrder: 0,
+          hidden: false,
+          categories: [
+            { id: expect.any(String), name: "Tanken", sortOrder: 0, hidden: true },
+            { id: expect.any(String), name: "Lebensmittel", sortOrder: 1, hidden: false },
+          ],
+        },
+        {
+          id: fixed?.id,
+          name: "Fixkosten",
+          sortOrder: 1,
+          hidden: false,
+          categories: [{ id: expect.any(String), name: "Miete", sortOrder: 0, hidden: false }],
+        },
+      ],
+    });
+  });
+
+  it("is only visible to members", async () => {
+    const { client } = createTestApp(database.db);
+    const owner = client();
+    await owner.signUp("owner@example.com");
+    const budget = (await (await owner.post("/budgets", { name: "Home" })).json()) as {
+      id: string;
+    };
+    expect((await client().get(`/budgets/${budget.id}/categories`)).status).toBe(401);
+  });
+});
