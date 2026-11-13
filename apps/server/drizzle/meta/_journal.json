@@ -36,6 +36,13 @@
       "when": 1794601147290,
       "tag": "0004_transaction_starting_balance",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794606165854,
+      "tag": "0005_bank_import",
+      "breakpoints": true
     }
   ]
 }

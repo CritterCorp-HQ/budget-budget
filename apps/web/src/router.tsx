@@ -18,9 +18,11 @@ import { LanguageMenu } from "./language-menu.tsx";
 import { queryClient } from "./query-client.ts";
 import { RegisterPage } from "./routes/accounts/register.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
+import { BankImportPage } from "./routes/bank/page.tsx";
 import { BudgetLayout, BudgetSettingsPage, BudgetsPage } from "./routes/budgets.tsx";
 import { InvitePage } from "./routes/invite.tsx";
 import { MembersPage } from "./routes/members.tsx";
+import { RulesPage } from "./routes/rules/page.tsx";
 import { SystemPage } from "./routes/system.tsx";
 import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
 
@@ -240,6 +242,18 @@ const membersRoute = createRoute({
   component: MembersPage,
 });
 
+// Bank import (credentials, connections) and import rules
+const bankRoute = createRoute({
+  getParentRoute: () => budgetRoute,
+  path: "/bank",
+  component: BankImportPage,
+});
+const rulesRoute = createRoute({
+  getParentRoute: () => budgetRoute,
+  path: "/rules",
+  component: RulesPage,
+});
+
 // Accounts and transactions
 const accountsRoute = createRoute({
   getParentRoute: () => budgetRoute,
@@ -275,6 +289,8 @@ export const router = createRouter({
         budgetOverviewRoute,
         membersRoute,
         budgetSettingsRoute,
+        bankRoute,
+        rulesRoute,
         accountsRoute,
         accountRoute,
       ]),

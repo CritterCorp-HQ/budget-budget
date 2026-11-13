@@ -111,6 +111,10 @@ the budget.
 - `transfer_transaction_id` links the two halves of a transfer between own accounts.
 - `import_id` + `account_id` is unique: the importer's de-duplication key.
 - `import_data` keeps the raw bank payload for rules ("payee contains …") and debugging.
+- `approved` is false for imported (and import-matched) transactions until the user confirms
+  them ([ADR 0011](../adr/0011-imported-transactions.md)); entered by hand = approved.
+- `ignored_imports` remembers imported transactions the user deleted, so a sync doesn't
+  re-create them.
 - **Splits** (one payment, several categories) are planned as a child table
   `transaction_splits`; the parent's `category_id` stays null when split.
 
@@ -140,13 +144,29 @@ Tab walks the fields, Esc clears, `+`/`-` change the date, `t` is today) and opt
 a row appears before the server has answered and is rolled back (and the entry row refilled) if the
 save fails. Lists load page by page without virtualization.
 
+## Rules
+
+`payee_rules` clean up and categorize **imported** transactions (pure logic: `applyRules` in
+`packages/core/src/rules.ts`). Each rule has one condition and up to two actions:
+
+- condition: the bank's payee name or the remittance text (memo) `contains`, `equals` or
+  `starts_with` a value — case-insensitive, whitespace collapsed — optionally only for an exact
+  signed amount;
+- actions: set the payee (e.g. "REWE SAGT DANKE 4711" → "REWE"), set the category.
+
+Rules are checked in `sort_order`; for each action the first matching rule that has it wins. A
+rule that sets no category leaves categorization to the payee's remembered category.
+
 ## Bank import
 
 - `bank_provider_credentials`: the user's Enable Banking application (ID + encrypted private key).
 - `bank_connections`: one consent at one bank. **It survives re-authorization** — the session
-  and validity are replaced, the connection and its account mappings stay.
+  and validity are replaced, the connection and its account mappings stay. `sync_schedule`: off,
+  1×, 2× (default) or 4× daily.
 - `bank_accounts`: the bank's accounts within a connection, each optionally mapped to one of our
-  accounts, with an `import_from` cut-off date.
-- `import_runs`: history of sync runs with stats and errors, shown in the UI.
+  accounts, with an `import_from` cut-off date, the last reported `bank_balance` and
+  `vanished_at` when a re-authorization no longer returned it.
+- `import_runs`: history of sync runs (`trigger`: scheduled, manual, reauthorization) with stats
+  and errors, shown in the UI.
 
 Details: [enable-banking.md](../integrations/enable-banking.md).

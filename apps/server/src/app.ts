@@ -13,6 +13,7 @@ import { budgetRoutes } from "./budgets/routes.ts";
 import { categoryRoutes } from "./categories/routes.ts";
 import type { Database } from "./db/client.ts";
 import { budgetMembers, budgets, users } from "./db/schema.ts";
+import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
 import { transactionRoutes } from "./transactions/routes.ts";
@@ -25,6 +26,10 @@ export interface AppDeps {
   version: string;
   webDist?: string | undefined;
   updater?: UpdaterClient | undefined;
+  /** Encrypts stored credentials (key derived from APP_SECRET). */
+  secrets: SecretBox;
+  /** For outgoing calls to Enable Banking and Healthchecks; tests inject a fake. */
+  fetch: typeof fetch;
 }
 
 const signUpViaInvitation = z.object({

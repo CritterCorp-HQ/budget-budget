@@ -198,6 +198,8 @@ export const de = {
   },
   budget: {
     overview: "Budget",
+    bank: "Bankimport",
+    rules: "Regeln",
     members: "Mitglieder",
     yourRole: "Deine Rolle: {{role}}",
     settings: "Einstellungen",

@@ -6,6 +6,7 @@ import { createAuth } from "./auth/auth.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
+import { SecretBox } from "./lib/secret-box.ts";
 import { UpdaterClient } from "./system/updater-client.ts";
 
 const config = loadConfig();
@@ -26,6 +27,8 @@ const app = createApp({
   version: config.APP_VERSION,
   webDist: config.WEB_DIST,
   updater,
+  secrets: new SecretBox(config.APP_SECRET),
+  fetch: globalThis.fetch,
 });
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   log.info(
