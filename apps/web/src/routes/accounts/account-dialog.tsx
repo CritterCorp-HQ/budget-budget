@@ -1,0 +1,162 @@
+import { Alert, Button, Group, Modal, Select, Stack, Switch, TextInput } from "@mantine/core";
+import { useNavigate } from "@tanstack/react-router";
+import { type FormEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useFormat } from "../../i18n/format.ts";
+import { type Account, ApiError, useAccountMutations } from "./queries.ts";
+import { todayIso } from "./transaction-form.tsx";
+
+export const ACCOUNT_TYPES: Account["type"][] = [
+  "checking",
+  "savings",
+  "credit_card",
+  "cash",
+  "loan",
+  "investment",
+  "other",
+];
+const trackingByDefault = (type: Account["type"]) => type === "loan" || type === "investment";
+
+/** Creates an account (with starting balance), or edits name and type of `account`. */
+export function AccountDialog({
+  budgetId,
+  currency,
+  account,
+  opened,
+  onClose,
+}: {
+  budgetId: string;
+  currency: string;
+  account?: Account | undefined;
+  opened: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { parseMoney } = useFormat();
+  const navigate = useNavigate();
+  const mutations = useAccountMutations(budgetId);
+  const [name, setName] = useState(account?.name ?? "");
+  const [type, setType] = useState<Account["type"]>(account?.type ?? "checking");
+  const [onBudget, setOnBudget] = useState(account?.onBudget ?? true);
+  const [balance, setBalance] = useState("");
+  const [date, setDate] = useState(todayIso());
+  const [error, setError] = useState<string | null>(null);
+  const [balanceError, setBalanceError] = useState<string | null>(null);
+  const pending = mutations.create.isPending || mutations.update.isPending;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setBalanceError(null);
+    try {
+      if (account) {
+        await mutations.update.mutateAsync({
+          id: account.id,
+          name: name.trim(),
+          type,
+          onBudget,
+        });
+        onClose();
+        return;
+      }
+      let startingBalance: { amount: number; date: string } | undefined;
+      if (balance.trim() !== "") {
+        try {
+          startingBalance = { amount: parseMoney(balance, currency), date };
+        } catch {
+          setBalanceError(t("accounts.form.balanceInvalid"));
+          return;
+        }
+      }
+      const created = await mutations.create.mutateAsync({
+        name: name.trim(),
+        type,
+        onBudget,
+        ...(startingBalance && { startingBalance }),
+      });
+      onClose();
+      await navigate({
+        to: "/budgets/$budgetId/accounts/$accountId",
+        params: { budgetId, accountId: created.id },
+      });
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.code === "has_transactions"
+          ? t("accounts.menu.hasTransactions")
+          : account
+            ? t("accounts.menu.failed")
+            : t("accounts.form.failed"),
+      );
+    }
+  };
+
+  return (
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={account ? t("accounts.menu.edit") : t("accounts.form.title")}
+    >
+      <form onSubmit={submit}>
+        <Stack gap="sm">
+          <TextInput
+            label={t("accounts.form.name")}
+            placeholder={t("accounts.form.namePlaceholder")}
+            required
+            data-autofocus
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.currentTarget.value)}
+          />
+          <Select
+            label={t("accounts.form.type")}
+            allowDeselect={false}
+            data={ACCOUNT_TYPES.map((value) => ({ value, label: t(`accounts.types.${value}`) }))}
+            value={type}
+            onChange={(value) => {
+              if (!value) return;
+              const next = value as Account["type"];
+              setType(next);
+              if (!account) setOnBudget(!trackingByDefault(next));
+            }}
+          />
+          <Switch
+            label={t("accounts.form.onBudget")}
+            description={t("accounts.form.onBudgetHint")}
+            checked={onBudget}
+            // An account with history can't change sides (the API refuses).
+            disabled={Boolean(account)}
+            onChange={(e) => setOnBudget(e.currentTarget.checked)}
+          />
+          {!account && (
+            <Group align="flex-start" grow>
+              <TextInput
+                label={t("accounts.form.balance")}
+                description={t("accounts.form.balanceHint")}
+                inputMode="decimal"
+                autoComplete="off"
+                error={balanceError}
+                value={balance}
+                onChange={(e) => setBalance(e.currentTarget.value)}
+              />
+              <TextInput
+                type="date"
+                label={t("accounts.form.balanceDate")}
+                value={date}
+                onChange={(e) => setDate(e.currentTarget.value)}
+              />
+            </Group>
+          )}
+          {error && <Alert color="red">{error}</Alert>}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t("accounts.menu.cancel")}
+            </Button>
+            <Button type="submit" loading={pending} disabled={name.trim() === ""}>
+              {account ? t("accounts.menu.save") : t("accounts.form.submit")}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  );
+}

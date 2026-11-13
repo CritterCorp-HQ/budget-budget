@@ -1,0 +1,239 @@
+/**
+ * `/api/budgets/:budgetId/accounts`: manual (and later synced) accounts with their balances
+ * (docs/domain/data-model.md#accounts). Viewers read, editors write.
+ */
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import type { Database } from "../db/client.ts";
+import { accounts, accountType, categories, transactions } from "../db/schema.ts";
+import { calendarDate, minorUnits } from "../lib/schemas.ts";
+import { jsonBody } from "../lib/validate.ts";
+
+const name = z.string().trim().min(1).max(100);
+const type = z.enum(accountType.enumValues);
+
+/** Loans and investments are tracking accounts by default, everything else is on budget. */
+export const defaultOnBudget = (t: (typeof accountType.enumValues)[number]) =>
+  t !== "loan" && t !== "investment";
+
+const createAccount = z.object({
+  name,
+  type,
+  onBudget: z.boolean().optional(),
+  startingBalance: z.object({ amount: minorUnits, date: calendarDate }).optional(),
+});
+const updateAccount = z.object({
+  name: name.optional(),
+  type: type.optional(),
+  onBudget: z.boolean().optional(),
+});
+const reorderAccounts = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
+
+export function accountRoutes({
+  db,
+  mw: { requireSession, requireBudgetRole },
+}: {
+  db: Database;
+  mw: ReturnType<typeof authMiddleware>;
+}) {
+  /** Accounts of the budget with total and cleared balance (cleared includes reconciled). */
+  async function listAccounts(budgetId: string, accountId?: string) {
+    const rows = await db
+      .select({
+        id: accounts.id,
+        name: accounts.name,
+        type: accounts.type,
+        onBudget: accounts.onBudget,
+        currency: accounts.currency,
+        sortOrder: accounts.sortOrder,
+        closedAt: accounts.closedAt,
+        balance: sql<number>`coalesce(sum(${transactions.amount}), 0)::float8`,
+        clearedBalance: sql<number>`coalesce(sum(${transactions.amount}) filter (where ${transactions.cleared} <> 'uncleared'), 0)::float8`,
+      })
+      .from(accounts)
+      .leftJoin(transactions, eq(transactions.accountId, accounts.id))
+      .where(
+        and(eq(accounts.budgetId, budgetId), accountId ? eq(accounts.id, accountId) : undefined),
+      )
+      .groupBy(accounts.id)
+      .orderBy(asc(accounts.sortOrder), asc(accounts.name), asc(accounts.createdAt));
+    return rows.map(({ closedAt, ...row }) => ({
+      ...row,
+      closedAt: closedAt?.toISOString() ?? null,
+    }));
+  }
+
+  /** Whether the account belongs to the budget. */
+  async function ownAccount(budgetId: string, id: string) {
+    const [row] = await db
+      .select({ id: accounts.id, onBudget: accounts.onBudget, closedAt: accounts.closedAt })
+      .from(accounts)
+      .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+    return row;
+  }
+
+  const notFound = { error: "not_found" as const };
+  const uuid = z.uuid();
+
+  return (
+    new Hono<SessionEnv>()
+      .use("*", requireSession)
+      .get("/:budgetId/accounts", requireBudgetRole("viewer"), async (c) => {
+        const all = await listAccounts(c.get("budget").id);
+        const sum = (onBudget: boolean) =>
+          all.filter((a) => a.onBudget === onBudget).reduce((total, a) => total + a.balance, 0);
+        // Closed accounts are hidden unless asked for, but their balances still count.
+        const includeClosed = c.req.query("includeClosed") === "true";
+        return c.json({
+          accounts: includeClosed ? all : all.filter((a) => a.closedAt === null),
+          totals: { onBudget: sum(true), tracking: sum(false) },
+        });
+      })
+      .post(
+        "/:budgetId/accounts",
+        requireBudgetRole("editor"),
+        jsonBody(createAccount),
+        async (c) => {
+          const budget = c.get("budget");
+          const input = c.req.valid("json");
+          const onBudget = input.onBudget ?? defaultOnBudget(input.type);
+          const id = await db.transaction(async (tx) => {
+            const [last] = await tx
+              .select({ max: sql<number>`coalesce(max(${accounts.sortOrder}), -1)::int` })
+              .from(accounts)
+              .where(eq(accounts.budgetId, budget.id));
+            const [created] = await tx
+              .insert(accounts)
+              .values({
+                budgetId: budget.id,
+                name: input.name,
+                type: input.type,
+                onBudget,
+                currency: budget.currency,
+                sortOrder: (last?.max ?? -1) + 1,
+              })
+              .returning({ id: accounts.id });
+            if (!created) throw new Error("account insert returned nothing");
+            const start = input.startingBalance;
+            if (start && start.amount !== 0) {
+              // On budget, the opening balance is money to assign (YNAB does the same).
+              const [income] = onBudget
+                ? await tx
+                    .select({ id: categories.id })
+                    .from(categories)
+                    .where(and(eq(categories.budgetId, budget.id), eq(categories.kind, "income")))
+                : [];
+              await tx.insert(transactions).values({
+                accountId: created.id,
+                date: start.date,
+                amount: start.amount,
+                categoryId: income?.id ?? null,
+                cleared: "cleared",
+              });
+            }
+            return created.id;
+          });
+          const [account] = await listAccounts(budget.id, id);
+          return c.json(account, 201);
+        },
+      )
+      // Before "/:accountId" so "reorder" isn't read as an id.
+      .post(
+        "/:budgetId/accounts/reorder",
+        requireBudgetRole("editor"),
+        jsonBody(reorderAccounts),
+        async (c) => {
+          const budgetId = c.get("budget").id;
+          const { ids } = c.req.valid("json");
+          if (new Set(ids).size !== ids.length)
+            return c.json({ error: "invalid_request" as const }, 400);
+          const owned = await db
+            .select({ id: accounts.id })
+            .from(accounts)
+            .where(and(eq(accounts.budgetId, budgetId), inArray(accounts.id, ids)));
+          if (owned.length !== ids.length)
+            return c.json({ error: "invalid_reference" as const }, 400);
+          await db.transaction(async (tx) => {
+            for (const [index, id] of ids.entries()) {
+              await tx
+                .update(accounts)
+                .set({ sortOrder: index })
+                .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+            }
+          });
+          return c.json({ accounts: (await listAccounts(budgetId)).map((a) => a.id) });
+        },
+      )
+      .patch(
+        "/:budgetId/accounts/:accountId",
+        requireBudgetRole("editor"),
+        jsonBody(updateAccount),
+        async (c) => {
+          const budgetId = c.get("budget").id;
+          const id = c.req.param("accountId");
+          const input = c.req.valid("json");
+          const existing = uuid.safeParse(id).success ? await ownAccount(budgetId, id) : undefined;
+          if (!existing) return c.json(notFound, 404);
+          if (input.onBudget !== undefined && input.onBudget !== existing.onBudget) {
+            // Categorized transactions would suddenly count as tracking (or vice versa).
+            const [used] = await db
+              .select({ id: transactions.id })
+              .from(transactions)
+              .where(eq(transactions.accountId, id))
+              .limit(1);
+            if (used) return c.json({ error: "has_transactions" as const }, 409);
+          }
+          const changes = {
+            ...(input.name !== undefined && { name: input.name }),
+            ...(input.type !== undefined && { type: input.type }),
+            ...(input.onBudget !== undefined && { onBudget: input.onBudget }),
+          };
+          if (Object.keys(changes).length > 0) {
+            await db
+              .update(accounts)
+              .set(changes)
+              .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+          }
+          const [account] = await listAccounts(budgetId, id);
+          return c.json(account);
+        },
+      )
+      .post("/:budgetId/accounts/:accountId/close", requireBudgetRole("editor"), (c) =>
+        setClosed(c.get("budget").id, c.req.param("accountId"), true).then((account) =>
+          account ? c.json(account) : c.json(notFound, 404),
+        ),
+      )
+      .post("/:budgetId/accounts/:accountId/reopen", requireBudgetRole("editor"), (c) =>
+        setClosed(c.get("budget").id, c.req.param("accountId"), false).then((account) =>
+          account ? c.json(account) : c.json(notFound, 404),
+        ),
+      )
+      .delete("/:budgetId/accounts/:accountId", requireBudgetRole("editor"), async (c) => {
+        const budgetId = c.get("budget").id;
+        const id = c.req.param("accountId");
+        if (!uuid.safeParse(id).success || !(await ownAccount(budgetId, id))) {
+          return c.json(notFound, 404);
+        }
+        // Accounts with history are closed, not deleted: the history stays (and keeps counting).
+        const [used] = await db
+          .select({ id: transactions.id })
+          .from(transactions)
+          .where(eq(transactions.accountId, id))
+          .limit(1);
+        if (used) return c.json({ error: "has_transactions" as const }, 409);
+        await db.delete(accounts).where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+        return c.body(null, 204);
+      })
+  );
+
+  async function setClosed(budgetId: string, id: string, closed: boolean) {
+    if (!uuid.safeParse(id).success || !(await ownAccount(budgetId, id))) return undefined;
+    await db
+      .update(accounts)
+      .set({ closedAt: closed ? new Date() : null })
+      .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+    return (await listAccounts(budgetId, id))[0];
+  }
+}

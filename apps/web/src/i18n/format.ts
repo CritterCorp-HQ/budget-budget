@@ -19,8 +19,12 @@ export function useFormat() {
       year: "numeric",
       timeZone: "UTC",
     });
+    // Calendar dates ("2026-03-01") have no time zone: format them as UTC so they never shift.
+    const calendarDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
     return {
       locale,
+      /** A calendar date such as a transaction's `"2026-03-01"`. */
+      calendarDate: (value: string) => calendarDate.format(new Date(`${value}T00:00:00Z`)),
       money: (amount: MinorUnits, currency: string) => formatMoney(amount, currency, locale),
       /** Parses what the user typed into an amount field; throws like `parseAmountInput`. */
       parseMoney: (input: string, currency: string) => parseAmountInput(input, currency, locale),
