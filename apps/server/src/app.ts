@@ -7,6 +7,7 @@ import { z } from "zod";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
+import { budgetMonthRoutes } from "./budget-months/routes.ts";
 import { budgetRoutes } from "./budgets/routes.ts";
 import { categoryRoutes } from "./categories/routes.ts";
 import type { Database } from "./db/client.ts";
@@ -141,6 +142,7 @@ export function createApi({ db, auth, appUrl, version, updater }: AppDeps) {
       .route("/admin", admin)
       .route("/budgets", budgetRoutes({ db, appUrl, mw }))
       .route("/budgets", categoryRoutes({ db, mw }))
+      .route("/budgets", budgetMonthRoutes({ db, mw }))
   );
 }
 

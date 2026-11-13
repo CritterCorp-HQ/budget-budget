@@ -102,6 +102,53 @@ For all types:
 Targets land with M3 ([roadmap](../roadmap.md)); storage (`category_targets`) is designed then.
 The rules above are the contract it has to fulfil.
 
+## Budget screen and API
+
+The budget screen (`/budgets/:id`, `?month=YYYY-MM`) is the home screen. All routes below are
+under `/api/budgets/:budgetId`; reading needs the viewer role, writing the editor role. Ids in
+paths and bodies are always resolved inside the budget, so an id of another budget behaves like an
+unknown id (404, or 400 `invalid_reference` for ids in a body).
+
+| Route                                         | What it does                                                                                 |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `GET months/:month`                           | Month summary (`summarizeMonth`) plus `uncategorized: { count, sum }` to review              |
+| `PUT months/:month/categories/:categoryId`    | `{ assigned }`: sets (not adds) the assigned amount; income category → 404                   |
+| `POST months/:month/move`                     | `{ from, to, amount }`; `from`/`to` are category ids or `"ready_to_assign"`; amount > 0      |
+| `GET categories`                              | Income category plus groups with categories (ordered; hidden ones included)                  |
+| `POST category-groups`, `categories`          | Create (appended at the end)                                                                 |
+| `PATCH category-groups/:id`, `categories/:id` | Rename, hide; a category can also move to another group (`groupId`, appended there)          |
+| `PUT category-groups/order`                   | `{ ids }`: exactly the budget's groups in the new order, else 409 `order_mismatch`           |
+| `PUT category-groups/:id/categories/order`    | `{ ids }`: exactly the group's categories in the new order                                   |
+| `DELETE category-groups/:id`                  | Only empty groups (hidden categories count), else 409 `group_not_empty`                      |
+| `DELETE categories/:id?replacementId=`        | See below                                                                                    |
+| `POST categories/starter`                     | `{ language: "de" \| "en" }`: starter groups and categories; 409 `not_empty` if groups exist |
+
+Month summaries aggregate in SQL (grouped, a handful of queries per request): assigned from
+`category_months`, activity from transactions in **on-budget accounts only** (tracking accounts
+are ignored). "To review" counts on-budget transactions without a category that are not transfers.
+
+Writes to months answer with the new month summary, writes to categories with the new category
+listing, so the UI updates without a second request. Other months' summaries become stale after
+an assignment (carry-over, Ready to Assign) and are refetched when viewed. Assigning or moving
+more than is available is allowed; the screen shows overspending and a negative Ready to Assign as
+warnings. Moving money is a change of assignments in the given month: `from` is reduced, `to`
+increased; Ready to Assign is the pool, so moving from it assigns and moving to it un-assigns.
+
+### Deleting a category
+
+A category without transactions and without assigned money (zero assignments don't count) is
+deleted right away. Otherwise `replacementId` is required (409 `replacement_required` without):
+in one database transaction its transactions are re-categorized to the replacement and its
+`category_months` are merged into the replacement's by adding the amounts per month, then the
+category is deleted. The replacement must be another regular category of the budget. The income
+category can't be renamed, hidden, moved, deleted or assigned to. Deleting a group requires it to
+be empty; move or delete its categories first.
+
+### Ordering
+
+`sort_order` is rewritten for all siblings by the `order` endpoints (the client sends the full
+list); new items are appended. The UI offers "move up/down" in the row menu.
+
 ## Other budgeting methods
 
 A budget has a `method` (`budgets.method`, currently only `zero_based_envelope`). Accounts,

@@ -139,7 +139,12 @@ export function BudgetLayout() {
   const { t } = useTranslation();
   const budget = useCurrentBudget();
   const router = useRouter();
-  const section = router.state.location.pathname.endsWith("/members") ? "members" : "overview";
+  const pathname = router.state.location.pathname;
+  const section = pathname.endsWith("/members")
+    ? "members"
+    : pathname.endsWith("/settings")
+      ? "settings"
+      : "overview";
   const navigate = useNavigate();
   const budgetId = useBudgetId();
 
@@ -151,7 +156,12 @@ export function BudgetLayout() {
         value={section}
         onChange={(value) =>
           navigate({
-            to: value === "members" ? "/budgets/$budgetId/members" : "/budgets/$budgetId",
+            to:
+              value === "members"
+                ? "/budgets/$budgetId/members"
+                : value === "settings"
+                  ? "/budgets/$budgetId/settings"
+                  : "/budgets/$budgetId",
             params: { budgetId },
           })
         }
@@ -159,6 +169,7 @@ export function BudgetLayout() {
         <Tabs.List>
           <Tabs.Tab value="overview">{t("budget.overview")}</Tabs.Tab>
           <Tabs.Tab value="members">{t("budget.members")}</Tabs.Tab>
+          <Tabs.Tab value="settings">{t("budget.settings")}</Tabs.Tab>
         </Tabs.List>
       </Tabs>
       <Outlet />
@@ -166,7 +177,7 @@ export function BudgetLayout() {
   );
 }
 
-export function BudgetOverviewPage() {
+export function BudgetSettingsPage() {
   const { t } = useTranslation();
   const budget = useCurrentBudget();
   const budgetId = useBudgetId();
@@ -203,7 +214,6 @@ export function BudgetOverviewPage() {
   return (
     <Stack gap="lg">
       <Text>{t("budget.yourRole", { role: t(`roles.${budget.role}`) })}</Text>
-      <Text c="dimmed">{t("budget.comingSoon")}</Text>
 
       {budget.role === "owner" && (
         <Card withBorder padding="lg">

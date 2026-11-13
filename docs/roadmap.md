@@ -22,9 +22,9 @@ Milestones in order. Each ends with something usable.
       instance owners only ([ADR 0007](adr/0007-authentication-with-better-auth.md))
 - [x] Budgets, invite members, roles
 - [ ] Manual accounts, transactions (fast entry, keyboard-first)
-- [ ] Categories and groups
+- [x] Categories and groups
 - [x] Budget engine in `packages/core` (rules decided: [ADR 0010](adr/0010-budget-rules.md))
-- [ ] Budget screen: assign, move money, Ready to Assign
+- [x] Budget screen: assign, move money, Ready to Assign
 - [x] i18n (German, English)
 
 ## M2 — Automatic bank import
