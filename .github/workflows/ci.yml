@@ -63,32 +63,26 @@ jobs:
           else
             echo "value=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}@${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
-      # Smoke test: the amd64 image must start, migrate a fresh database and report healthy.
+      # End-to-end: deploy v1 with compose.yaml, update to v2 through the admin API.
+      - name: Build e2e images
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: budget-budget:e2e-v1
+          build-args: APP_VERSION=e2e-v1
+          cache-from: type=gha
       - uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
           load: true
-          tags: budget-budget:smoke
-          build-args: APP_VERSION=${{ steps.version.outputs.value }}
+          tags: budget-budget:e2e-v2
+          build-args: APP_VERSION=e2e-v2
           cache-from: type=gha
-      - name: Smoke test
-        run: |
-          docker network create smoke
-          docker run -d --name db --network smoke -e POSTGRES_USER=budget -e POSTGRES_PASSWORD=budget \
-            -e POSTGRES_DB=budget --health-cmd "pg_isready -U budget" --health-interval 2s postgres:18-alpine
-          until [ "$(docker inspect -f '{{.State.Health.Status}}' db)" = healthy ]; do sleep 1; done
-          docker run -d --name app --network smoke -p 3000:3000 \
-            -e DATABASE_URL=postgres://budget:budget@db:5432/budget \
-            -e APP_SECRET=smoke-test-secret-smoke-test-secret-xx budget-budget:smoke
-          for _ in $(seq 1 30); do
-            if curl -fsS localhost:3000/api/health; then
-              curl -fsS localhost:3000/ | grep -q '<div id="root">' && exit 0
-            fi
-            sleep 2
-          done
-          docker logs app
-          exit 1
+      - name: Deploy and update end to end
+        run: .github/e2e/update.sh
       - uses: docker/build-push-action@v7
         with:
           context: .

@@ -13,3 +13,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0006](0006-single-process-api-and-importer.md)           | API and importer in one process, jobs via pg-boss       | Proposed |
 | [0007](0007-authentication-with-better-auth.md)           | Authentication with better-auth                         | Proposed |
 | [0008](0008-web-stack.md)                                 | Web: React SPA with Vite, TanStack, Mantine             | Accepted |
+| [0009](0009-updates-via-updater-sidecar.md)               | Updates from the admin page via an updater sidecar      | Accepted |

@@ -4,7 +4,8 @@ Requirement: [R6](../vision.md#hard-requirements). Budget Budget ships as one Do
 serves the web app, the API and runs the importer. It needs PostgreSQL.
 
 > **No login yet.** Until authentication lands (roadmap M1), anyone who can reach the app can use
-> it. Keep it on localhost/LAN or behind a reverse proxy with its own authentication.
+> it — including the update button on the admin page. Keep it on localhost/LAN or behind a
+> reverse proxy with its own authentication.
 
 ## Images
 
@@ -29,6 +30,9 @@ echo <token> | docker login ghcr.io -u Frdnspnzr --password-stdin
 
 ## Install
 
+Works on any Linux host with Docker and the Compose plugin — a VM, bare metal, or a Proxmox LXC
+(for Docker inside an unprivileged LXC, enable the container's `nesting` and `keyctl` features).
+
 On the server, in a directory such as `/opt/budget-budget`, you need three files from the
 repository: [`compose.yaml`](../../compose.yaml), [`.env.example`](../../.env.example) →
 `.env`, and [`update.sh`](../../update.sh).
@@ -47,14 +51,37 @@ Database migrations run automatically when the container starts.
 
 ## Updating
 
+### From the admin page
+
+Open **System** (gear icon in the header). It shows the running version and — checked hourly or
+on **Nach Updates suchen** — whether a newer image is available. **Jetzt aktualisieren**:
+
+1. pulls the image of the configured channel,
+2. dumps the database to `data/backups/budget-<timestamp>-before-<version>.sql.gz` (keeps the
+   newest `KEEP_BACKUPS`, default 14),
+3. recreates the `app` container and waits until it reports healthy,
+4. removes unused images and finally replaces the updater itself with the new image.
+
+The page reloads itself once the new version answers. If the new version doesn't become healthy,
+the update is marked as failed with its log; the backup is kept for a rollback (below).
+
+This is done by the `updater` service in `compose.yaml` — the same image started with a different
+command ([ADR 0009](../adr/0009-updates-via-updater-sidecar.md)). It has the Docker socket mounted,
+which is root-equivalent access to the host, but it is only reachable inside the Compose network,
+requires a token derived from `APP_SECRET`, and can only check and update. If you don't want it,
+remove the `updater` service and the app's `UPDATER_URL`.
+
+The updater pulls with the host's registry login: `DOCKER_CONFIG_DIR` (default `/root/.docker`)
+must be the `.docker` directory of the user who ran `docker login ghcr.io`.
+
+### From the command line
+
 ```sh
 ./update.sh
 ```
 
-It pulls the newest image of the configured channel, dumps the database to
-`backups/budget-<timestamp>.sql.gz` (keeps the newest 14, `KEEP_BACKUPS` to change), restarts,
-and waits until the app reports healthy — or prints the logs if it doesn't. Run it by hand
-whenever you want the latest state, or from cron for automatic updates:
+Same steps for all services (including `db` image updates within PostgreSQL 18), backups in
+`data/backups/` as well. Useful when the app itself is broken, or from cron:
 
 ```cron
 0 4 * * * cd /opt/budget-budget && ./update.sh >> update.log 2>&1
@@ -68,23 +95,28 @@ Migrations only go forward, so rolling back means old image **and** old database
 # 1. pin the previous version in .env, e.g. BUDGET_BUDGET_IMAGE=ghcr.io/frdnspnzr/budget-budget:sha-abc1234
 # 2. restore the backup taken before the update
 docker compose stop app
-gunzip -c backups/budget-<timestamp>.sql.gz | docker compose exec -T db \
+gunzip -c data/backups/<backup>.sql.gz | docker compose exec -T db \
   sh -c 'dropdb -U budget budget && createdb -U budget budget && psql -q -U budget -d budget'
 docker compose up -d
 ```
 
 ## Configuration
 
-| Variable              | Required              | Default                 | Purpose                                                                                                                                               |
-| --------------------- | --------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_URL`             | yes                   | `http://localhost:3000` | Public URL; used for the bank redirect and links                                                                                                      |
-| `APP_SECRET`          | yes                   | —                       | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored bank credentials unreadable** — they have to be entered again. |
-| `POSTGRES_PASSWORD`   | yes (Compose)         | —                       | Password of the bundled PostgreSQL                                                                                                                    |
-| `BUDGET_BUDGET_IMAGE` | no (Compose)          | `…/budget-budget:edge`  | Image and channel to run                                                                                                                              |
-| `PUBLISH`             | no (Compose)          | `127.0.0.1:3000`        | Host address/port the app is published on                                                                                                             |
-| `DATABASE_URL`        | yes (without Compose) | —                       | PostgreSQL connection string                                                                                                                          |
-| `PORT`                | no                    | `3000`                  | HTTP port inside the container                                                                                                                        |
-| `LOG_LEVEL`           | no                    | `info`                  | `fatal` … `trace`                                                                                                                                     |
+| Variable                        | Required              | Default                 | Purpose                                                                                                                                               |
+| ------------------------------- | --------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_URL`                       | yes                   | `http://localhost:3000` | Public URL; used for the bank redirect and links                                                                                                      |
+| `APP_SECRET`                    | yes                   | —                       | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored bank credentials unreadable** — they have to be entered again. |
+| `POSTGRES_PASSWORD`             | yes (Compose)         | —                       | Password of the bundled PostgreSQL                                                                                                                    |
+| `BUDGET_BUDGET_IMAGE`           | no (Compose)          | `…/budget-budget:edge`  | Image and channel to run                                                                                                                              |
+| `PUBLISH`                       | no (Compose)          | `127.0.0.1:3000`        | Host address/port the app is published on                                                                                                             |
+| `DOCKER_CONFIG_DIR`             | no (Compose)          | `/root/.docker`         | Host directory with the registry login, for the updater                                                                                               |
+| `UPDATE_CHECK_INTERVAL_MINUTES` | no (Compose)          | `60`                    | How often the updater looks for new images (`0` = only on request)                                                                                    |
+| `KEEP_BACKUPS`                  | no (Compose)          | `14`                    | Database backups kept by the updater                                                                                                                  |
+| `UPDATER_PULL`                  | no (Compose)          | `true`                  | `false` for locally built images that aren't in a registry                                                                                            |
+| `UPDATER_URL`                   | no                    | —                       | Internal URL of the updater; enables updates from the admin page                                                                                      |
+| `DATABASE_URL`                  | yes (without Compose) | —                       | PostgreSQL connection string                                                                                                                          |
+| `PORT`                          | no                    | `3000`                  | HTTP port inside the container                                                                                                                        |
+| `LOG_LEVEL`                     | no                    | `info`                  | `fatal` … `trace`                                                                                                                                     |
 
 Everything else is configured in the UI.
 
@@ -103,8 +135,8 @@ Run behind a TLS-terminating reverse proxy (Caddy, Traefik, nginx) for anything 
 
 ## Backups
 
-All state is in PostgreSQL. `update.sh` backs up before every update; for regular backups use
-the same command:
+All state is in PostgreSQL. Every update (admin page or `update.sh`) backs up first, into
+`data/backups/`; for regular backups use the same command:
 
 ```sh
 docker compose exec -T db pg_dump -U budget -d budget | gzip > backup.sql.gz
@@ -116,5 +148,9 @@ Keep `APP_SECRET` with the backups — without it, stored bank credentials can't
 
 ```sh
 docker build -t budget-budget:local --build-arg APP_VERSION=local .
-BUDGET_BUDGET_IMAGE=budget-budget:local docker compose up -d
+# in .env: BUDGET_BUDGET_IMAGE=budget-budget:local and UPDATER_PULL=false
+docker compose up -d
 ```
+
+[`.github/e2e/update.sh`](../../.github/e2e/update.sh) does exactly that in CI: deploys
+`compose.yaml` with one image and updates to a second one through the admin API.

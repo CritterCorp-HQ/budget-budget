@@ -13,11 +13,13 @@ Milestones in order. Each ends with something usable.
 - [x] Mantine as UI framework
 - [x] Private GitHub repository, images on GHCR (`edge` from `main`)
 - [x] Semi-productive deployment: `compose.yaml` + `update.sh` with backup before update
+- [x] Updates from the admin page (updater sidecar), tested end to end in CI
 - [ ] First deployment on the server
 
 ## M1 — Log in and budget by hand
 
-- [ ] Authentication (better-auth, email + password), first user becomes owner
+- [ ] Authentication (better-auth, email + password), first user becomes owner; admin page for
+      instance owners only
 - [ ] Budgets, invite members, roles
 - [ ] Manual accounts, transactions (fast entry, keyboard-first)
 - [ ] Categories and groups

@@ -1,7 +1,7 @@
-# Budget Budget + PostgreSQL. Copy this file and .env.example to your server:
+# Budget Budget + PostgreSQL + updater. Copy this file and .env.example to your server:
 #   cp .env.example .env   # set APP_URL, APP_SECRET and POSTGRES_PASSWORD
 #   docker compose up -d
-# Update to the latest build: ./update.sh (see docs/operations/deployment.md)
+# Updates: admin page (System) in the app, or ./update.sh (see docs/operations/deployment.md)
 services:
   app:
     image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/frdnspnzr/budget-budget:edge}
@@ -14,6 +14,8 @@ services:
       APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
       DATABASE_URL: postgres://budget:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/budget
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Remove together with the updater service if you don't want updates from the UI.
+      UPDATER_URL: http://updater:8080
     depends_on:
       db:
         condition: service_healthy
@@ -32,6 +34,35 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # Pulls new images, backs up the database and recreates the app when you click
+  # "update" on the admin page. Only reachable inside this Compose network.
+  # It has the Docker socket, i.e. root-equivalent access to this host.
+  updater:
+    image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/frdnspnzr/budget-budget:edge}
+    restart: unless-stopped
+    command: ["node", "/app/apps/updater/src/main.ts"]
+    user: root
+    environment:
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
+      PORT: "8080"
+      UPDATER_PULL: ${UPDATER_PULL:-true}
+      UPDATE_CHECK_INTERVAL_MINUTES: ${UPDATE_CHECK_INTERVAL_MINUTES:-60}
+      KEEP_BACKUPS: ${KEEP_BACKUPS:-14}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # compose.yaml and .env, so it can run `docker compose` for this project
+      - .:/project:ro
+      # backups/ and the updater's state
+      - ./data:/data
+      # registry login (`docker login ghcr.io` on the host) for pulling private images
+      - ${DOCKER_CONFIG_DIR:-/root/.docker}:/root/.docker:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
 
 volumes:
   db:
