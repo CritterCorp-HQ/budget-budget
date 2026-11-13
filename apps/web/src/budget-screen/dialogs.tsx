@@ -1,0 +1,288 @@
+import {
+  Alert,
+  Button,
+  Group,
+  Modal,
+  SegmentedControl,
+  Select,
+  Stack,
+  Text,
+  TextInput,
+} from "@mantine/core";
+import { type FormEvent, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useFormat } from "../i18n/format.ts";
+import { type CategoryList, plainAmount, READY_TO_ASSIGN } from "./data.ts";
+
+/** Single-line name field for adding and renaming in place: Enter saves, Escape or leaving cancels. */
+export function InlineName({
+  initial = "",
+  label,
+  onSubmit,
+  onCancel,
+}: {
+  initial?: string;
+  label: string;
+  onSubmit: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState(initial);
+  const done = useRef(false);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const name = value.trim();
+    if (save && name !== "" && name !== initial) onSubmit(name);
+    else onCancel();
+  };
+  return (
+    <TextInput
+      size="xs"
+      autoFocus
+      aria-label={label}
+      placeholder={label}
+      maxLength={100}
+      value={value}
+      onChange={(e) => setValue(e.currentTarget.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => finish(true)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finish(true);
+        } else if (e.key === "Escape") finish(false);
+      }}
+    />
+  );
+}
+
+/** Select data: Ready to Assign (optional) followed by the categories, grouped. */
+export function categoryOptions(
+  list: CategoryList,
+  readyLabel: string | null,
+  exclude: string | null,
+) {
+  return [
+    ...(readyLabel ? [{ value: READY_TO_ASSIGN, label: readyLabel }] : []),
+    ...list.groups
+      .map((group) => ({
+        group: group.name,
+        items: group.categories
+          .filter((c) => c.id !== exclude)
+          .map((c) => ({ value: c.id, label: c.name })),
+      }))
+      .filter((g) => g.items.length > 0),
+  ];
+}
+
+/** Popover content for moving money from or to one category. */
+export function MoveForm({
+  categoryId,
+  name,
+  available,
+  currency,
+  list,
+  busy,
+  onSubmit,
+  onClose,
+}: {
+  categoryId: string;
+  name: string;
+  available: number;
+  currency: string;
+  list: CategoryList;
+  busy: boolean;
+  onSubmit: (move: { from: string; to: string; amount: number }) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  // An overspent category needs money: default to moving money in.
+  const [direction, setDirection] = useState<"away" | "here">(available < 0 ? "here" : "away");
+  const [amount, setAmount] = useState(
+    available === 0 ? "" : plainAmount(Math.abs(available), currency, format.locale),
+  );
+  const [other, setOther] = useState<string | null>(available < 0 ? READY_TO_ASSIGN : null);
+  const [invalid, setInvalid] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    let minor: number;
+    try {
+      minor = format.parseMoney(amount, currency);
+    } catch {
+      setInvalid(true);
+      return;
+    }
+    if (minor <= 0 || !other) {
+      setInvalid(minor <= 0);
+      return;
+    }
+    try {
+      await onSubmit(
+        direction === "away"
+          ? { from: categoryId, to: other, amount: minor }
+          : { from: other, to: categoryId, amount: minor },
+      );
+      onClose();
+    } catch {
+      // The screen shows the error and reloads.
+      onClose();
+    }
+  };
+
+  return (
+    <form onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <Stack gap="xs" miw={240}>
+        <Text fw={600} size="sm">
+          {t("budgetScreen.move.title")}: {name}
+        </Text>
+        <SegmentedControl
+          size="xs"
+          fullWidth
+          value={direction}
+          onChange={(v) => setDirection(v as "away" | "here")}
+          data={[
+            { value: "away", label: t("budgetScreen.move.away") },
+            { value: "here", label: t("budgetScreen.move.here") },
+          ]}
+        />
+        <TextInput
+          size="xs"
+          autoFocus
+          inputMode="decimal"
+          label={t("budgetScreen.move.amount")}
+          error={invalid ? t("budgetScreen.invalidAmount") : undefined}
+          value={amount}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => {
+            setInvalid(false);
+            setAmount(e.currentTarget.value);
+          }}
+        />
+        <Select
+          size="xs"
+          searchable
+          allowDeselect={false}
+          comboboxProps={{ withinPortal: false }}
+          label={direction === "away" ? t("budgetScreen.move.to") : t("budgetScreen.move.from")}
+          data={categoryOptions(list, t("budgetScreen.move.readyToAssign"), categoryId)}
+          value={other}
+          onChange={setOther}
+        />
+        <Group justify="flex-end" gap="xs">
+          <Button size="xs" variant="default" onClick={onClose}>
+            {t("budgetScreen.move.cancel")}
+          </Button>
+          <Button size="xs" type="submit" loading={busy} disabled={!other}>
+            {t("budgetScreen.move.submit")}
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  );
+}
+
+export function DeleteCategoryDialog({
+  category,
+  list,
+  onDelete,
+  onClose,
+}: {
+  category: { id: string; name: string } | null;
+  list: CategoryList;
+  /** Resolves to null on success or the server's error code. */
+  onDelete: (categoryId: string, replacementId?: string) => Promise<string | null>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [replacement, setReplacement] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const close = () => {
+    setReplacement(null);
+    setError(null);
+    onClose();
+  };
+  return (
+    <Modal
+      opened={category !== null}
+      onClose={close}
+      title={t("categories.deleteCategoryTitle", { name: category?.name ?? "" })}
+    >
+      <Stack>
+        <Text size="sm">{t("categories.deleteCategoryBody")}</Text>
+        <Select
+          clearable
+          searchable
+          label={t("categories.replacement")}
+          placeholder={t("categories.replacementPlaceholder")}
+          data={categoryOptions(list, null, category?.id ?? null)}
+          value={replacement}
+          onChange={setReplacement}
+        />
+        {error && (
+          <Alert color="red">
+            {error === "replacement_required"
+              ? t("categories.replacementRequired")
+              : t("budgetScreen.actionFailed")}
+          </Alert>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={close}>
+            {t("categories.cancel")}
+          </Button>
+          <Button
+            color="red"
+            loading={busy}
+            onClick={async () => {
+              if (!category) return;
+              setBusy(true);
+              const result = await onDelete(category.id, replacement ?? undefined);
+              setBusy(false);
+              if (result === null) close();
+              else setError(result);
+            }}
+          >
+            {t("categories.deleteConfirm")}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+export function DeleteGroupDialog({
+  group,
+  onDelete,
+  onClose,
+}: {
+  group: { id: string; name: string } | null;
+  onDelete: (groupId: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Modal
+      opened={group !== null}
+      onClose={onClose}
+      title={t("categories.deleteGroupTitle", { name: group?.name ?? "" })}
+    >
+      <Group justify="flex-end">
+        <Button variant="default" onClick={onClose}>
+          {t("categories.cancel")}
+        </Button>
+        <Button
+          color="red"
+          onClick={() => {
+            if (group) onDelete(group.id);
+            onClose();
+          }}
+        >
+          {t("categories.deleteConfirm")}
+        </Button>
+      </Group>
+    </Modal>
+  );
+}

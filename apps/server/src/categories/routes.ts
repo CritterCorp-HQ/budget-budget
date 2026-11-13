@@ -19,7 +19,7 @@ import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { categories, categoryGroups, transactions } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
-import { jsonBody } from "../lib/validate.ts";
+import { jsonBody, queryParams } from "../lib/validate.ts";
 import { starterSet } from "./starter.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -34,6 +34,7 @@ const updateCategory = z
   .object({ name: name.optional(), hidden: z.boolean().optional(), groupId: id.optional() })
   .refine((v) => v.name !== undefined || v.hidden !== undefined || v.groupId !== undefined);
 const order = z.object({ ids: z.array(id).max(1000) });
+const deleteQuery = z.object({ replacementId: id.optional() });
 const starter = z.object({ language: z.enum(["de", "en"]).default("de") });
 
 type Reader = Pick<Database, "select">;
@@ -341,59 +342,61 @@ export function categoryRoutes({
         },
       )
       // `?replacementId=…`: the category that takes over transactions and assigned money.
-      .delete("/:budgetId/categories/:categoryId", requireBudgetRole("editor"), async (c) => {
-        const budgetId = c.get("budget").id;
-        const categoryId = c.req.param("categoryId");
-        if (!isUuid(categoryId)) return c.json(notFound, 404);
-        const replacementId = c.req.query("replacementId");
-        if (replacementId !== undefined && !isUuid(replacementId)) {
-          return c.json(invalidReference("replacementId"), 400);
-        }
-        const result = await db.transaction(async (tx) => {
-          await lockBudget(tx, budgetId);
-          if (!(await findRegularCategory(tx, budgetId, categoryId))) return "not_found" as const;
+      .delete(
+        "/:budgetId/categories/:categoryId",
+        requireBudgetRole("editor"),
+        queryParams(deleteQuery),
+        async (c) => {
+          const budgetId = c.get("budget").id;
+          const categoryId = c.req.param("categoryId");
+          if (!isUuid(categoryId)) return c.json(notFound, 404);
+          const { replacementId } = c.req.valid("query");
+          const result = await db.transaction(async (tx) => {
+            await lockBudget(tx, budgetId);
+            if (!(await findRegularCategory(tx, budgetId, categoryId))) return "not_found" as const;
 
-          if (replacementId === undefined) {
-            const [usedByTransaction] = await tx
-              .select({ id: transactions.id })
-              .from(transactions)
-              .where(eq(transactions.categoryId, categoryId))
-              .limit(1);
-            const assigned = await tx.execute(
-              sql`select 1 from category_months where category_id = ${categoryId} and assigned <> 0 limit 1`,
-            );
-            if (usedByTransaction || rowCount(assigned) > 0) {
-              return "replacement_required" as const;
-            }
-          } else {
-            if (
-              replacementId === categoryId ||
-              !(await findRegularCategory(tx, budgetId, replacementId))
-            ) {
-              return "bad_replacement" as const;
-            }
-            await tx
-              .update(transactions)
-              .set({ categoryId: replacementId })
-              .where(eq(transactions.categoryId, categoryId));
-            // Merge per month by adding the amounts.
-            await tx.execute(sql`
+            if (replacementId === undefined) {
+              const [usedByTransaction] = await tx
+                .select({ id: transactions.id })
+                .from(transactions)
+                .where(eq(transactions.categoryId, categoryId))
+                .limit(1);
+              const assigned = await tx.execute(
+                sql`select 1 from category_months where category_id = ${categoryId} and assigned <> 0 limit 1`,
+              );
+              if (usedByTransaction || rowCount(assigned) > 0) {
+                return "replacement_required" as const;
+              }
+            } else {
+              if (
+                replacementId === categoryId ||
+                !(await findRegularCategory(tx, budgetId, replacementId))
+              ) {
+                return "bad_replacement" as const;
+              }
+              await tx
+                .update(transactions)
+                .set({ categoryId: replacementId })
+                .where(eq(transactions.categoryId, categoryId));
+              // Merge per month by adding the amounts.
+              await tx.execute(sql`
               insert into category_months (category_id, month, assigned)
               select ${replacementId}::uuid, month, assigned from category_months
               where category_id = ${categoryId} and assigned <> 0
               on conflict (category_id, month)
               do update set assigned = category_months.assigned + excluded.assigned`);
+            }
+            await tx.delete(categories).where(eq(categories.id, categoryId)); // cascades category_months
+            return "ok" as const;
+          });
+          if (result === "not_found") return c.json(notFound, 404);
+          if (result === "replacement_required") {
+            return c.json({ error: "replacement_required" as const }, 409);
           }
-          await tx.delete(categories).where(eq(categories.id, categoryId)); // cascades category_months
-          return "ok" as const;
-        });
-        if (result === "not_found") return c.json(notFound, 404);
-        if (result === "replacement_required") {
-          return c.json({ error: "replacement_required" as const }, 409);
-        }
-        if (result === "bad_replacement") return c.json(invalidReference("replacementId"), 400);
-        return c.json(await reply(budgetId));
-      })
+          if (result === "bad_replacement") return c.json(invalidReference("replacementId"), 400);
+          return c.json(await reply(budgetId));
+        },
+      )
   );
 }
 

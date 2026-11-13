@@ -12,10 +12,12 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { parseMonthParam } from "./budget-screen/data.ts";
+import { BudgetOverviewPage } from "./budget-screen/page.tsx";
 import { LanguageMenu } from "./language-menu.tsx";
 import { queryClient } from "./query-client.ts";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
-import { BudgetLayout, BudgetOverviewPage, BudgetsPage } from "./routes/budgets.tsx";
+import { BudgetLayout, BudgetSettingsPage, BudgetsPage } from "./routes/budgets.tsx";
 import { InvitePage } from "./routes/invite.tsx";
 import { MembersPage } from "./routes/members.tsx";
 import { SystemPage } from "./routes/system.tsx";
@@ -220,7 +222,16 @@ const budgetRoute = createRoute({
 const budgetOverviewRoute = createRoute({
   getParentRoute: () => budgetRoute,
   path: "/",
+  validateSearch: (search: Record<string, unknown>): { month?: string } => {
+    const month = parseMonthParam(search.month);
+    return month ? { month } : {};
+  },
   component: BudgetOverviewPage,
+});
+const budgetSettingsRoute = createRoute({
+  getParentRoute: () => budgetRoute,
+  path: "/settings",
+  component: BudgetSettingsPage,
 });
 const membersRoute = createRoute({
   getParentRoute: () => budgetRoute,
@@ -244,7 +255,7 @@ export const router = createRouter({
     appRoute.addChildren([
       indexRoute,
       budgetsRoute,
-      budgetRoute.addChildren([budgetOverviewRoute, membersRoute]),
+      budgetRoute.addChildren([budgetOverviewRoute, membersRoute, budgetSettingsRoute]),
       systemRoute,
     ]),
   ]),

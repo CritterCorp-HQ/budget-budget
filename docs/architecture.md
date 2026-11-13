@@ -35,6 +35,8 @@ apps/
       config.ts      environment parsing (zod)
       auth/          better-auth setup (sign-up rules), session/role middleware, invitations
       budgets/       /api/budgets: budgets, members, invitations
+      categories/    /api/budgets/:id/categories, category-groups: manage, reorder, delete
+      budget-months/ /api/budgets/:id/months/:month: month summary, assign, move money
       db/            Drizzle schema, client, migrations runner
       test/          test harness: real app + real migrations on PGlite
       integrations/
