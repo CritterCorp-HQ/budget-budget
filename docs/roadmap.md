@@ -2,7 +2,7 @@
 
 Milestones in order. Each ends with something usable.
 
-## M0 — Foundation (in progress)
+## M0 — Foundation (done)
 
 - [x] Repository, docs, ADRs
 - [x] pnpm workspace: `core`, `server`, `web`
@@ -14,16 +14,16 @@ Milestones in order. Each ends with something usable.
 - [x] Private GitHub repository, images on GHCR (`edge` from `main`)
 - [x] Semi-productive deployment: `compose.yaml` + `update.sh` with backup before update
 - [x] Updates from the admin page (updater sidecar), tested end to end in CI
-- [ ] First deployment on the server
+- [x] First deployment on the server
 
-## M1 — Log in and budget by hand
+## M1 — Log in and budget by hand (in progress)
 
 - [ ] Authentication (better-auth, email + password), first user becomes owner; admin page for
       instance owners only
 - [ ] Budgets, invite members, roles
 - [ ] Manual accounts, transactions (fast entry, keyboard-first)
 - [ ] Categories and groups
-- [ ] Budget engine in `packages/core` (resolve [open questions](domain/budgeting.md#open-questions) first)
+- [ ] Budget engine in `packages/core` (rules decided: [ADR 0010](adr/0010-budget-rules.md))
 - [ ] Budget screen: assign, move money, Ready to Assign
 - [ ] i18n (German, English)
 
@@ -39,8 +39,8 @@ Milestones in order. Each ends with something usable.
 ## M3 — Daily driver
 
 - [ ] Transfers, splits, reconciliation
-- [ ] Credit card handling
-- [ ] Goals / targets
+- [ ] Credit card payment categories (deferred, rarely used)
+- [ ] Targets: balance, balance by date, set aside, refill ([budgeting.md](domain/budgeting.md#targets))
 - [ ] Reports (spending, net worth)
 - [ ] YNAB import (migrate existing budget)
 - [ ] Published Docker image (GHCR), versioned releases
