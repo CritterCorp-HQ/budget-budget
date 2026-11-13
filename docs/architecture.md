@@ -102,7 +102,7 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
 
 ## Planned pieces
 
-| Piece          | Plan                                                                         | Reference                                                            |
-| -------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Job scheduling | pg-boss (PostgreSQL-backed queue + cron), so no Redis is needed              | [ADR 0006](adr/0006-single-process-api-and-importer.md)              |
-| Notifications  | in-app first (banner for expiring bank access); email/push later             | [enable-banking.md](integrations/enable-banking.md#re-authorization) |
+| Piece          | Plan                                                             | Reference                                                            |
+| -------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Job scheduling | pg-boss (PostgreSQL-backed queue + cron), so no Redis is needed  | [ADR 0006](adr/0006-single-process-api-and-importer.md)              |
+| Notifications  | in-app first (banner for expiring bank access); email/push later | [enable-banking.md](integrations/enable-banking.md#re-authorization) |
