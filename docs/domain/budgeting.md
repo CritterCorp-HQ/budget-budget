@@ -5,7 +5,8 @@
 The model follows YNAB's four rules: every euro gets a job, embrace true expenses, roll with the
 punches, age your money. In practice:
 
-- Money that arrives in an **on-budget account** and is categorized as income lands in
+- Money that arrives in an **on-budget account** and is categorized as income — the built-in
+  category "Ready to Assign" ([data model](data-model.md#categories)) — lands in
   **Ready to Assign** (RTA).
 - The user **assigns** money from RTA to **categories** (envelopes) per month.
   RTA should reach exactly zero — that's the "zero-based" part.
@@ -31,7 +32,7 @@ available(c, m)  = available(c, m - 1) + assigned(c, m) + activity(c, m)
 ```
 
 ```
-income(m)          = Σ amount of transactions in on-budget accounts categorized as income, dated in m
+income(m)          = Σ amount of transactions in on-budget accounts in the income category, dated in m
 ready_to_assign(m) = Σ income up to and including m
                    − Σ assigned over all categories and all months, including months after m
 ```
@@ -50,7 +51,8 @@ Transfers between an on-budget and a tracking account need a category (they leav
 budget).
 
 The engine is `summarizeMonth` in [`packages/core/src/budget.ts`](../../packages/core/src/budget.ts).
-It takes per-month sums (the server aggregates transactions in SQL) and returns what the budget
+It takes per-month sums (the server aggregates transactions in SQL; the income category's sums
+go into `income`, all others into `activity`) and returns what the budget
 screen shows for one month: per category assigned, activity and available, plus income, totals,
 overspending and Ready to Assign.
 
