@@ -4,6 +4,7 @@ import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { accountRoutes } from "./accounts/routes.ts";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
@@ -14,6 +15,7 @@ import type { Database } from "./db/client.ts";
 import { budgetMembers, budgets, users } from "./db/schema.ts";
 import { jsonBody } from "./lib/validate.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
+import { transactionRoutes } from "./transactions/routes.ts";
 
 export interface AppDeps {
   db: Database;
@@ -143,6 +145,8 @@ export function createApi({ db, auth, appUrl, version, updater }: AppDeps) {
       .route("/budgets", budgetRoutes({ db, appUrl, mw }))
       .route("/budgets", categoryRoutes({ db, mw }))
       .route("/budgets", budgetMonthRoutes({ db, mw }))
+      .route("/budgets", accountRoutes({ db, mw }))
+      .route("/budgets", transactionRoutes({ db, mw }))
   );
 }
 

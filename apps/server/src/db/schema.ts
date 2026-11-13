@@ -255,13 +255,20 @@ export const categoryMonths = pgTable(
 
 // --- Transactions ------------------------------------------------------------
 
-export const payees = pgTable("payees", {
-  id: id(),
-  budgetId: uuid()
-    .notNull()
-    .references(() => budgets.id, { onDelete: "cascade" }),
-  name: text().notNull(),
-});
+export const payees = pgTable(
+  "payees",
+  {
+    id: id(),
+    budgetId: uuid()
+      .notNull()
+      .references(() => budgets.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    /** Category of the payee's latest categorized transaction, suggested on the next entry. */
+    lastCategoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
+  },
+  // Names are unique per budget, ignoring case ("REWE" and "Rewe" are the same payee).
+  (t) => [uniqueIndex("payees_budget_name_unique").on(t.budgetId, sql`lower(${t.name})`)],
+);
 
 export const clearedState = pgEnum("cleared_state", ["uncleared", "cleared", "reconciled"]);
 
@@ -289,7 +296,11 @@ export const transactions = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index().on(t.accountId, t.date), uniqueIndex().on(t.accountId, t.importId)],
+  (t) => [
+    index().on(t.accountId, t.date),
+    index().on(t.categoryId),
+    uniqueIndex().on(t.accountId, t.importId),
+  ],
 );
 
 // --- Bank import -------------------------------------------------------------
