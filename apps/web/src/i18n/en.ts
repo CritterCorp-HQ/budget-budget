@@ -195,6 +195,8 @@ export const en: Translation = {
   },
   budget: {
     overview: "Overview",
+    bank: "Bank import",
+    rules: "Rules",
     members: "Members",
     yourRole: "Your role: {{role}}",
     settings: "Settings",

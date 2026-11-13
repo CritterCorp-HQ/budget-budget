@@ -60,11 +60,14 @@ Then, per bank:
 6. **Create session.** Look up the connection by `state`, `POST /sessions` with the `code`, store
    `session_id` and `valid_until`, clear `pending_auth_state`.
 7. **Map accounts.** For each returned account: map to an existing account, create a new one
-   (prefilled name, type, currency), or ignore. Pick the import start date.
+   (prefilled name, type, currency), or ignore. Pick the import start date (suggested: today −
+   30 days if the account already has transactions, else as far back as the bank delivers).
+8. **Schedule and monitoring** per connection: sync off / 1× / 2× (default) / 4× daily, optional
+   Healthchecks ping URL with a test ping.
 
 The redirect is performed by the user's browser, so `APP_URL` only has to be reachable from that
 browser, not from the internet. _To verify: whether Enable Banking accepts non-HTTPS redirect
-URLs (e.g. `http://192.168.x.x`) in production._
+URLs (e.g. `http://192.168.x.x`) in production._ (The owner's installation uses HTTPS.)
 
 ## Re-authorization
 
@@ -103,8 +106,12 @@ Runs as a scheduled job per connection (see [ADR 0006](../adr/0006-single-proces
      date + amount + counterparty + remittance. (Firefly found `transaction_id` often empty.)
    - only `status = BOOK` for now. Pending transactions are a later feature (they change id when
      booked, so they need matching).
-5. Insert with `ON CONFLICT (account_id, import_id) DO NOTHING`; then apply payee/category rules.
-6. Compare the bank balance with the computed balance; surface differences in the UI.
+5. Skip import ids in `ignored_imports`; match against hand-entered transactions; apply
+   payee/category rules, then the payee's remembered category; insert unapproved with
+   `ON CONFLICT (account_id, import_id) DO NOTHING`
+   ([ADR 0011](../adr/0011-imported-transactions.md)).
+6. Store the bank balance on `bank_accounts`; the UI shows differences with a one-click balance
+   adjustment.
 7. Write `import_runs`, update `last_synced_at`, ping Healthchecks success or fail with a summary.
 
 ### Rate limits

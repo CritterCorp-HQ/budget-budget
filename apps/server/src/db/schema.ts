@@ -295,6 +295,11 @@ export const transactions = pgTable(
     importData: jsonb(),
     /** Created with the account as its opening balance; such an account may still be deleted. */
     startingBalance: boolean().notNull().default(false),
+    /**
+     * False for imported (or import-matched) transactions until the user has confirmed them;
+     * they count as "to review" meanwhile. Entered by hand = approved.
+     */
+    approved: boolean().notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -307,11 +312,59 @@ export const transactions = pgTable(
 
 // --- Bank import -------------------------------------------------------------
 
+/**
+ * Imported transactions the user deleted. The importer skips these import ids, so a deletion
+ * isn't undone by the next sync's overlap window.
+ */
+export const ignoredImports = pgTable(
+  "ignored_imports",
+  {
+    accountId: uuid()
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    importId: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.importId] })],
+);
+
+export const ruleField = pgEnum("rule_field", ["payee", "memo"]);
+export const ruleOperator = pgEnum("rule_operator", ["contains", "equals", "starts_with"]);
+
+/**
+ * Payee and category rules for imported transactions, applied in `sort_order`
+ * (see `applyRules` in @budget-budget/core and docs/domain/data-model.md#rules).
+ */
+export const payeeRules = pgTable(
+  "payee_rules",
+  {
+    id: id(),
+    budgetId: uuid()
+      .notNull()
+      .references(() => budgets.id, { onDelete: "cascade" }),
+    sortOrder: integer().notNull().default(0),
+    /** What the condition looks at: the bank's payee name or the remittance text (memo). */
+    field: ruleField().notNull(),
+    operator: ruleOperator().notNull(),
+    /** Compared case-insensitively, whitespace collapsed. */
+    value: text().notNull(),
+    /** Optional: the rule only matches this exact signed amount. */
+    amount: money(),
+    setPayeeId: uuid().references(() => payees.id, { onDelete: "set null" }),
+    setCategoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.budgetId, t.sortOrder)],
+);
+
 /** Credentials of an Enable Banking application, registered by the user (ADR 0005). */
 export const bankProviderCredentials = pgTable("bank_provider_credentials", {
   id: id(),
+  /** One application per budget. */
   budgetId: uuid()
     .notNull()
+    .unique()
     .references(() => budgets.id, { onDelete: "cascade" }),
   provider: text().notNull().default("enable_banking"),
   applicationId: text().notNull(),
@@ -327,6 +380,14 @@ export const connectionStatus = pgEnum("connection_status", [
   "expired",
   "revoked",
   "error",
+]);
+
+/** How often the scheduler syncs a connection (times per day; "off" = only "Sync now"). */
+export const syncSchedule = pgEnum("sync_schedule", [
+  "off",
+  "daily",
+  "twice_daily",
+  "four_times_daily",
 ]);
 
 /**
@@ -348,6 +409,7 @@ export const bankConnections = pgTable("bank_connections", {
   validUntil: timestamp({ withTimezone: true }),
   /** Random value for the authorization redirect currently in flight. */
   pendingAuthState: text().unique(),
+  syncSchedule: syncSchedule().notNull().default("twice_daily"),
   /** Healthchecks ping URL for this connection's scheduled import. */
   healthcheckUrl: text(),
   lastSyncedAt: timestamp({ withTimezone: true }),
@@ -374,11 +436,21 @@ export const bankAccounts = pgTable(
       .references(() => accounts.id, { onDelete: "set null" }),
     /** Don't import transactions booked before this date. */
     importFrom: date(),
+    /** Balance the bank reported at the last sync (minor units), compared with ours. */
+    bankBalance: money(),
+    bankBalanceAt: timestamp({ withTimezone: true }),
+    /** Set when a re-authorization no longer returned this account; never deleted. */
+    vanishedAt: timestamp({ withTimezone: true }),
   },
   (t) => [uniqueIndex().on(t.connectionId, t.remoteUid)],
 );
 
 export const importRunStatus = pgEnum("import_run_status", ["running", "succeeded", "failed"]);
+export const importRunTrigger = pgEnum("import_run_trigger", [
+  "scheduled",
+  "manual",
+  "reauthorization",
+]);
 
 export const importRuns = pgTable(
   "import_runs",
@@ -388,6 +460,7 @@ export const importRuns = pgTable(
       .notNull()
       .references(() => bankConnections.id, { onDelete: "cascade" }),
     status: importRunStatus().notNull().default("running"),
+    trigger: importRunTrigger().notNull().default("scheduled"),
     startedAt: createdAt(),
     finishedAt: timestamp({ withTimezone: true }),
     stats: jsonb(),

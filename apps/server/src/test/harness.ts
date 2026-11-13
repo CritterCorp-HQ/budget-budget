@@ -9,6 +9,7 @@ import { createApp } from "../app.ts";
 import { createAuth } from "../auth/auth.ts";
 import { type Database, drizzleOptions } from "../db/client.ts";
 import { migrationsFolder } from "../db/migrate.ts";
+import { SecretBox } from "../lib/secret-box.ts";
 import type { UpdaterClient } from "../system/updater-client.ts";
 
 export const APP_URL = "http://localhost:3000";
@@ -83,13 +84,25 @@ export function createTestApp(
     updater,
     version = "test",
     webDist,
-  }: { updater?: UpdaterClient | undefined; version?: string; webDist?: string } = {},
+    fetch = unexpectedFetch,
+  }: {
+    updater?: UpdaterClient | undefined;
+    version?: string;
+    webDist?: string;
+    /** Fake for outgoing HTTP (Enable Banking, Healthchecks). By default any call fails the test. */
+    fetch?: typeof globalThis.fetch;
+  } = {},
 ) {
   const auth = createAuth({
     db,
     secret: "test-secret-test-secret-test-secret-00",
     baseURL: APP_URL,
   });
-  const app = createApp({ db, auth, appUrl: APP_URL, version, webDist, updater });
-  return { app, client: () => new TestClient(app) };
+  const secrets = new SecretBox("test-secret-test-secret-test-secret-00");
+  const app = createApp({ db, auth, appUrl: APP_URL, version, webDist, updater, secrets, fetch });
+  return { app, secrets, client: () => new TestClient(app) };
 }
+
+const unexpectedFetch: typeof fetch = async (input) => {
+  throw new Error(`Unexpected outgoing request in test: ${String(input)}`);
+};
