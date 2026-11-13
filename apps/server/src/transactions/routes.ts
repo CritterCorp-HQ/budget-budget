@@ -13,6 +13,7 @@ import type { Database } from "../db/client.ts";
 import { accounts, categories, payees, transactions } from "../db/schema.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { payeeByName, type Tx } from "./payees.ts";
 
 const PAGE_SIZE = 100;
 const MAX_PAGE_SIZE = 500;
@@ -69,7 +70,6 @@ function decodeCursor(value: string) {
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
-type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Reference = "accountId" | "categoryId" | "payeeId";
 
 export function transactionRoutes({
@@ -121,26 +121,6 @@ export function transactionRoutes({
     const row = await getTransaction(client, budgetId, id);
     if (!row) throw new Error(`transaction ${id} vanished`);
     return present(row);
-  }
-
-  /** Finds or creates the payee of the budget with this name, ignoring case. */
-  async function payeeByName(tx: Tx, budgetId: string, name: string) {
-    const find = async () => {
-      const [row] = await tx
-        .select({ id: payees.id })
-        .from(payees)
-        .where(and(eq(payees.budgetId, budgetId), sql`lower(${payees.name}) = lower(${name})`));
-      return row?.id;
-    };
-    const existing = await find();
-    if (existing) return existing;
-    const [created] = await tx
-      .insert(payees)
-      .values({ budgetId, name })
-      .onConflictDoNothing()
-      .returning({ id: payees.id });
-    // Lost a race with a concurrent entry of the same new payee: it exists now.
-    return created?.id ?? (await find());
   }
 
   /** Reference checks shared by create and update. Returns the field that doesn't belong. */
