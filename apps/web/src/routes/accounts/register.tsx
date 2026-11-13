@@ -25,8 +25,8 @@ import {
   IconSearch,
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { type KeyboardEvent, useMemo, useState } from "react";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
@@ -60,7 +60,12 @@ export function RegisterPage() {
 
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search.trim(), 250);
-  const [review, setReview] = useState(false);
+  const reviewParam = useSearch({ strict: false }) as { review?: boolean };
+  const [review, setReview] = useState(Boolean(reviewParam.review));
+  const reviewRequested = Boolean(reviewParam.review);
+  useEffect(() => {
+    if (reviewRequested) setReview(true);
+  }, [reviewRequested]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [restore, setRestore] = useState<{ nonce: number; input: TransactionInput }>();

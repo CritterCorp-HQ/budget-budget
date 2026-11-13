@@ -244,6 +244,9 @@ const membersRoute = createRoute({
 const accountsRoute = createRoute({
   getParentRoute: () => budgetRoute,
   path: "/accounts",
+  // `?review=true` opens the "to review" filter (linked from the budget screen).
+  validateSearch: (search: Record<string, unknown>): { review?: boolean } =>
+    search.review === true || search.review === "true" ? { review: true } : {},
   component: RegisterPage,
 });
 const accountRoute = createRoute({

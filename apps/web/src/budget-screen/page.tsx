@@ -27,7 +27,7 @@ import {
   IconPlus,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../i18n/format.ts";
@@ -172,7 +172,19 @@ export function BudgetOverviewPage() {
           {t("budgetScreen.uncategorized", {
             count: summary.uncategorized.count,
             amount: money(summary.uncategorized.sum),
-          })}
+          })}{" "}
+          <Anchor
+            renderRoot={(props) => (
+              <Link
+                to="/budgets/$budgetId/accounts"
+                params={{ budgetId }}
+                search={{ review: true }}
+                {...props}
+              />
+            )}
+          >
+            {t("transactions.toReview")}
+          </Anchor>
         </Alert>
       )}
 
