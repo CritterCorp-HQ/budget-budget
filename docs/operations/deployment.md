@@ -51,6 +51,8 @@ Database migrations run automatically when the container starts.
 until an account exists, and whoever submits it becomes the _instance owner_ (the only one who
 sees the System page and can update from the UI). So open the app **right after the first start,
 and right after updating from a version without login**, before anyone else can reach it.
+Open it at the address set in `APP_URL` (see [reverse proxy](#reverse-proxy)), otherwise the
+login rejects the request.
 
 Afterwards sign-up is closed. Further people join only through an invitation link that a budget
 owner creates on the budget's **Members** page; opening the link lets them create an account.
@@ -131,7 +133,9 @@ Everything else is configured in the UI.
 ## Reverse proxy
 
 Run behind a TLS-terminating reverse proxy (Caddy, Traefik, nginx) for anything beyond localhost.
-`APP_URL` must match the URL users open, because it becomes the Enable Banking redirect URL.
+`APP_URL` must match the URL users open (scheme, host and port): login only accepts requests from
+that origin, and it becomes the Enable Banking redirect URL. With a wrong `APP_URL`, signing in
+fails — fix it in `.env` and run `docker compose up -d`.
 
 ## Health
 
