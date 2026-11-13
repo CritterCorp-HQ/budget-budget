@@ -3,6 +3,7 @@
  * cache updates, so entering and editing feels instant. Server state stays the truth: every
  * mutation ends with a refetch, and a failed one rolls the cache back.
  */
+import { notifications } from "@mantine/notifications";
 import {
   type InfiniteData,
   keepPreviousData,
@@ -12,6 +13,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
+import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 
 export type AccountList = InferResponseType<
@@ -402,5 +404,53 @@ export function useAccountMutations(budgetId: string) {
       },
       onSuccess: refresh,
     }),
+  };
+}
+
+/**
+ * `ids` take each other's places in `accounts`, all other accounts stay where they are (the same
+ * rule the server applies, so a section can be reordered without the closed accounts).
+ */
+export function reorderedAccounts<T extends { id: string }>(accounts: T[], ids: string[]): T[] {
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const queue = ids.flatMap((id) => byId.get(id) ?? []);
+  const listed = new Set(ids);
+  return accounts.map((a) => (listed.has(a.id) ? (queue.shift() ?? a) : a));
+}
+
+type AccountsSnapshot = [readonly unknown[], AccountList | undefined][];
+
+/** Drag-and-drop reordering: the new order shows at once, a failure restores the old one. */
+export function useReorderAccounts(budgetId: string) {
+  const client = useQueryClient();
+  const { t } = useTranslation();
+  const prefix = [...root(budgetId), "accounts"];
+  const mutation = useMutation({
+    mutationFn: async ({ ids }: { ids: string[]; before: AccountsSnapshot }) =>
+      check(
+        await api.budgets[":budgetId"].accounts.reorder.$post({
+          param: { budgetId },
+          json: { ids },
+        }),
+      ),
+    onError: (_error, { before }) => {
+      for (const [key, data] of before) client.setQueryData(key, data);
+      notifications.show({ color: "red", message: t("dnd.failed") });
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: prefix }),
+  });
+  return (ids: string[]) => {
+    void client.cancelQueries({ queryKey: prefix });
+    const before: AccountsSnapshot = [];
+    for (const [key, data] of client.getQueriesData<AccountList>({ queryKey: prefix })) {
+      before.push([key, data]);
+      if (data) {
+        client.setQueryData<AccountList>(key, {
+          ...data,
+          accounts: reorderedAccounts(data.accounts, ids),
+        });
+      }
+    }
+    mutation.mutate({ ids, before });
   };
 }

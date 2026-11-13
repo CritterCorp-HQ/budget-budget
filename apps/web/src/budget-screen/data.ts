@@ -1,9 +1,12 @@
 /** Queries, cache helpers and write actions of the budget screen. */
 import { currencyExponent, isMonthKey, type MonthKey } from "@budget-budget/core";
+import { notifications } from "@mantine/notifications";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { applyLayout, type Layout } from "./reorder.ts";
 
 const budgetApi = api.budgets[":budgetId"];
 
@@ -95,6 +98,7 @@ function withAssigned(data: MonthData, categoryId: string, delta: number): Month
 
 /** All write actions of the screen. Failures set `error` and reload the affected data. */
 export function useBudgetActions(budgetId: string, month: MonthKey) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
@@ -154,6 +158,42 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
     onError,
   });
 
+  /**
+   * Drag-and-drop writes: the cache shows the new layout at once (synchronously, so the dropped row
+   * doesn't flash back), a failure restores the old one with a notification, and a stale order
+   * (409) reloads the server's.
+   */
+  const reorder = useMutation({
+    mutationKey: ["reorder-categories", budgetId],
+    mutationFn: async ({
+      call,
+    }: {
+      call: () => Promise<Response>;
+      before: CategoryList | undefined;
+    }) => (await body(await call())) as CategoryList,
+    onSuccess: (list) => {
+      // A newer drag is still in flight: its own answer will be the final one.
+      if (queryClient.isMutating({ mutationKey: ["reorder-categories", budgetId] }) <= 1) {
+        setCategories(list);
+      }
+    },
+    onError: (e, { before }) => {
+      const stale = e instanceof ApiError && e.status === 409;
+      if (before && !stale) setCategories(before);
+      notifications.show({
+        color: stale ? "yellow" : "red",
+        message: t(stale ? "dnd.stale" : "dnd.failed"),
+      });
+      void queryClient.invalidateQueries({ queryKey: categoriesKey(budgetId) });
+    },
+  });
+  const reorderTo = (layout: Layout, call: () => Promise<Response>) => {
+    void queryClient.cancelQueries({ queryKey: categoriesKey(budgetId) });
+    const before = queryClient.getQueryData<CategoryList>(categoriesKey(budgetId));
+    if (before) setCategories(applyLayout(before, layout));
+    reorder.mutate({ call, before });
+  };
+
   const groups = budgetApi["category-groups"];
   return {
     error,
@@ -173,8 +213,25 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
       ),
     deleteGroup: (groupId: string) =>
       structure.mutate(() => groups[":groupId"].$delete({ param: { budgetId, groupId } })),
-    orderGroups: (ids: string[]) =>
-      structure.mutate(() => groups.order.$put({ param: { budgetId }, json: { ids } })),
+    /** Drag and drop: `layout` is the complete new arrangement (optimistic). */
+    dropGroup: (layout: Layout) =>
+      reorderTo(layout, () =>
+        groups.order.$put({ param: { budgetId }, json: { ids: layout.groups } }),
+      ),
+    dropCategory: (layout: Layout, categoryId: string, groupId: string, moved: boolean) => {
+      const ids = layout.categories[groupId] ?? [];
+      reorderTo(layout, () =>
+        moved
+          ? budgetApi.categories[":categoryId"].$patch({
+              param: { budgetId, categoryId },
+              json: { groupId, position: ids.indexOf(categoryId) },
+            })
+          : groups[":groupId"].categories.order.$put({
+              param: { budgetId, groupId },
+              json: { ids },
+            }),
+      );
+    },
     addCategory: (groupId: string, name: string) =>
       structure.mutate(() =>
         budgetApi.categories.$post({ param: { budgetId }, json: { groupId, name } }),
@@ -199,10 +256,6 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
           param: { budgetId, categoryId },
           json: { groupId },
         }),
-      ),
-    orderCategories: (groupId: string, ids: string[]) =>
-      structure.mutate(() =>
-        groups[":groupId"].categories.order.$put({ param: { budgetId, groupId }, json: { ids } }),
       ),
     applyStarter: (language: "de" | "en") =>
       structure.mutate(() =>

@@ -247,6 +247,17 @@ export const en: Translation = {
       readyToAssign: "Ready to Assign",
     },
   },
+  dnd: {
+    handle: "Move “{{name}}”",
+    instructions:
+      "Press space to pick up, use the arrow keys to move, space to drop, escape to cancel.",
+    picked: "Picked up “{{name}}”.",
+    over: "“{{name}}” is now at position {{position}} of {{count}}.",
+    dropped: "Dropped “{{name}}” at position {{position}} of {{count}}.",
+    cancelled: "Move cancelled, “{{name}}” is back where it was.",
+    failed: "The new order could not be saved.",
+    stale: "The order changed in the meantime. The list was reloaded.",
+  },
   categories: {
     addGroup: "Add group",
     addCategory: "Add category",
@@ -256,8 +267,6 @@ export const en: Translation = {
     rename: "Rename",
     hide: "Hide",
     unhide: "Unhide",
-    moveUp: "Move up",
-    moveDown: "Move down",
     moveToGroup: "Move to group",
     delete: "Delete",
     groupNotEmpty: "Only empty groups can be deleted.",
