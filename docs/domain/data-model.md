@@ -90,7 +90,9 @@ Behaviour (`/api/budgets/:budgetId/accounts`, viewers read, editors write):
   `has_transactions`); otherwise close it. The starting balance is deleted with the account, so a
   mistyped new account can simply be removed. Flipping `onBudget` is refused as soon as there is
   any transaction (starting balance included), since categorized history would change meaning.
-- **Reorder**: `POST …/accounts/reorder` with the ids in the new order (`sort_order`).
+- **Reorder**: `POST …/accounts/reorder` with the ids in the new order (`sort_order`). The ids may
+  be a subset (the UI sends one section, without closed accounts): the listed accounts take over
+  each other's places in the budget-wide order, all others keep theirs.
 
 ## Categories
 

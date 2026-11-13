@@ -116,7 +116,7 @@ unknown id (404, or 400 `invalid_reference` for ids in a body).
 | `POST months/:month/move`                     | `{ from, to, amount }`; `from`/`to` are category ids or `"ready_to_assign"`; amount > 0      |
 | `GET categories`                              | Income category plus groups with categories (ordered; hidden ones included)                  |
 | `POST category-groups`, `categories`          | Create (appended at the end)                                                                 |
-| `PATCH category-groups/:id`, `categories/:id` | Rename, hide; a category can also move to another group (`groupId`, appended there)          |
+| `PATCH category-groups/:id`, `categories/:id` | Rename, hide; a category can also move to another group (`groupId`; `position` places it)    |
 | `PUT category-groups/order`                   | `{ ids }`: exactly the budget's groups in the new order, else 409 `order_mismatch`           |
 | `PUT category-groups/:id/categories/order`    | `{ ids }`: exactly the group's categories in the new order                                   |
 | `DELETE category-groups/:id`                  | Only empty groups (hidden categories count), else 409 `group_not_empty`                      |
@@ -147,7 +147,13 @@ be empty; move or delete its categories first.
 ### Ordering
 
 `sort_order` is rewritten for all siblings by the `order` endpoints (the client sends the full
-list); new items are appended. The UI offers "move up/down" in the row menu.
+list); new items are appended. The UI reorders by drag and drop (a handle per row; groups, and
+categories within and between groups). Moving a category to another group at a given spot is one
+atomic call: `PATCH categories/:id` with `{ groupId, position }` inserts it at the index among the
+target group's categories (hidden ones count) and renumbers that group. The row menu keeps
+"move to group" (appends) as a non-drag fallback. The income category is not part of any list and
+can't be dragged. Drops are optimistic; a failure restores the old order, a stale list (409
+`order_mismatch`) reloads the server's.
 
 ## Other budgeting methods
 
