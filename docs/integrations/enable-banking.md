@@ -173,10 +173,46 @@ Runs as a scheduled job per connection (see [ADR 0006](../adr/0006-single-proces
    adjustment.
 7. Write `import_runs`, update `last_synced_at`, ping Healthchecks success or fail with a summary.
 
+### Implementation details
+
+Code: [`apps/server/src/bank/`](../../apps/server/src/bank/) (`sync.ts`, `mapping.ts`,
+`scheduler.ts`); matching in `packages/core/src/matching.ts`.
+
+- **Overlap window:** each account is fetched from the later of `import_from` and
+  _latest imported date − 10 days_ (`OVERLAP_DAYS`, same as the matching window). Known import
+  ids are skipped, so the overlap only catches late-booked transactions.
+- **Import ids** without `entry_reference`/`transaction_id` are `h:` + a SHA-256 of date, amount,
+  counterparty, memo and the _occurrence_ of that combination in the feed, so two identical
+  coffees on one day stay two transactions.
+- **Matching** follows ADR 0011. A matched row is `approved = false` and at least `cleared`
+  (reconciled stays reconciled). Each hand-entered candidate is used once per run.
+- **Categorization:** `applyRules` over the budget's rules (by `sort_order`), then the payee's
+  `last_category_id`. Imports never write `last_category_id`. Tracking accounts never get a
+  category.
+- **Balance:** the first available type in the order `CLBD, ITBD, OPBD, XPCD, PRCD, VALU, CLAV,
+  ITAV, OPAV, FWAV, OTHR, INFO` (booked before expected before available). The API documents the
+  amount as unsigned; a leading `-` is honored. Stored in `bank_accounts.bank_balance` with the
+  time of the sync.
+- **Runs:** one `import_runs` row per attempt, with `stats.accounts[]` (`fetched`, `imported`,
+  `matched`, `skipped`, `error`). A failing account doesn't stop the others; the run is `failed`
+  if any account failed. A 401/403 from the bank (`requiresReauthorization`) aborts the run and
+  marks the connection `expired`. Skipping an expired connection also records a failed run.
+- **Retries:** transient errors (HTTP 408/429/5xx, network, timeout) make the pg-boss job fail
+  and retry with backoff (3 times); consent errors and other 4xx are not retried. Retrying is
+  safe: imports are idempotent.
+- **Schedule** (container time zone, plus a per-connection 0–14 minute offset): daily 06:00,
+  twice daily 06:00/18:00, four times daily 00/06/12/18, or off. Rescheduled at startup and
+  whenever the connection changes (`Importer.reschedule`); expired connections are unscheduled.
+- **API:** `POST /api/budgets/:id/bank/connections/:cid/sync` (editor; runs a user-present sync
+  and returns `{ run }`, 409 when not active or already running) and
+  `GET …/runs` (viewer; the last 20 runs).
+
 ### Rate limits
 
 Without the user present, PSD2 limits access to about **4 requests per day per account** (varies
 by bank). Defaults therefore: sync every 6 hours at most; transactions and balances count
 separately, so the default is twice a day. "Sync now" in the UI happens with the user present and
-should send the PSU headers (`Psu-Ip-Address`, `Psu-User-Agent`) so it doesn't count towards the
-unattended limit. _To verify against the API reference before implementing._
+sends the PSU headers `Psu-Ip-Address` (first `X-Forwarded-For` entry, else the socket address)
+and `Psu-User-Agent` on the transactions and balances requests, so it doesn't count towards the
+unattended limit. The API reference lists further optional PSU headers (`Psu-Referer`,
+`Psu-Accept`, …) that we don't send.

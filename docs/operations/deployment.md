@@ -127,6 +127,7 @@ docker compose up -d
 | `DATABASE_URL`                  | yes (without Compose) | —                       | PostgreSQL connection string                                                                                                                          |
 | `PORT`                          | no                    | `3000`                  | HTTP port inside the container                                                                                                                        |
 | `LOG_LEVEL`                     | no                    | `info`                  | `fatal` … `trace`                                                                                                                                     |
+| `TZ`                            | no                    | `UTC`                   | Time zone of scheduled bank syncs (e.g. `Europe/Berlin`); older `compose.yaml` files need the `TZ: ${TZ:-UTC}` line added                             |
 
 Everything else is configured in the UI.
 

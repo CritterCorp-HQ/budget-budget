@@ -31,11 +31,11 @@ Milestones in order. Each ends with something usable.
 
 - [x] Enable Banking setup wizard (credentials, validation, encrypted storage)
 - [x] Link bank, map accounts, import start date
-- [ ] Scheduler (pg-boss), sync job, de-duplication, import history
 - [x] Re-authorization flow + expiry banner
 - [x] Healthchecks per connection, test ping
+- [x] Scheduler (pg-boss), sync job, de-duplication, import history
 - [x] Approval of imported transactions, remembered deletions, balance adjustment ([ADR 0011](adr/0011-imported-transactions.md))
-- [ ] Payee and category rules (management UI done; applied by the importer)
+- [x] Payee and category rules
 
 ## M3 — Daily driver
 

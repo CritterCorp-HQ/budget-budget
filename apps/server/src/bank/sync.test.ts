@@ -1,0 +1,611 @@
+import { generateKeyPairSync } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  accounts,
+  bankAccounts,
+  bankConnections,
+  bankProviderCredentials,
+  ignoredImports,
+  importRuns,
+  payeeRules,
+  payees,
+  transactions,
+} from "../db/schema.ts";
+import type { Balance, Transaction } from "../integrations/enable-banking/types.ts";
+import { SecretBox } from "../lib/secret-box.ts";
+import { APP_URL, createTestApp, createTestDatabase } from "../test/harness.ts";
+import { createWorld, json, type World } from "../test/world.ts";
+import { type SyncOptions, syncConnection } from "./sync.ts";
+
+let database: Awaited<ReturnType<typeof createTestDatabase>>;
+beforeAll(async () => {
+  database = await createTestDatabase();
+});
+afterAll(() => database.close());
+beforeEach(() => database.reset());
+
+const secrets = new SecretBox("test-secret-test-secret-test-secret-00");
+const pem = generateKeyPairSync("rsa", { modulusLength: 2048 })
+  .privateKey.export({ type: "pkcs8", format: "pem" })
+  .toString();
+
+const PING = "https://hc.example.com/ping/abc";
+
+/** A fake Enable Banking and Healthchecks. */
+function fakeBank() {
+  const state = {
+    /** Pages of transactions per account uid; the continuation key is the next page's index. */
+    pages: {} as Record<string, Transaction[][]>,
+    balances: {} as Record<string, Balance[]>,
+    /** HTTP status to answer with, per account uid. */
+    errors: {} as Record<string, number>,
+    calls: [] as { url: URL; method: string; headers: Record<string, string>; body: string }[],
+  };
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    state.calls.push({
+      url,
+      method: init?.method ?? "GET",
+      headers: (init?.headers ?? {}) as Record<string, string>,
+      body: typeof init?.body === "string" ? init.body : "",
+    });
+    if (url.hostname === "hc.example.com") return new Response("OK");
+    const [, , uid, kind] = url.pathname.split("/");
+    if (!uid) return new Response("{}", { status: 404 });
+    const status = state.errors[uid];
+    if (status) return new Response(JSON.stringify({ message: "nope" }), { status });
+    if (kind === "balances") return Response.json({ balances: state.balances[uid] ?? [] });
+    const pages = state.pages[uid] ?? [[]];
+    const index = Number(url.searchParams.get("continuation_key") ?? 0);
+    return Response.json({
+      transactions: pages[index] ?? [],
+      continuation_key: index + 1 < pages.length ? String(index + 1) : null,
+    });
+  };
+  const eb = () => state.calls.filter((c) => c.url.hostname === "api.enablebanking.com");
+  const pings = () =>
+    state.calls
+      .filter((c) => c.url.hostname === "hc.example.com")
+      .map((c) => ({
+        path: c.url.pathname.replace("/ping/abc", "") || "/",
+        rid: c.url.searchParams.get("rid"),
+        body: c.body,
+      }));
+  return { state, fetch, eb, pings };
+}
+
+function bookTx(ref: string, amount: string, date: string, extra: Partial<Transaction> = {}) {
+  return {
+    entry_reference: ref,
+    transaction_amount: { currency: "EUR", amount },
+    credit_debit_indicator: "DBIT",
+    status: "BOOK",
+    booking_date: date,
+    creditor: { name: "REWE" },
+    remittance_information: ["Einkauf"],
+    ...extra,
+  } satisfies Transaction;
+}
+
+async function setup(
+  w: World,
+  {
+    onBudget = true,
+    healthcheck = true,
+    importFrom = null as string | null,
+    validUntil = new Date(Date.now() + 30 * 86_400_000),
+    status = "active" as "active" | "expired" | "pending_authorization",
+  } = {},
+) {
+  const { db } = database;
+  const [credentials] = await db
+    .insert(bankProviderCredentials)
+    .values({ budgetId: w.home, applicationId: "app", privateKeySealed: secrets.seal(pem) })
+    .returning();
+  const [connection] = await db
+    .insert(bankConnections)
+    .values({
+      budgetId: w.home,
+      credentialsId: credentials?.id ?? "",
+      aspspName: "Testbank",
+      aspspCountry: "DE",
+      status,
+      sessionId: "s1",
+      validUntil,
+      healthcheckUrl: healthcheck ? PING : null,
+    })
+    .returning();
+  const [account] = await db
+    .insert(accounts)
+    .values({ budgetId: w.home, name: "Giro", type: "checking", onBudget, currency: "EUR" })
+    .returning();
+  const [bankAccount] = await db
+    .insert(bankAccounts)
+    .values({
+      connectionId: connection?.id ?? "",
+      remoteUid: "uid-1",
+      accountId: account?.id ?? null,
+      importFrom,
+    })
+    .returning();
+  if (!(connection && account && bankAccount)) throw new Error("setup failed");
+  return { connection, account, bankAccount };
+}
+
+function sync(
+  bank: ReturnType<typeof fakeBank>,
+  connectionId: string,
+  options: SyncOptions = { trigger: "scheduled" },
+) {
+  return syncConnection(
+    { db: database.db, secrets, fetch: bank.fetch, appUrl: APP_URL },
+    connectionId,
+    options,
+  );
+}
+
+const txRows = (accountId: string) =>
+  database.db
+    .select()
+    .from(transactions)
+    .where(eq(transactions.accountId, accountId))
+    .orderBy(transactions.date, transactions.amount);
+
+describe("importing", () => {
+  it("creates unapproved, cleared transactions with payee, memo and raw data", async () => {
+    const w = await createWorld(database);
+    const { connection, account, bankAccount } = await setup(w);
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [
+      [
+        bookTx("a", "12.50", "2026-03-10"),
+        bookTx("b", "1000", "2026-03-11", {
+          credit_debit_indicator: "CRDT",
+          debtor: { name: "Arbeitgeber" },
+          remittance_information: ["Gehalt", "Maerz"],
+        }),
+        bookTx("c", "5", "2026-03-12", { status: "PDNG" }),
+      ],
+    ];
+    bank.state.balances["uid-1"] = [
+      { balance_type: "ITAV", balance_amount: { currency: "EUR", amount: "1.00" } },
+      { balance_type: "CLBD", balance_amount: { currency: "EUR", amount: "987.50" } },
+    ];
+
+    const outcome = await sync(bank, connection.id);
+    if (outcome.kind !== "done") throw new Error("expected done");
+    expect(outcome.run).toMatchObject({ status: "succeeded", trigger: "scheduled", error: null });
+    expect(outcome.run.stats).toMatchObject({
+      accounts: [{ fetched: 3, imported: 2, matched: 0, skipped: 1 }],
+    });
+
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      date: "2026-03-10",
+      amount: -1250,
+      memo: "Einkauf",
+      cleared: "cleared",
+      approved: false,
+      importId: "a",
+      categoryId: null,
+    });
+    expect(rows[0]?.importData).toMatchObject({ entry_reference: "a" });
+    expect(rows[1]).toMatchObject({ amount: 100000, memo: "Gehalt Maerz" });
+    const names = (await database.db.select().from(payees)).map((p) => p.name).sort();
+    expect(names).toEqual(["Arbeitgeber", "REWE"]);
+
+    const [ba] = await database.db
+      .select()
+      .from(bankAccounts)
+      .where(eq(bankAccounts.id, bankAccount.id));
+    expect(ba?.bankBalance).toBe(98750);
+    expect(ba?.bankBalanceAt).not.toBeNull();
+    const [conn] = await database.db.select().from(bankConnections);
+    expect(conn?.lastSyncedAt).not.toBeNull();
+    expect(conn?.lastError).toBeNull();
+  });
+
+  it("does not import twice and fetches from the overlap window", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w, { importFrom: "2026-01-01" });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "1", "2026-03-10"), bookTx("b", "2", "2026-03-20")]];
+
+    await sync(bank, connection.id);
+    const second = await sync(bank, connection.id);
+
+    expect(await txRows(account.id)).toHaveLength(2);
+    if (second.kind !== "done") throw new Error("expected done");
+    expect(second.run.stats).toMatchObject({
+      accounts: [{ fetched: 2, imported: 0, matched: 0, skipped: 2 }],
+    });
+    const fetches = bank.eb().filter((c) => c.url.pathname.endsWith("/transactions"));
+    expect(fetches[0]?.url.searchParams.get("date_from")).toBe("2026-01-01");
+    expect(fetches[1]?.url.searchParams.get("date_from")).toBe("2026-03-10");
+  });
+
+  it("skips transactions booked before the import start", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w, { importFrom: "2026-03-05" });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [
+      [bookTx("old", "1", "2026-03-04"), bookTx("new", "2", "2026-03-05")],
+    ];
+    await sync(bank, connection.id);
+    expect((await txRows(account.id)).map((t) => t.importId)).toEqual(["new"]);
+  });
+
+  it("follows continuation keys", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [
+      [bookTx("a", "1", "2026-03-01")],
+      [bookTx("b", "2", "2026-03-02")],
+      [bookTx("c", "3", "2026-03-03")],
+    ];
+    await sync(bank, connection.id);
+    expect(await txRows(account.id)).toHaveLength(3);
+    expect(bank.eb().filter((c) => c.url.pathname.endsWith("/transactions"))).toHaveLength(3);
+  });
+
+  it("does not bring back transactions the user deleted", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    await database.db.insert(ignoredImports).values({ accountId: account.id, importId: "gone" });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [
+      [bookTx("gone", "1", "2026-03-01"), bookTx("kept", "2", "2026-03-02")],
+    ];
+    const outcome = await sync(bank, connection.id);
+    expect((await txRows(account.id)).map((t) => t.importId)).toEqual(["kept"]);
+    if (outcome.kind !== "done") throw new Error("expected done");
+    expect(outcome.run.stats).toMatchObject({ accounts: [{ imported: 1, skipped: 1 }] });
+  });
+
+  it("keeps identical transactions without bank references apart", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const bank = fakeBank();
+    const coffee = bookTx("", "3.00", "2026-03-01");
+    bank.state.pages["uid-1"] = [[coffee, coffee]];
+    await sync(bank, connection.id);
+    await sync(bank, connection.id);
+    expect(await txRows(account.id)).toHaveLength(2);
+  });
+});
+
+describe("matching hand-entered transactions", () => {
+  async function entered(accountId: string, date: string, amount: number, extra = {}) {
+    const [row] = await database.db
+      .insert(transactions)
+      .values({ accountId, date, amount, ...extra })
+      .returning();
+    if (!row) throw new Error("insert failed");
+    return row;
+  }
+
+  it("lets the only candidate take over the import id", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const mine = await entered(account.id, "2026-03-07", -1250, { memo: "Till" });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-10")]];
+
+    const outcome = await sync(bank, connection.id);
+
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: mine.id,
+      date: "2026-03-07",
+      memo: "Till",
+      importId: "a",
+      approved: false,
+      cleared: "cleared",
+    });
+    expect(rows[0]?.importData).toMatchObject({ entry_reference: "a" });
+    if (outcome.kind !== "done") throw new Error("expected done");
+    expect(outcome.run.stats).toMatchObject({ accounts: [{ imported: 0, matched: 1 }] });
+  });
+
+  it("keeps reconciled state when matching", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    await entered(account.id, "2026-03-10", -1250, { cleared: "reconciled" });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-10")]];
+    await sync(bank, connection.id);
+    expect((await txRows(account.id))[0]?.cleared).toBe("reconciled");
+  });
+
+  it("creates a new row when two candidates fit", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    await entered(account.id, "2026-03-08", -1250);
+    await entered(account.id, "2026-03-09", -1250);
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-10")]];
+    await sync(bank, connection.id);
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(3);
+    expect(rows.filter((r) => r.importId === null)).toHaveLength(2);
+  });
+
+  it("ignores starting balances, transfers and candidates outside the window or with another amount", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    await entered(account.id, "2026-03-10", -1250, { startingBalance: true });
+    await entered(account.id, "2026-03-10", -1250, {
+      transferTransactionId: "00000000-0000-4000-8000-000000000001",
+    });
+    await entered(account.id, "2026-02-01", -1250);
+    await entered(account.id, "2026-03-10", -1251);
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-10")]];
+    await sync(bank, connection.id);
+    expect((await txRows(account.id)).filter((r) => r.importId === "a")).toHaveLength(1);
+    expect(await txRows(account.id)).toHaveLength(5);
+  });
+
+  it("uses a candidate only once", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    await entered(account.id, "2026-03-10", -1250);
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [
+      [bookTx("a", "12.50", "2026-03-10"), bookTx("b", "12.50", "2026-03-11")],
+    ];
+    await sync(bank, connection.id);
+    expect(await txRows(account.id)).toHaveLength(2);
+  });
+});
+
+describe("categorization", () => {
+  async function category(w: World, name: string) {
+    await w.owner.post(`/budgets/${w.home}/category-groups`, { name: `G ${name}` });
+    const list = await json<{ groups: { id: string; name: string }[] }>(
+      await w.owner.get(`/budgets/${w.home}/categories`),
+    );
+    const group = list.groups.find((g) => g.name === `G ${name}`);
+    const res = await w.owner.post(`/budgets/${w.home}/categories`, { groupId: group?.id, name });
+    expect(res.status).toBe(201);
+    const after = await json<{
+      groups: { categories: { id: string; name: string }[] }[];
+    }>(await w.owner.get(`/budgets/${w.home}/categories`));
+    const found = after.groups.flatMap((g) => g.categories).find((c) => c.name === name);
+    if (!found) throw new Error("category missing");
+    return found.id;
+  }
+
+  it("applies rules, then the remembered category, without changing the memory", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const groceries = await category(w, "Groceries");
+    const fun = await category(w, "Fun");
+    const [renamed] = await database.db
+      .insert(payees)
+      .values({ budgetId: w.home, name: "Supermarkt" })
+      .returning();
+    const [aldi] = await database.db
+      .insert(payees)
+      .values({ budgetId: w.home, name: "Aldi", lastCategoryId: fun })
+      .returning();
+    await database.db.insert(payeeRules).values([
+      {
+        budgetId: w.home,
+        sortOrder: 0,
+        field: "payee",
+        operator: "contains",
+        value: "rewe",
+        setPayeeId: renamed?.id ?? null,
+        setCategoryId: groceries,
+      },
+    ]);
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [
+      [
+        bookTx("a", "1", "2026-03-01", { creditor: { name: "REWE Markt" } }),
+        bookTx("b", "2", "2026-03-02", { creditor: { name: "ALDI" } }),
+        bookTx("c", "3", "2026-03-03", { creditor: { name: "Unbekannt" } }),
+      ],
+    ];
+    await sync(bank, connection.id);
+
+    const rows = await txRows(account.id);
+    expect(rows[0]).toMatchObject({ payeeId: renamed?.id, categoryId: groceries });
+    expect(rows[1]).toMatchObject({ payeeId: aldi?.id, categoryId: fun });
+    expect(rows[2]?.categoryId).toBeNull();
+    const [unchanged] = await database.db
+      .select()
+      .from(payees)
+      .where(eq(payees.id, aldi?.id ?? ""));
+    expect(unchanged?.lastCategoryId).toBe(fun);
+    const [rewe] = await database.db
+      .select()
+      .from(payees)
+      .where(eq(payees.id, renamed?.id ?? ""));
+    expect(rewe?.lastCategoryId).toBeNull();
+  });
+
+  it("never categorizes tracking accounts", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w, { onBudget: false });
+    const fun = await category(w, "Fun");
+    await database.db
+      .insert(payees)
+      .values({ budgetId: w.home, name: "REWE", lastCategoryId: fun });
+    await database.db.insert(payeeRules).values({
+      budgetId: w.home,
+      field: "memo",
+      operator: "contains",
+      value: "einkauf",
+      setCategoryId: fun,
+    });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "1", "2026-03-01")]];
+    await sync(bank, connection.id);
+    expect((await txRows(account.id))[0]?.categoryId).toBeNull();
+  });
+});
+
+describe("failures", () => {
+  it("marks an expired connection, does not call the bank and fails the check", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w, { validUntil: new Date(Date.now() - 1000) });
+    const bank = fakeBank();
+    const outcome = await sync(bank, connection.id);
+    if (outcome.kind !== "done") throw new Error("expected done");
+    expect(outcome.retryable).toBe(false);
+    expect(outcome.run.status).toBe("failed");
+    const [conn] = await database.db.select().from(bankConnections);
+    expect(conn?.status).toBe("expired");
+    expect(bank.eb()).toHaveLength(0);
+    const pings = bank.pings();
+    expect(pings).toHaveLength(1);
+    expect(pings[0]).toMatchObject({ path: "/fail", rid: outcome.run.id });
+    expect(pings[0]?.body).toContain(`${APP_URL}/budgets/${w.home}/bank`);
+  });
+
+  it("marks the connection expired when the bank refuses access", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w);
+    const bank = fakeBank();
+    bank.state.errors["uid-1"] = 401;
+    const outcome = await sync(bank, connection.id);
+    if (outcome.kind !== "done") throw new Error("expected done");
+    expect(outcome).toMatchObject({ retryable: false, run: { status: "failed" } });
+    const [conn] = await database.db.select().from(bankConnections);
+    expect(conn?.status).toBe("expired");
+    expect(bank.pings().map((p) => p.path)).toEqual(["/start", "/fail"]);
+    expect(bank.pings()[1]?.body).toContain("renew");
+  });
+
+  it("flags server errors as retryable and keeps the connection active", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w);
+    const bank = fakeBank();
+    bank.state.errors["uid-1"] = 503;
+    const outcome = await sync(bank, connection.id);
+    if (outcome.kind !== "done") throw new Error("expected done");
+    expect(outcome.retryable).toBe(true);
+    expect(outcome.run.error).toContain("503");
+    const [conn] = await database.db.select().from(bankConnections);
+    expect(conn).toMatchObject({ status: "active", lastSyncedAt: null });
+    expect(conn?.lastError).toContain("503");
+  });
+
+  it("does not retry client errors", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w);
+    const bank = fakeBank();
+    bank.state.errors["uid-1"] = 400;
+    const outcome = await sync(bank, connection.id);
+    expect(outcome).toMatchObject({ kind: "done", retryable: false });
+  });
+
+  it("does not sync connections that are not active", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w, { status: "pending_authorization" });
+    const bank = fakeBank();
+    expect(await sync(bank, connection.id)).toEqual({
+      kind: "not_active",
+      status: "pending_authorization",
+    });
+    expect(await database.db.select().from(importRuns)).toHaveLength(0);
+    expect(await sync(bank, "00000000-0000-4000-8000-000000000000")).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  it("never runs one connection twice at once", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w);
+    const bank = fakeBank();
+    const [a, b] = await Promise.all([sync(bank, connection.id), sync(bank, connection.id)]);
+    expect([a.kind, b.kind].sort()).toEqual(["busy", "done"]);
+  });
+});
+
+describe("Healthchecks", () => {
+  it("pings start and success with the run id and a summary", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w);
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "1", "2026-03-01")]];
+    const outcome = await sync(bank, connection.id);
+    if (outcome.kind !== "done") throw new Error("expected done");
+    const pings = bank.pings();
+    expect(pings.map((p) => p.path)).toEqual(["/start", "/"]);
+    expect(pings.every((p) => p.rid === outcome.run.id)).toBe(true);
+    expect(pings[1]?.body).toContain("1 new");
+  });
+
+  it("sends no pings without a URL", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w, { healthcheck: false });
+    const bank = fakeBank();
+    await sync(bank, connection.id);
+    expect(bank.pings()).toEqual([]);
+  });
+});
+
+describe("routes", () => {
+  async function app(w: World, bank: ReturnType<typeof fakeBank>) {
+    const { client } = createTestApp(database.db, { fetch: bank.fetch });
+    const owner = client();
+    expect((await owner.signIn("owner@example.com")).status).toBe(200);
+    const viewer = client();
+    expect((await viewer.signIn("viewer@example.com")).status).toBe(200);
+    return { owner, viewer, w };
+  }
+
+  it("syncs now with the user's address and lists the runs", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "1", "2026-03-01")]];
+    const { owner, viewer } = await app(w, bank);
+
+    const res = await owner.post(`/budgets/${w.home}/bank/connections/${connection.id}/sync`);
+    expect(res.status).toBe(200);
+    const { run } = await json<{ run: { status: string; trigger: string } }>(res);
+    expect(run).toMatchObject({ status: "succeeded", trigger: "manual" });
+    expect(await txRows(account.id)).toHaveLength(1);
+
+    const runs = await json<{ runs: { id: string }[] }>(
+      await viewer.get(`/budgets/${w.home}/bank/connections/${connection.id}/runs`),
+    );
+    expect(runs.runs).toHaveLength(1);
+    expect(
+      (await viewer.post(`/budgets/${w.home}/bank/connections/${connection.id}/sync`)).status,
+    ).toBe(403);
+  });
+
+  it("scopes connections to the budget", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w);
+    const { owner } = await app(w, fakeBank());
+    expect(
+      (await owner.post(`/budgets/${w.other}/bank/connections/${connection.id}/sync`)).status,
+    ).toBe(404);
+    expect(
+      (await owner.get(`/budgets/${w.other}/bank/connections/${connection.id}/runs`)).status,
+    ).toBe(404);
+    expect((await owner.get(`/budgets/${w.home}/bank/connections/nope/runs`)).status).toBe(404);
+  });
+
+  it("answers 409 for connections that can't sync", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w, { status: "pending_authorization" });
+    const { owner } = await app(w, fakeBank());
+    expect(
+      (await owner.post(`/budgets/${w.home}/bank/connections/${connection.id}/sync`)).status,
+    ).toBe(409);
+  });
+});
+
+// Keeps the unused-import linter honest about helpers used only in some tests.
+void and;

@@ -10,7 +10,7 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0003](0003-postgresql.md)                                | PostgreSQL as the only datastore                        | Accepted |
 | [0004](0004-money-as-integer-minor-units.md)              | Money as integer minor units                            | Accepted |
 | [0005](0005-enable-banking-bring-your-own-application.md) | Enable Banking with the user's own application          | Accepted |
-| [0006](0006-single-process-api-and-importer.md)           | API and importer in one process, jobs via pg-boss       | Proposed |
+| [0006](0006-single-process-api-and-importer.md)           | API and importer in one process, jobs via pg-boss       | Accepted |
 | [0007](0007-authentication-with-better-auth.md)           | Authentication with better-auth                         | Proposed |
 | [0008](0008-web-stack.md)                                 | Web: React SPA with Vite, TanStack, Mantine             | Accepted |
 | [0009](0009-updates-via-updater-sidecar.md)               | Updates from the admin page via an updater sidecar      | Accepted |

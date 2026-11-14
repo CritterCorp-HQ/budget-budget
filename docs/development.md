@@ -55,6 +55,11 @@ deployable**: work on branches, merge when green.
   in WebAssembly, no Docker) with the real migration files: `createTestDatabase()` and
   `createTestApp()` from `apps/server/src/test/harness.ts`, then call the API through
   `app.request(...)` (`TestClient` keeps a cookie jar). Call `reset()` in `beforeEach`.
+- **pg-boss** (`bank/scheduler.ts`) needs a real PostgreSQL and does not run on PGlite, so it is
+  a thin wrapper around tested logic (`sync.ts`, `cronFor`) and the harness uses the in-process
+  importer. It was not exercised against a live database when written (no Docker in the
+  environment); on first use run `pnpm db:up && pnpm dev`, link a connection and check the
+  `bank-sync` jobs and schedule in the `pgboss` schema (`select * from pgboss.schedule`).
 - **Docs** are updated in the same change as the behaviour they describe. Hard-to-reverse
   decisions get an ADR in `docs/adr/`.
 - **UI language**: German first, English second. No hard-coded UI strings: add the key to

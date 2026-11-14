@@ -1,0 +1,129 @@
+import { Alert, Badge, Button, Table, Text } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { api } from "../../api.ts";
+
+const runsKey = (budgetId: string, connectionId: string) =>
+  ["budgets", budgetId, "bank", "runs", connectionId] as const;
+
+async function fetchRuns(budgetId: string, connectionId: string) {
+  const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].runs.$get({
+    param: { budgetId, connectionId },
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  return (await res.json()).runs;
+}
+
+interface RunStats {
+  accounts?: { fetched: number; imported: number; matched: number; skipped: number }[];
+}
+
+const statusColor = { running: "blue", succeeded: "green", failed: "red" } as const;
+
+/** The last import runs of a connection. */
+export function ImportHistory({
+  budgetId,
+  connectionId,
+}: {
+  budgetId: string;
+  connectionId: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const { data: runs, isError } = useQuery({
+    queryKey: runsKey(budgetId, connectionId),
+    queryFn: () => fetchRuns(budgetId, connectionId),
+  });
+  if (isError) return <Alert color="red">{t("bankSync.loadFailed")}</Alert>;
+  if (!runs) return null;
+  if (runs.length === 0) return <Text c="dimmed">{t("bankSync.noRuns")}</Text>;
+  const format = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+
+  return (
+    <Table.ScrollContainer minWidth={560}>
+      <Table>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>{t("bankSync.time")}</Table.Th>
+            <Table.Th>{t("bankSync.trigger")}</Table.Th>
+            <Table.Th>{t("bankSync.status")}</Table.Th>
+            <Table.Th>{t("bankSync.result")}</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {runs.map((run) => {
+            const accounts = (run.stats as RunStats | null)?.accounts ?? [];
+            const sum = (key: "imported" | "matched" | "skipped") =>
+              accounts.reduce((total, a) => total + a[key], 0);
+            return (
+              <Table.Tr key={run.id}>
+                <Table.Td>{format.format(new Date(run.startedAt))}</Table.Td>
+                <Table.Td>{t(`bankSync.triggers.${run.trigger}`)}</Table.Td>
+                <Table.Td>
+                  <Badge color={statusColor[run.status]} variant="light">
+                    {t(`bankSync.statuses.${run.status}`)}
+                  </Badge>
+                </Table.Td>
+                <Table.Td>
+                  {run.error ? (
+                    <Text c="red" size="sm">
+                      {run.error}
+                    </Text>
+                  ) : (
+                    <Text size="sm">
+                      {t("bankSync.stats", {
+                        imported: sum("imported"),
+                        matched: sum("matched"),
+                        skipped: sum("skipped"),
+                      })}
+                    </Text>
+                  )}
+                </Table.Td>
+              </Table.Tr>
+            );
+          })}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
+  );
+}
+
+/** Starts a sync with the user present and refreshes what it changes. */
+export function SyncNowButton({
+  budgetId,
+  connectionId,
+}: {
+  budgetId: string;
+  connectionId: string;
+}) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const sync = useMutation({
+    mutationFn: async () => {
+      const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].sync.$post({
+        param: { budgetId, connectionId },
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      return (await res.json()).run;
+    },
+    onSuccess: (run) => {
+      if (run.status === "failed") {
+        notifications.show({ color: "red", message: run.error ?? t("bankSync.failed") });
+      } else {
+        notifications.show({ color: "green", message: t("bankSync.done") });
+      }
+    },
+    onError: (error) =>
+      notifications.show({
+        color: "red",
+        message: error.message === "409" ? t("bankSync.cannotSync") : t("bankSync.failed"),
+      }),
+    // A sync touches transactions, balances, the budget month and the connection itself.
+    onSettled: () => client.invalidateQueries({ queryKey: ["budgets", budgetId] }),
+  });
+  return (
+    <Button variant="light" loading={sync.isPending} onClick={() => sync.mutate()}>
+      {t("bankSync.syncNow")}
+    </Button>
+  );
+}

@@ -3,6 +3,8 @@ import { serve } from "@hono/node-server";
 import pino from "pino";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth/auth.ts";
+import { createInProcessImporter, type Importer } from "./bank/importer.ts";
+import { createScheduler } from "./bank/scheduler.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
@@ -20,6 +22,30 @@ const updater = config.UPDATER_URL
   ? new UpdaterClient(config.UPDATER_URL, deriveUpdaterToken(config.APP_SECRET))
   : undefined;
 const auth = createAuth({ db, secret: config.APP_SECRET, baseURL: config.APP_URL });
+const secrets = new SecretBox(config.APP_SECRET);
+const scheduler = createScheduler(
+  { db, secrets, fetch: globalThis.fetch, appUrl: config.APP_URL, log },
+  { databaseUrl: config.DATABASE_URL },
+);
+// The budget must stay usable even if the scheduler can't start: then "Sync now" and
+// renewals still sync in-process, only scheduled syncs are missing (and the log says why).
+let importer: Importer = scheduler;
+let schedulerRunning = false;
+try {
+  await scheduler.start();
+  schedulerRunning = true;
+  log.info("bank sync scheduler started");
+} catch (error) {
+  log.error({ error }, "bank sync scheduler failed to start; scheduled syncs are disabled");
+  importer = createInProcessImporter({
+    db,
+    secrets,
+    fetch: globalThis.fetch,
+    appUrl: config.APP_URL,
+    log,
+  });
+}
+
 const app = createApp({
   db,
   auth,
@@ -27,8 +53,9 @@ const app = createApp({
   version: config.APP_VERSION,
   webDist: config.WEB_DIST,
   updater,
-  secrets: new SecretBox(config.APP_SECRET),
+  secrets,
   fetch: globalThis.fetch,
+  importer,
 });
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   log.info(
@@ -40,6 +67,7 @@ const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
 async function shutdown(signal: string) {
   log.info({ signal }, "shutting down");
   server.close();
+  if (schedulerRunning) await scheduler.stop();
   await close();
   process.exit(0);
 }

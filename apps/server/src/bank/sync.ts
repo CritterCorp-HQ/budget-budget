@@ -1,0 +1,450 @@
+/**
+ * The sync of one bank connection (docs/integrations/enable-banking.md#sync): fetch what the
+ * bank booked, de-duplicate, match against hand-entered transactions, categorize, store the bank
+ * balance, write the import run and report to Healthchecks.
+ */
+import { addDays, applyRules, findMatch, MATCH_WINDOW_DAYS, type Rule } from "@budget-budget/core";
+import { and, asc, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import {
+  accounts,
+  bankAccounts,
+  bankConnections,
+  ignoredImports,
+  importRuns,
+  payeeRules,
+  payees,
+  transactions,
+} from "../db/schema.ts";
+import type { EnableBankingClient } from "../integrations/enable-banking/client.ts";
+import { EnableBankingError } from "../integrations/enable-banking/client.ts";
+import type { PsuContext } from "../integrations/enable-banking/types.ts";
+import { HealthcheckPinger } from "../integrations/healthchecks/healthchecks.ts";
+import { payeeByName, type Tx } from "../transactions/payees.ts";
+import { type BankDeps, loadEnableBankingClient } from "./credentials.ts";
+import { chooseBalance, mapTransactions } from "./mapping.ts";
+
+/**
+ * How far before the last imported booking date each sync starts fetching. Banks book late and
+ * reorder, so a transaction can show up a few days after its date; known ones are skipped by
+ * import id, so the overlap only costs bytes. Matches the ±10 days of matching.
+ */
+export const OVERLAP_DAYS = MATCH_WINDOW_DAYS;
+
+export type ImportRun = typeof importRuns.$inferSelect;
+export type SyncTrigger = ImportRun["trigger"];
+
+export interface SyncLogger {
+  warn(obj: object, msg: string): void;
+  error(obj: object, msg: string): void;
+}
+
+export type SyncDeps = BankDeps & { appUrl: string; log?: SyncLogger | undefined };
+
+export interface SyncOptions {
+  trigger: SyncTrigger;
+  /** Set when the user is present ("Sync now"): sent to the bank as PSU headers. */
+  psu?: PsuContext | undefined;
+}
+
+export interface AccountStats {
+  bankAccountId: string;
+  accountId: string;
+  /** Name of the mapped account at the time of the run. */
+  name: string;
+  /** Entries the bank returned. */
+  fetched: number;
+  /** New transactions created. */
+  imported: number;
+  /** Hand-entered transactions that took over an import id. */
+  matched: number;
+  /** Not booked, before the import start, already known or deleted by the user. */
+  skipped: number;
+  error?: string;
+}
+
+export interface RunStats {
+  accounts: AccountStats[];
+}
+
+export type SyncOutcome =
+  | { kind: "not_found" }
+  /** The connection is not in a state that can sync (pending authorization, revoked, …). */
+  | { kind: "not_active"; status: string }
+  /** Another sync of this connection is running right now. */
+  | { kind: "busy" }
+  | {
+      kind: "done";
+      run: ImportRun;
+      /** A later attempt may succeed (outage, rate limit); false for expired consent and bugs. */
+      retryable: boolean;
+    };
+
+/** Connections being synced by this process; a connection never syncs twice at once. */
+const running = new Set<string>();
+
+export async function syncConnection(
+  deps: SyncDeps,
+  connectionId: string,
+  { trigger, psu }: SyncOptions,
+): Promise<SyncOutcome> {
+  if (running.has(connectionId)) return { kind: "busy" };
+  running.add(connectionId);
+  try {
+    return await run(deps, connectionId, trigger, psu);
+  } finally {
+    running.delete(connectionId);
+  }
+}
+
+async function run(
+  deps: SyncDeps,
+  connectionId: string,
+  trigger: SyncTrigger,
+  psu: PsuContext | undefined,
+): Promise<SyncOutcome> {
+  const { db, appUrl, log } = deps;
+  const [connection] = await db
+    .select()
+    .from(bankConnections)
+    .where(eq(bankConnections.id, connectionId));
+  if (!connection) return { kind: "not_found" };
+
+  const pinger = connection.healthcheckUrl
+    ? new HealthcheckPinger(connection.healthcheckUrl, {
+        fetch: deps.fetch,
+        onError: (error) =>
+          log?.warn({ error: String(error), connectionId }, "healthcheck ping failed"),
+      })
+    : null;
+  const renewHint = `Bank access expired — renew it in Budget Budget: ${appUrl}/budgets/${connection.budgetId}/bank`;
+
+  const consentLapsed =
+    connection.status === "active" && connection.validUntil && connection.validUntil <= new Date();
+  if (connection.status === "expired" || consentLapsed) {
+    if (connection.status !== "expired") {
+      await db
+        .update(bankConnections)
+        .set({ status: "expired", lastError: renewHint, updatedAt: new Date() })
+        .where(eq(bankConnections.id, connectionId));
+    }
+    const [skipped] = await db
+      .insert(importRuns)
+      .values({ connectionId, trigger, status: "failed", finishedAt: new Date(), error: renewHint })
+      .returning();
+    if (!skipped) throw new Error("import run was not created");
+    await pinger?.fail(skipped.id, renewHint);
+    return { kind: "done", run: skipped, retryable: false };
+  }
+  if (connection.status !== "active") return { kind: "not_active", status: connection.status };
+
+  const [created] = await db.insert(importRuns).values({ connectionId, trigger }).returning();
+  if (!created) throw new Error("import run was not created");
+  await pinger?.start(created.id);
+
+  const stats: RunStats = { accounts: [] };
+  let error: string | null = null;
+  let retryable = false;
+  let expired = false;
+
+  try {
+    const client = await loadEnableBankingClient(deps, connection.budgetId);
+    if (!client) throw new Error("No Enable Banking credentials are stored for this budget.");
+
+    const mapped = await db
+      .select({ bankAccount: bankAccounts, account: accounts })
+      .from(bankAccounts)
+      .innerJoin(accounts, eq(accounts.id, bankAccounts.accountId))
+      .where(
+        and(
+          eq(bankAccounts.connectionId, connectionId),
+          eq(accounts.budgetId, connection.budgetId),
+          isNull(bankAccounts.vanishedAt),
+        ),
+      )
+      .orderBy(asc(accounts.sortOrder), asc(accounts.name));
+
+    const errors: string[] = [];
+    for (const { bankAccount, account } of mapped) {
+      const accountStats: AccountStats = {
+        bankAccountId: bankAccount.id,
+        accountId: account.id,
+        name: account.name,
+        fetched: 0,
+        imported: 0,
+        matched: 0,
+        skipped: 0,
+      };
+      stats.accounts.push(accountStats);
+      try {
+        await syncAccount(
+          { db, client, budgetId: connection.budgetId, psu },
+          bankAccount,
+          account,
+          accountStats,
+        );
+      } catch (accountError) {
+        if (accountError instanceof EnableBankingError && accountError.requiresReauthorization) {
+          expired = true;
+          accountStats.error = "Bank access was refused";
+          throw accountError;
+        }
+        accountStats.error = describeError(accountError);
+        errors.push(`${account.name}: ${accountStats.error}`);
+        retryable ||= isTransient(accountError);
+        log?.error(
+          { error: accountError, connectionId, accountId: account.id },
+          "account sync failed",
+        );
+      }
+    }
+    if (errors.length > 0) error = errors.join("; ");
+  } catch (caught) {
+    if (expired) {
+      error = renewHint;
+    } else {
+      error = describeError(caught);
+      retryable = isTransient(caught);
+      log?.error({ error: caught, connectionId }, "sync failed");
+    }
+  }
+
+  const finishedAt = new Date();
+  const [finished] = await db
+    .update(importRuns)
+    .set({ status: error ? "failed" : "succeeded", finishedAt, stats, error })
+    .where(eq(importRuns.id, created.id))
+    .returning();
+  if (!finished) throw new Error("import run vanished");
+
+  await db
+    .update(bankConnections)
+    .set({
+      ...(error ? {} : { lastSyncedAt: finishedAt }),
+      lastError: error,
+      ...(expired ? { status: "expired" as const } : {}),
+      updatedAt: finishedAt,
+    })
+    .where(eq(bankConnections.id, connectionId));
+
+  if (error) await pinger?.fail(created.id, error);
+  else await pinger?.success(created.id, summarize(stats));
+  return { kind: "done", run: finished, retryable };
+}
+
+interface AccountContext {
+  db: SyncDeps["db"];
+  client: EnableBankingClient;
+  budgetId: string;
+  psu: PsuContext | undefined;
+}
+
+async function syncAccount(
+  { db, client, budgetId, psu }: AccountContext,
+  bankAccount: typeof bankAccounts.$inferSelect,
+  account: typeof accounts.$inferSelect,
+  stats: AccountStats,
+) {
+  const [{ last } = { last: null }] = await db
+    .select({ last: max(transactions.date) })
+    .from(transactions)
+    .where(and(eq(transactions.accountId, account.id), isNotNull(transactions.importId)));
+  const overlapStart = last ? addDays(last, -OVERLAP_DAYS) : null;
+  const starts = [overlapStart, bankAccount.importFrom].filter((d) => d !== null);
+  // ISO dates sort as strings: the later start wins.
+  const dateFrom = starts.sort().at(-1);
+
+  const feed = [];
+  for await (const tx of client.getTransactions(bankAccount.remoteUid, { dateFrom, psu })) {
+    feed.push(tx);
+  }
+  stats.fetched = feed.length;
+
+  const { mapped, skipped } = mapTransactions(feed);
+  stats.skipped += skipped;
+  const fresh = mapped
+    .filter((tx) => {
+      const before = bankAccount.importFrom !== null && tx.date < bankAccount.importFrom;
+      if (before) stats.skipped++;
+      return !before;
+    })
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  if (fresh.length > 0) {
+    await db.transaction(async (tx) => {
+      await importTransactions(tx, budgetId, account, fresh, stats);
+    });
+  }
+
+  const balance = chooseBalance(await client.getBalances(bankAccount.remoteUid, { psu }));
+  if (balance) {
+    await db
+      .update(bankAccounts)
+      .set({ bankBalance: balance.amount, bankBalanceAt: new Date() })
+      .where(eq(bankAccounts.id, bankAccount.id));
+  }
+}
+
+async function importTransactions(
+  tx: Tx,
+  budgetId: string,
+  account: typeof accounts.$inferSelect,
+  fresh: ReturnType<typeof mapTransactions>["mapped"],
+  stats: AccountStats,
+) {
+  const importIds = fresh.map((t) => t.importId);
+  const known = new Set(
+    (
+      await tx
+        .select({ importId: transactions.importId })
+        .from(transactions)
+        .where(
+          and(eq(transactions.accountId, account.id), inArray(transactions.importId, importIds)),
+        )
+    ).map((r) => r.importId),
+  );
+  const ignored = new Set(
+    (
+      await tx
+        .select({ importId: ignoredImports.importId })
+        .from(ignoredImports)
+        .where(
+          and(
+            eq(ignoredImports.accountId, account.id),
+            inArray(ignoredImports.importId, importIds),
+          ),
+        )
+    ).map((r) => r.importId),
+  );
+  const todo = fresh.filter((t) => {
+    const skip = known.has(t.importId) || ignored.has(t.importId);
+    if (skip) stats.skipped++;
+    return !skip;
+  });
+  if (todo.length === 0) return;
+
+  // Hand-entered transactions an import may take over (ADR 0011).
+  const first = todo[0]?.date ?? "";
+  const lastDate = todo[todo.length - 1]?.date ?? "";
+  const candidates = await tx
+    .select({ id: transactions.id, date: transactions.date, amount: transactions.amount })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.accountId, account.id),
+        isNull(transactions.importId),
+        eq(transactions.startingBalance, false),
+        isNull(transactions.transferTransactionId),
+        sql`${transactions.date} between ${addDays(first, -MATCH_WINDOW_DAYS)} and ${addDays(lastDate, MATCH_WINDOW_DAYS)}`,
+      ),
+    );
+
+  const rules: Rule[] = await tx
+    .select({
+      id: payeeRules.id,
+      field: payeeRules.field,
+      operator: payeeRules.operator,
+      value: payeeRules.value,
+      amount: payeeRules.amount,
+      setPayeeId: payeeRules.setPayeeId,
+      setCategoryId: payeeRules.setCategoryId,
+    })
+    .from(payeeRules)
+    .where(eq(payeeRules.budgetId, budgetId))
+    .orderBy(asc(payeeRules.sortOrder), asc(payeeRules.createdAt));
+
+  const rememberedCategory = new Map<string, string | null>();
+  async function lastCategoryOf(payeeId: string) {
+    if (!rememberedCategory.has(payeeId)) {
+      const [row] = await tx
+        .select({ id: payees.lastCategoryId })
+        .from(payees)
+        .where(eq(payees.id, payeeId));
+      rememberedCategory.set(payeeId, row?.id ?? null);
+    }
+    return rememberedCategory.get(payeeId) ?? null;
+  }
+
+  for (const item of todo) {
+    const matchId = findMatch(item, candidates);
+    if (matchId !== null) {
+      candidates.splice(
+        candidates.findIndex((c) => c.id === matchId),
+        1,
+      );
+      await tx
+        .update(transactions)
+        .set({
+          importId: item.importId,
+          importData: item.raw,
+          approved: false,
+          cleared: sql`case when ${transactions.cleared} = 'uncleared' then 'cleared'::cleared_state else ${transactions.cleared} end`,
+          updatedAt: new Date(),
+        })
+        .where(eq(transactions.id, matchId));
+      stats.matched++;
+      continue;
+    }
+
+    const outcome = applyRules(rules, { payee: item.payee, memo: item.memo, amount: item.amount });
+    const payeeId =
+      outcome.payeeId ??
+      (item.payee ? ((await payeeByName(tx, budgetId, item.payee)) ?? null) : null);
+    // Tracking accounts have no categories (docs/domain/data-model.md).
+    const categoryId = account.onBudget
+      ? (outcome.categoryId ?? (payeeId ? await lastCategoryOf(payeeId) : null))
+      : null;
+    const inserted = await tx
+      .insert(transactions)
+      .values({
+        accountId: account.id,
+        date: item.date,
+        amount: item.amount,
+        payeeId,
+        categoryId,
+        memo: item.memo,
+        cleared: "cleared",
+        approved: false,
+        importId: item.importId,
+        importData: item.raw,
+      })
+      .onConflictDoNothing()
+      .returning({ id: transactions.id });
+    if (inserted.length > 0) stats.imported++;
+    else stats.skipped++;
+  }
+}
+
+/** Short text for the Healthchecks ping body. */
+export function summarize(stats: RunStats): string {
+  const total = (key: "imported" | "matched") => stats.accounts.reduce((sum, a) => sum + a[key], 0);
+  const lines = [
+    `${stats.accounts.length} account(s): ${total("imported")} new, ${total("matched")} matched`,
+    ...stats.accounts.map(
+      (a) =>
+        `${a.name}: ${a.imported} new, ${a.matched} matched, ${a.skipped} skipped of ${a.fetched}`,
+    ),
+  ];
+  return lines.join("\n");
+}
+
+function describeError(error: unknown): string {
+  if (error instanceof EnableBankingError) {
+    const body = error.body;
+    const detail =
+      body && typeof body === "object" && "message" in body ? ` (${String(body.message)})` : "";
+    return `${error.message}${detail}`;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Outages, rate limits and network failures are worth retrying; everything else isn't. */
+export function isTransient(error: unknown): boolean {
+  if (error instanceof EnableBankingError) {
+    return error.status === 429 || error.status === 408 || error.status >= 500;
+  }
+  return (
+    error instanceof TypeError ||
+    (error instanceof DOMException &&
+      (error.name === "TimeoutError" || error.name === "AbortError"))
+  );
+}

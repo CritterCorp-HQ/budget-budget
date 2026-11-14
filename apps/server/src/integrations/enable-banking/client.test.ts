@@ -38,6 +38,24 @@ describe("EnableBankingClient", () => {
     expect(String(secondUrl)).toContain("continuation_key=next");
   });
 
+  it("sends PSU headers on account requests when the user is present", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(jsonResponse({ transactions: [] }))
+      .mockResolvedValueOnce(jsonResponse({ balances: [] }));
+    const client = new EnableBankingClient(credentials, { fetch });
+    const psu = { ipAddress: "203.0.113.7", userAgent: "Mozilla/5.0" };
+    for await (const _ of client.getTransactions("acc-1", { psu })) {
+      // drain
+    }
+    await client.getBalances("acc-1", { psu });
+    for (const call of fetch.mock.calls) {
+      const headers = call[1]?.headers as Record<string, string>;
+      expect(headers["Psu-Ip-Address"]).toBe("203.0.113.7");
+      expect(headers["Psu-User-Agent"]).toBe("Mozilla/5.0");
+    }
+  });
+
   it("sends a bearer token", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(jsonResponse({ aspsps: [] }));
     await new EnableBankingClient(credentials, { fetch }).listAspsps("DE");

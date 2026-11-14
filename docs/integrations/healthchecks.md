@@ -29,12 +29,12 @@ connection's sync schedule, with some grace time.
 | Run starts                          | `/start?rid=<run id>` | —                                                                                     |
 | Run succeeded                       | `?rid=<run id>`       | summary: accounts, new transactions, balance differences                              |
 | Run failed                          | `/fail?rid=<run id>`  | error; for expired consent: "Bank access expired — renew it in Budget Budget: <link>" |
-| Run skipped because consent expired | `/fail`               | same as above, so you're alerted even though nothing ran                              |
+| Run skipped because consent expired | `/fail?rid=<run id>`  | same as above, so you're alerted even though nothing ran                              |
 
 `rid` lets Healthchecks pair start and finish to measure run time. Bodies are truncated to the
 last 100 kB (Healthchecks' default limit).
 
-Pinging never breaks an import: requests time out after 10 s and failures are only logged.
+With scheduler retries every attempt is its own run (own `rid`) and pings. Pinging never breaks an import: requests time out after 10 s and failures are only logged.
 
 ## Later
 

@@ -32,6 +32,7 @@ import { calendarDate } from "../lib/schemas.ts";
 import type { SecretBox } from "../lib/secret-box.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
 import { loadEnableBankingClient } from "./credentials.ts";
+import type { Importer } from "./importer.ts";
 
 const DAY_MS = 86_400_000;
 /** Warn this many days before the consent runs out. */
@@ -108,12 +109,14 @@ export function bankConnectionRoutes({
   appUrl,
   secrets,
   fetch,
+  importer,
   mw: { requireSession, requireBudgetRole },
 }: {
   db: Database;
   appUrl: string;
   secrets: SecretBox;
   fetch: typeof globalThis.fetch;
+  importer: Importer;
   mw: ReturnType<typeof authMiddleware>;
 }) {
   const redirectUrl = `${appUrl.replace(/\/+$/, "")}/api/bank/callback`;
@@ -485,7 +488,7 @@ export function bankConnectionRoutes({
           })
           .where(eq(bankConnections.id, connection.id));
         if (input.syncSchedule !== undefined && input.syncSchedule !== connection.syncSchedule) {
-          // TODO(m2-sync): reschedule this connection's pg-boss job (scheduler reschedule).
+          await importer.reschedule(connection.id);
         }
         const [updated] = await listConnections(budgetId, connection.id);
         return c.json({ connection: updated });
@@ -535,6 +538,7 @@ export function bankConnectionRoutes({
         }
         // Mapped accounts stay as manual accounts (bank_accounts cascade, accounts untouched).
         await db.delete(bankConnections).where(eq(bankConnections.id, connection.id));
+        await importer.reschedule(connection.id);
         return c.body(null, 204);
       },
     )
@@ -602,8 +606,10 @@ export function bankConnectionRoutes({
           // The old consent may already be expired.
         }
       }
+      // Active now: start its schedule; after a renewal also close the gap right away.
+      await importer.reschedule(connection.id);
       if (oldSessionId) {
-        // TODO(m2-sync): request an immediate sync (trigger "reauthorization") to close the gap.
+        await importer.requestSync(connection.id, { trigger: "reauthorization" });
       }
       return c.redirect(bankPage(budgetId, { connection: connection.id }));
     });

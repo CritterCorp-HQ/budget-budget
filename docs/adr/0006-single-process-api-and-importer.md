@@ -1,6 +1,6 @@
 # 0006 — API and importer in one process, jobs via pg-boss
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-13
 
 ## Context
@@ -20,4 +20,11 @@ for one connection, and must survive restarts. Self-hosters want one container.
 
 - Deployment stays `docker compose up`.
 - An import can't take down request handling only as long as it's I/O-bound — which it is.
-- To be confirmed when M2 starts: pg-boss version and API, schedule granularity per connection.
+- pg-boss 12.38.2 (Node ≥ 22.12, PostgreSQL ≥ 13). It creates and migrates its own `pgboss`
+  schema on start. One queue `bank-sync` with policy `short` (at most one waiting job per
+  connection, keyed by `singletonKey` = connection id), one pg-boss schedule per connection
+  (`key` = connection id) in the container's time zone, concurrency 1, three retries with
+  exponential backoff (1 min up to 1 h) for transient errors only. `sync.ts` additionally refuses
+  to run one connection twice in the same process.
+- Code: `apps/server/src/bank/scheduler.ts`; routes depend only on the `Importer` interface
+  (`importer.ts`), so tests run syncs in-process without pg-boss.
