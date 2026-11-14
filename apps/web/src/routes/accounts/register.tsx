@@ -33,6 +33,7 @@ import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
 import { AccountDialog } from "./account-dialog.tsx";
+import { BankDetails } from "./bank-details.tsx";
 import {
   type Account,
   ApiError,
@@ -374,6 +375,7 @@ function TransactionLine({
   onApprove: () => void;
 }) {
   const { t } = useTranslation();
+  const budgetId = useBudgetId();
   const pending = row.id.startsWith("pending-");
   const cleared = row.cleared !== "uncleared";
   const highlight = needsReview ? "var(--mantine-color-yellow-light)" : undefined;
@@ -434,13 +436,7 @@ function TransactionLine({
           {t("approval.new")}
         </Badge>
       )}
-      {row.imported && (
-        <Tooltip label={t("approval.imported")}>
-          <Text span c="dimmed" lh={1} mr={4} style={{ verticalAlign: "middle" }}>
-            <IconBuildingBank size={14} aria-label={t("approval.imported")} />
-          </Text>
-        </Tooltip>
-      )}
+      {row.imported && <BankDetails budgetId={budgetId} transactionId={row.id} />}
     </>
   );
   const category = row.categoryId ? (
@@ -462,11 +458,19 @@ function TransactionLine({
         <Table.Td>{dateLabel}</Table.Td>
         {showAccount && <Table.Td>{row.accountName}</Table.Td>}
         <Table.Td {...(!row.approved && { fw: 600 })}>
-          {markers}
-          {row.payeeName}
+          <Group gap={0} wrap="nowrap" maw={260}>
+            {markers}
+            <Text span truncate inherit title={row.payeeName ?? undefined}>
+              {row.payeeName}
+            </Text>
+          </Group>
         </Table.Td>
         <Table.Td>{category}</Table.Td>
-        <Table.Td c="dimmed">{row.memo}</Table.Td>
+        <Table.Td c="dimmed">
+          <Text truncate inherit maw={320} title={row.memo || undefined}>
+            {row.memo}
+          </Text>
+        </Table.Td>
         <Table.Td ta="right">{outflow}</Table.Td>
         <Table.Td ta="right">{inflow}</Table.Td>
         <Table.Td>
@@ -500,7 +504,7 @@ function TransactionLine({
           </Text>
           {category && <Text size="sm">{category}</Text>}
           {row.payeeName && row.memo && (
-            <Text size="xs" c="dimmed" truncate>
+            <Text size="xs" c="dimmed" truncate title={row.memo}>
               {row.memo}
             </Text>
           )}

@@ -3,6 +3,7 @@ import { serve } from "@hono/node-server";
 import pino from "pino";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth/auth.ts";
+import { backfillReadableMemos } from "./bank/backfill.ts";
 import { createInProcessImporter, type Importer } from "./bank/importer.ts";
 import { createScheduler } from "./bank/scheduler.ts";
 import { loadConfig } from "./config.ts";
@@ -17,6 +18,13 @@ const log = pino({ level: config.LOG_LEVEL });
 const { db, close } = createDatabase(config.DATABASE_URL);
 await runMigrations(db);
 log.info("database migrated");
+try {
+  const updated = await backfillReadableMemos(db);
+  log.info({ updated }, "readable bank texts backfilled");
+} catch (error) {
+  // Cosmetic: the app must start regardless; the next start retries.
+  log.error({ error }, "readable bank texts backfill failed");
+}
 
 const updater = config.UPDATER_URL
   ? new UpdaterClient(config.UPDATER_URL, deriveUpdaterToken(config.APP_SECRET))

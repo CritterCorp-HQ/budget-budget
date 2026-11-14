@@ -430,6 +430,29 @@ describe("categorization", () => {
     expect(rewe?.lastCategoryId).toBeNull();
   });
 
+  it("shows the readable purpose but lets rules match the full bank text", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const fun = await category(w, "Fun");
+    await database.db.insert(payeeRules).values({
+      budgetId: w.home,
+      field: "memo",
+      operator: "contains",
+      value: "DE98ZZZ09999999999",
+      setCategoryId: fun,
+    });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [
+      [
+        bookTx("a", "1", "2026-03-01", {
+          remittance_information: ["EREF+ 1 MREF+ M-1 CRED+ DE98ZZZ09999999999", "SVWZ+ Beitrag"],
+        }),
+      ],
+    ];
+    await sync(bank, connection.id);
+    expect((await txRows(account.id))[0]).toMatchObject({ memo: "Beitrag", categoryId: fun });
+  });
+
   it("never categorizes tracking accounts", async () => {
     const w = await createWorld(database);
     const { connection, account } = await setup(w, { onBudget: false });

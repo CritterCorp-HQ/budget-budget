@@ -159,10 +159,11 @@ Runs as a scheduled job per connection (see [ADR 0006](../adr/0006-single-proces
    - amount: `transaction_amount.amount` is unsigned; negate for `credit_debit_indicator = DBIT`.
      Parse with `parseDecimal` (no floats).
    - date: `booking_date`, falling back to `value_date`, then `transaction_date`.
-   - payee: `creditor.name` for outflows, `debtor.name` for inflows; memo from
-     `remittance_information`.
+   - payee: `creditor.name` for outflows, `debtor.name` for inflows; memo = the readable
+     purpose parsed from `remittance_information` (else `note`), see
+     [Readable bank texts](#readable-bank-texts). The full text is kept as the _remittance_.
    - `import_id`: `entry_reference`, else `transaction_id`, else a hash of
-     date + amount + counterparty + remittance. (Firefly found `transaction_id` often empty.)
+     date + amount + counterparty + the full remittance text. (Firefly found `transaction_id` often empty.)
    - only `status = BOOK` for now. Pending transactions are a later feature (they change id when
      booked, so they need matching).
 5. Skip import ids in `ignored_imports`; match against hand-entered transactions; apply
@@ -206,6 +207,45 @@ Code: [`apps/server/src/bank/`](../../apps/server/src/bank/) (`sync.ts`, `mappin
 - **API:** `POST /api/budgets/:id/bank/connections/:cid/sync` (editor; runs a user-present sync
   and returns `{ run }`, 409 when not active or already running) and
   `GET …/runs` (viewer; the last 20 runs).
+
+### Readable bank texts
+
+Code: `apps/server/src/bank/remittance.ts` (pure parser), `backfill.ts`, `details-routes.ts`.
+
+German banks put machine references into the remittance lines (`EREF+ … MREF+ … CRED+ … SVWZ+ …`
+or labelled `Mandatsreferenz: …`), often broken into 27/35-character lines. `parseRemittance`
+turns the lines (or the `note`) into a **purpose** and structured **details**:
+
+- Recognized: the DK tags `EREF`, `MREF`, `CRED`, `KREF`, `DEBT`, `OAMT`, `COAM`, `ABWA`, `ABWE`,
+  `IBAN`, `BIC`, `SVWZ` (`TAG+value`, `TAG+ value`, `TAG: value`), and labels such as
+  `End-to-End-Ref.:`, `Mandatsreferenz:`/`Mandatsref:`, `Gläubiger-ID:`/`Glaeubiger-ID:`,
+  `Kundenreferenz:`, `Verwendungszweck:` and English equivalents (labels need the colon). A tag
+  broken across two lines (`CR` / `ED+`) is rejoined; `TAG+` may follow a digit (values glued
+  together), but not a letter.
+- The purpose is everything that is not a recognized reference, in the original order (the content
+  of `SVWZ+` is just text to keep). Nothing is lost: a marker with an implausible value (e.g. a
+  `BIC+` that is no BIC, a repeated tag) stays in the purpose as written, and words after a
+  one-word reference value stay in the purpose. Text without any structure comes out unchanged.
+- `NOTPROVIDED`/`NONREF` values are dropped. Card noise (`Folgenr. 001`, `Verfalld. 2812`, ISO
+  timestamps) moves out of the purpose into the "other details".
+- Valid IBANs (checksum) in free text are added to the details but stay in the purpose.
+- If only references remain, the purpose is empty and the **memo is null**; the register's bank
+  icon shows the details.
+
+Consequences for the rest of the system:
+
+- `memo` of a new imported transaction is the purpose. **Rules still match the full remittance
+  text** (`MappedTransaction.remittance`, the old memo), so existing rules and conditions on
+  mandate references or creditor IDs keep working.
+- **Import ids are computed from the full text**, not the purpose, so existing hash-based ids
+  don't change (a test pins this); otherwise the next sync would duplicate every transaction.
+- **Backfill at startup** (after migrations, `backfillReadableMemos`): imported transactions whose
+  `memo` still equals what the old mapping would have produced from their `import_data` get the
+  purpose. Edited memos are left alone. Idempotent by comparison (no marker); the number of changed
+  rows is logged.
+- `GET /api/budgets/:id/transactions/:tid/bank-details` (viewer; 404 for non-imported or foreign
+  ids) returns `{ purpose, details, extra, counterparty: { name, iban }, original }`; the register
+  shows it in a popover on the bank icon.
 
 ### Rate limits
 
