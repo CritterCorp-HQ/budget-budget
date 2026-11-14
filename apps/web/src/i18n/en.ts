@@ -309,4 +309,69 @@ export const en: Translation = {
     revoke: "Revoke",
     anyEmail: "any email",
   },
+  bankCredentials: {
+    title: "Enable Banking",
+    loadFailed: "Couldn't load the bank connection status.",
+    readOnlyDone: "Enable Banking has been set up by the budget owner.",
+    readOnlyMissing: "Enable Banking isn't set up yet – ask the budget owner.",
+    intro:
+      "Automatic bank import needs your own free application at Enable Banking (a PSD2 provider). It can only read accounts you link yourself.",
+    applicationId: "Application ID",
+    since: "set up on {{date}}",
+    replace: "Replace",
+    remove: "Remove",
+    removeTitle: "Remove Enable Banking credentials?",
+    removeBody:
+      "The stored key is deleted. Bank import stops working until you enter credentials again.",
+    hasConnections: "Bank connections still use this application. Remove the connections first.",
+    failed: "That didn't work.",
+    cancel: "Cancel",
+    back: "Back",
+    next: "Next",
+    copy: "Copy",
+    copied: "Copied",
+    step1: {
+      label: "Create application",
+      intro: "You do this once at Enable Banking:",
+      signUp: "Open <a>enablebanking.com</a> and sign up (or log in).",
+      register:
+        "In the <a>control panel</a>, go to “API applications” and choose “Register new application”.",
+      environment: "Pick the environment <b>Production</b> (not Sandbox).",
+      redirect: "Enter this redirect URL:",
+      key: "Let the browser generate the private key (“Generate in the browser”) and keep the downloaded .pem file safe. Also note the application ID.",
+    },
+    step2: {
+      label: "Enter credentials",
+      intro:
+        "We check the data with Enable Banking right away and store the key encrypted afterwards.",
+      applicationIdHint: "Shown in the control panel next to your application.",
+      file: "Key file (.pem)",
+      filePlaceholder: "Choose file",
+      paste: "or paste the key",
+      pasteHint: "Starts with “-----BEGIN PRIVATE KEY-----”.",
+      submit: "Validate and save",
+    },
+    step3: {
+      label: "Link accounts",
+      saved: "The credentials are saved and were accepted by Enable Banking.",
+      intro: "Finally, activate your application in the free “restricted mode”:",
+      open: "Open your application in the <a>control panel</a>.",
+      activate: "Choose “Activate by linking accounts”.",
+      link: "Link your own bank accounts there.",
+      onlyLinked:
+        "Only the accounts you link there can be read. To import a partner's accounts as well, they have to be linked too. <a>Learn more</a>",
+      done: "Done",
+    },
+    errors: {
+      invalidKey: "That isn't a valid RSA private key in PEM format.",
+      rejected: "Enable Banking rejected the credentials: {{message}}",
+      unreachable: "Enable Banking isn't reachable right now. Please try again later.",
+    },
+    warnings: {
+      redirect_url_missing:
+        "The application doesn't list the redirect URL {{redirectUrl}}. Linking a bank will fail without it.",
+      not_production: "The application isn't registered for the Production environment.",
+      inactive: "The application isn't active at Enable Banking yet (see the next step).",
+    },
+  },
 };

@@ -29,7 +29,7 @@ Milestones in order. Each ends with something usable.
 
 ## M2 — Automatic bank import
 
-- [ ] Enable Banking setup wizard (credentials, validation, encrypted storage)
+- [x] Enable Banking setup wizard (credentials, validation, encrypted storage)
 - [ ] Link bank, map accounts, import start date
 - [ ] Scheduler (pg-boss), sync job, de-duplication, import history
 - [ ] Re-authorization flow + expiry banner

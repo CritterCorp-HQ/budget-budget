@@ -313,6 +313,73 @@ export const de = {
     revoke: "Widerrufen",
     anyEmail: "beliebige E-Mail",
   },
+  bankCredentials: {
+    title: "Enable Banking",
+    loadFailed: "Der Status der Bankanbindung konnte nicht geladen werden.",
+    readOnlyDone: "Enable Banking wurde vom Besitzer des Budgets eingerichtet.",
+    readOnlyMissing:
+      "Enable Banking ist noch nicht eingerichtet – bitte den Besitzer des Budgets darum.",
+    intro:
+      "Für den automatischen Bankabruf brauchst du eine eigene, kostenlose Anwendung bei Enable Banking (PSD2-Dienstleister). Sie kann nur die Konten lesen, die du selbst verknüpfst.",
+    applicationId: "Application-ID",
+    since: "eingerichtet am {{date}}",
+    replace: "Ersetzen",
+    remove: "Entfernen",
+    removeTitle: "Enable-Banking-Zugang entfernen?",
+    removeBody:
+      "Der gespeicherte Schlüssel wird gelöscht. Danach ist kein Bankabruf mehr möglich, bis du die Zugangsdaten erneut einträgst.",
+    hasConnections:
+      "Es gibt noch Bankverbindungen, die diese Anwendung nutzen. Entferne zuerst die Verbindungen.",
+    failed: "Das hat nicht geklappt.",
+    cancel: "Abbrechen",
+    back: "Zurück",
+    next: "Weiter",
+    copy: "Kopieren",
+    copied: "Kopiert",
+    step1: {
+      label: "Anwendung anlegen",
+      intro: "Das machst du einmalig bei Enable Banking:",
+      signUp: "Öffne <a>enablebanking.com</a> und erstelle ein Konto (oder melde dich an).",
+      register:
+        "Gehe in der <a>Control Panel</a>-Oberfläche zu „API applications“ und wähle „Register new application“.",
+      environment: "Wähle als Umgebung <b>Production</b> (nicht Sandbox).",
+      redirect: "Trage diese Redirect-URL ein:",
+      key: "Lass den Browser den privaten Schlüssel erzeugen („Generate in the browser“) und speichere die heruntergeladene .pem-Datei gut. Notiere dir außerdem die Application-ID.",
+    },
+    step2: {
+      label: "Zugangsdaten eintragen",
+      intro:
+        "Wir prüfen die Daten sofort bei Enable Banking und speichern den Schlüssel danach verschlüsselt.",
+      applicationIdHint: "Steht in der Control Panel bei deiner Anwendung.",
+      file: "Schlüsseldatei (.pem)",
+      filePlaceholder: "Datei auswählen",
+      paste: "oder Schlüssel einfügen",
+      pasteHint: "Beginnt mit „-----BEGIN PRIVATE KEY-----“.",
+      submit: "Prüfen und speichern",
+    },
+    step3: {
+      label: "Konten freischalten",
+      saved: "Die Zugangsdaten sind gespeichert und wurden von Enable Banking akzeptiert.",
+      intro: "Zuletzt schaltest du deine Anwendung im kostenlosen „Restricted Mode“ frei:",
+      open: "Öffne deine Anwendung im <a>Control Panel</a>.",
+      activate: "Wähle „Activate by linking accounts“.",
+      link: "Verknüpfe dort deine eigenen Bankkonten.",
+      onlyLinked:
+        "Lesbar sind nur die Konten, die du hier verknüpfst. Willst du auch die Konten einer Partnerin oder eines Partners importieren, müssen diese ebenfalls verknüpft werden. <a>Mehr dazu</a>",
+      done: "Fertig",
+    },
+    errors: {
+      invalidKey: "Das ist kein gültiger privater RSA-Schlüssel im PEM-Format.",
+      rejected: "Enable Banking hat die Zugangsdaten abgelehnt: {{message}}",
+      unreachable: "Enable Banking ist gerade nicht erreichbar. Bitte später erneut versuchen.",
+    },
+    warnings: {
+      redirect_url_missing:
+        "In der Anwendung ist die Redirect-URL {{redirectUrl}} nicht hinterlegt. Ohne sie schlägt das Verbinden einer Bank fehl.",
+      not_production: "Die Anwendung ist nicht für die Umgebung Production angelegt.",
+      inactive: "Die Anwendung ist bei Enable Banking noch nicht aktiv (siehe nächster Schritt).",
+    },
+  },
 };
 
 export type Translation = typeof de;

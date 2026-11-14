@@ -76,3 +76,15 @@ export interface Balance {
   balance_type: string;
   reference_date?: string | null;
 }
+
+/** `GET /application`: what the control panel knows about the application a token belongs to. */
+export interface ApplicationInfo {
+  name: string;
+  description?: string;
+  kid: string;
+  environment: "SANDBOX" | "PRODUCTION";
+  redirect_urls: string[];
+  active: boolean;
+  countries?: string[];
+  services?: string[];
+}

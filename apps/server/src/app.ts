@@ -8,6 +8,7 @@ import { accountRoutes } from "./accounts/routes.ts";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
+import { bankCredentialsRoutes } from "./bank/credentials-routes.ts";
 import { budgetMonthRoutes } from "./budget-months/routes.ts";
 import { budgetRoutes } from "./budgets/routes.ts";
 import { categoryRoutes } from "./categories/routes.ts";
@@ -38,7 +39,7 @@ const signUpViaInvitation = z.object({
   password: z.string().min(8).max(128),
 });
 
-export function createApi({ db, auth, appUrl, version, updater }: AppDeps) {
+export function createApi({ db, auth, appUrl, version, updater, secrets, fetch }: AppDeps) {
   const mw = authMiddleware({ auth, db });
   const { requireSession, requireInstanceOwner } = mw;
 
@@ -152,6 +153,7 @@ export function createApi({ db, auth, appUrl, version, updater }: AppDeps) {
       .route("/budgets", budgetMonthRoutes({ db, mw }))
       .route("/budgets", accountRoutes({ db, mw }))
       .route("/budgets", transactionRoutes({ db, mw }))
+      .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
   );
 }
 

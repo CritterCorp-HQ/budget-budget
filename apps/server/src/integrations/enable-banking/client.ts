@@ -1,5 +1,6 @@
 import { type ApplicationCredentials, createApiToken } from "./jwt.ts";
 import type {
+  ApplicationInfo,
   Aspsp,
   Balance,
   CreateSessionResponse,
@@ -43,6 +44,11 @@ export class EnableBankingClient {
     this.#credentials = credentials;
     this.#baseUrl = baseUrl;
     this.#fetch = fetchImpl;
+  }
+
+  /** The application behind the credentials; also the cheapest way to check that they work. */
+  getApplication(): Promise<ApplicationInfo> {
+    return this.#request("GET", "/application");
   }
 
   async listAspsps(country: string): Promise<Aspsp[]> {
