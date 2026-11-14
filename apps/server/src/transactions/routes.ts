@@ -5,15 +5,26 @@
  * Every id that arrives in a request (account, category, payee, transaction) is looked up
  * *within the budget* — an id of another budget is indistinguishable from one that doesn't exist.
  */
+import { transferCategoryAllowed } from "@budget-budget/core";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { accounts, categories, ignoredImports, payees, transactions } from "../db/schema.ts";
+import { accounts, categories, payees, transactions } from "../db/schema.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
 import { payeeByName, type Tx } from "./payees.ts";
+import {
+  createTransfer,
+  deleteTransaction,
+  linkTransfer,
+  loadAccount,
+  TransferRejection,
+  transferTarget,
+  unlinkTransfer,
+} from "./transfers.ts";
 
 const PAGE_SIZE = 100;
 const MAX_PAGE_SIZE = 500;
@@ -29,11 +40,14 @@ const createTransaction = z
     /** An existing payee, or a name (case-insensitive match, created if new). Not both. */
     payeeId: z.uuid().nullish(),
     payeeName: payeeName.nullish(),
+    /** The other account of a transfer (ADR 0012); excludes a payee. */
+    transferAccountId: z.uuid().nullish(),
     categoryId: z.uuid().nullish(),
     memo: memo.nullish(),
     cleared: z.boolean().default(false),
   })
-  .refine((t) => !(t.payeeId && t.payeeName), "payeeId and payeeName are mutually exclusive");
+  .refine((t) => !(t.payeeId && t.payeeName), "payeeId and payeeName are mutually exclusive")
+  .refine((t) => !(t.transferAccountId && (t.payeeId || t.payeeName)), "a transfer has no payee");
 
 const updateTransaction = z
   .object({
@@ -42,12 +56,15 @@ const updateTransaction = z
     amount: minorUnits,
     payeeId: z.uuid().nullable(),
     payeeName: payeeName.nullable(),
+    /** A uuid makes (or retargets) a transfer, null turns a transfer back into a transaction. */
+    transferAccountId: z.uuid().nullable(),
     categoryId: z.uuid().nullable(),
     memo: memo.nullable(),
     cleared: z.boolean(),
   })
   .partial()
-  .refine((t) => !(t.payeeId && t.payeeName), "payeeId and payeeName are mutually exclusive");
+  .refine((t) => !(t.payeeId && t.payeeName), "payeeId and payeeName are mutually exclusive")
+  .refine((t) => !(t.transferAccountId && (t.payeeId || t.payeeName)), "a transfer has no payee");
 
 const approveTransactions = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
 
@@ -70,6 +87,10 @@ function decodeCursor(value: string) {
   }
 }
 
+// The other half of a transfer, and its account (joined, no denormalized column: ADR 0012).
+const counterpart = alias(transactions, "counterpart");
+const counterpartAccount = alias(accounts, "counterpart_account");
+
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
 type Reference = "accountId" | "categoryId" | "payeeId" | "transactionId";
@@ -85,6 +106,10 @@ export function transactionRoutes({
   const invalidReference = (field: Reference) =>
     ({ error: "invalid_reference" as const, field }) as const;
   const uuid = z.uuid();
+  const rejected = (error: unknown) => {
+    if (error instanceof TransferRejection) return { failure: error.failure, status: error.status };
+    throw error;
+  };
 
   const columns = {
     id: transactions.id,
@@ -98,6 +123,9 @@ export function transactionRoutes({
     memo: transactions.memo,
     cleared: transactions.cleared,
     isTransfer: sql<boolean>`${transactions.transferTransactionId} is not null`,
+    transferTransactionId: transactions.transferTransactionId,
+    transferAccountId: counterpart.accountId,
+    transferAccountName: counterpartAccount.name,
     approved: transactions.approved,
     imported: sql<boolean>`${transactions.importId} is not null`,
   };
@@ -111,7 +139,9 @@ export function transactionRoutes({
       .select(columns)
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-      .leftJoin(payees, eq(payees.id, transactions.payeeId));
+      .leftJoin(payees, eq(payees.id, transactions.payeeId))
+      .leftJoin(counterpart, eq(counterpart.id, transactions.transferTransactionId))
+      .leftJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId));
 
   async function getTransaction(client: Database | Tx, budgetId: string, id: string) {
     if (!uuid.safeParse(id).success) return undefined;
@@ -182,6 +212,8 @@ export function transactionRoutes({
         .select({ count: sql<number>`count(*)::int` })
         .from(transactions)
         .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+        .leftJoin(counterpart, eq(counterpart.id, transactions.transferTransactionId))
+        .leftJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId))
         .where(and(eq(accounts.budgetId, c.get("budget").id), needsReview));
       return c.json({ count: row?.count ?? 0 });
     })
@@ -212,6 +244,8 @@ export function transactionRoutes({
         .from(transactions)
         .innerJoin(accounts, eq(accounts.id, transactions.accountId))
         .leftJoin(payees, eq(payees.id, transactions.payeeId))
+        .leftJoin(counterpart, eq(counterpart.id, transactions.transferTransactionId))
+        .leftJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId))
         .where(and(...conditions))
         .orderBy(desc(transactions.date), desc(transactions.createdAt), desc(transactions.id))
         .limit(limit + 1);
@@ -229,39 +263,53 @@ export function transactionRoutes({
       async (c) => {
         const budgetId = c.get("budget").id;
         const input = c.req.valid("json");
-        const result = await db.transaction(async (tx) => {
-          const checked = await checkReferences(tx, budgetId, {
-            accountId: input.accountId,
-            categoryId: input.categoryId ?? null,
-            payeeId: input.payeeId ?? null,
-          });
-          if (!checked.ok)
-            return { failure: invalidReference(checked.field), status: 400 as const };
-          if (checked.accountClosed) {
-            return { failure: { error: "account_closed" as const }, status: 409 as const };
-          }
-          if (input.categoryId && !checked.accountOnBudget) {
-            return { failure: { error: "category_not_allowed" as const }, status: 400 as const };
-          }
-          const payeeId = input.payeeName
-            ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
-            : (input.payeeId ?? null);
-          const [created] = await tx
-            .insert(transactions)
-            .values({
+        const result = await db
+          .transaction(async (tx) => {
+            if (input.transferAccountId) {
+              const { id } = await createTransfer(tx, budgetId, {
+                accountId: input.accountId,
+                targetAccountId: input.transferAccountId,
+                date: input.date,
+                amount: input.amount,
+                categoryId: input.categoryId,
+                memo: input.memo,
+                cleared: input.cleared,
+              });
+              return { transaction: await mustGet(tx, budgetId, id) };
+            }
+            const checked = await checkReferences(tx, budgetId, {
               accountId: input.accountId,
-              date: input.date,
-              amount: input.amount,
-              payeeId,
               categoryId: input.categoryId ?? null,
-              memo: input.memo || null,
-              cleared: input.cleared ? "cleared" : "uncleared",
-            })
-            .returning({ id: transactions.id });
-          if (!created) throw new Error("transaction insert returned nothing");
-          await rememberCategory(tx, payeeId, input.categoryId ?? null);
-          return { transaction: await mustGet(tx, budgetId, created.id) };
-        });
+              payeeId: input.payeeId ?? null,
+            });
+            if (!checked.ok)
+              return { failure: invalidReference(checked.field), status: 400 as const };
+            if (checked.accountClosed) {
+              return { failure: { error: "account_closed" as const }, status: 409 as const };
+            }
+            if (input.categoryId && !checked.accountOnBudget) {
+              return { failure: { error: "category_not_allowed" as const }, status: 400 as const };
+            }
+            const payeeId = input.payeeName
+              ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
+              : (input.payeeId ?? null);
+            const [created] = await tx
+              .insert(transactions)
+              .values({
+                accountId: input.accountId,
+                date: input.date,
+                amount: input.amount,
+                payeeId,
+                categoryId: input.categoryId ?? null,
+                memo: input.memo || null,
+                cleared: input.cleared ? "cleared" : "uncleared",
+              })
+              .returning({ id: transactions.id });
+            if (!created) throw new Error("transaction insert returned nothing");
+            await rememberCategory(tx, payeeId, input.categoryId ?? null);
+            return { transaction: await mustGet(tx, budgetId, created.id) };
+          })
+          .catch(rejected);
         if ("failure" in result) return c.json(result.failure, result.status);
         return c.json(result.transaction, 201);
       },
@@ -273,48 +321,111 @@ export function transactionRoutes({
       async (c) => {
         const budgetId = c.get("budget").id;
         const input = c.req.valid("json");
-        const result = await db.transaction(async (tx) => {
-          const existing = await getTransaction(tx, budgetId, c.req.param("transactionId"));
-          if (!existing) return { failure: notFound, status: 404 as const };
-          const accountId = input.accountId ?? existing.accountId;
-          const categoryId =
-            input.categoryId !== undefined ? input.categoryId : existing.categoryId;
-          const payeeId =
-            input.payeeName !== undefined && input.payeeName !== null
-              ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
-              : input.payeeId !== undefined
-                ? input.payeeId
-                : existing.payeeId;
-          const checked = await checkReferences(tx, budgetId, { accountId, categoryId, payeeId });
-          if (!checked.ok)
-            return { failure: invalidReference(checked.field), status: 400 as const };
-          if (input.accountId && input.accountId !== existing.accountId && checked.accountClosed) {
-            return { failure: { error: "account_closed" as const }, status: 409 as const };
-          }
-          if (categoryId && !checked.accountOnBudget) {
-            return { failure: { error: "category_not_allowed" as const }, status: 400 as const };
-          }
-          await tx
-            .update(transactions)
-            .set({
-              accountId,
-              categoryId,
-              payeeId,
-              ...(input.date !== undefined && { date: input.date }),
-              ...(input.amount !== undefined && { amount: input.amount }),
-              ...(input.memo !== undefined && { memo: input.memo || null }),
-              // Any edit by the user confirms an imported transaction (ADR 0011).
-              approved: true,
-              // "reconciled" is only ever set by reconciliation (M3) and is not toggled here.
-              ...(input.cleared !== undefined &&
-                existing.cleared !== "reconciled" && {
-                  cleared: input.cleared ? "cleared" : "uncleared",
-                }),
-            })
-            .where(eq(transactions.id, existing.id));
-          await rememberCategory(tx, payeeId, categoryId);
-          return { transaction: await mustGet(tx, budgetId, existing.id) };
-        });
+        const result = await db
+          .transaction(async (tx) => {
+            const existing = await getTransaction(tx, budgetId, c.req.param("transactionId"));
+            if (!existing) return { failure: notFound, status: 404 as const };
+            const accountId = input.accountId ?? existing.accountId;
+            const target = input.transferAccountId;
+            const wasTransfer = existing.transferTransactionId !== null;
+            // Staying linked to the same other account, or becoming/unlinking/retargeting.
+            const keepsLink =
+              wasTransfer && (target === undefined || target === existing.transferAccountId);
+            const isTransfer = target !== undefined ? target !== null : wasTransfer;
+            if (isTransfer && (input.payeeId || input.payeeName)) {
+              return { failure: { error: "payee_not_allowed" as const }, status: 400 as const };
+            }
+            const payeeId = isTransfer
+              ? null
+              : input.payeeName
+                ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
+                : input.payeeId !== undefined
+                  ? input.payeeId
+                  : existing.payeeId;
+            let categoryId =
+              input.categoryId !== undefined ? input.categoryId : existing.categoryId;
+            const checked = await checkReferences(tx, budgetId, { accountId, categoryId, payeeId });
+            if (!checked.ok)
+              return { failure: invalidReference(checked.field), status: 400 as const };
+            if (
+              input.accountId &&
+              input.accountId !== existing.accountId &&
+              checked.accountClosed
+            ) {
+              return { failure: { error: "account_closed" as const }, status: 409 as const };
+            }
+
+            // The other account decides whether this half may carry a category (ADR 0012).
+            let otherOnBudget: boolean | undefined;
+            if (isTransfer) {
+              const otherId = keepsLink ? existing.transferAccountId : target;
+              if (!otherId) throw new Error("transfer without other account");
+              const other = keepsLink
+                ? accountId === otherId
+                  ? undefined
+                  : await loadAccount(tx, budgetId, otherId)
+                : await transferTarget(tx, budgetId, accountId, otherId);
+              if (!other)
+                return { failure: { error: "same_account" as const }, status: 400 as const };
+              otherOnBudget = other.onBudget;
+              if (!transferCategoryAllowed(checked.accountOnBudget, other.onBudget)) {
+                if (input.categoryId) {
+                  return {
+                    failure: { error: "category_not_allowed" as const },
+                    status: 400 as const,
+                  };
+                }
+                categoryId = null;
+              }
+            } else if (categoryId && !checked.accountOnBudget) {
+              return { failure: { error: "category_not_allowed" as const }, status: 400 as const };
+            }
+
+            if (wasTransfer && !keepsLink && existing.transferTransactionId) {
+              await unlinkTransfer(tx, {
+                id: existing.id,
+                transferTransactionId: existing.transferTransactionId,
+              });
+            }
+            await tx
+              .update(transactions)
+              .set({
+                accountId,
+                categoryId,
+                payeeId,
+                ...(input.date !== undefined && { date: input.date }),
+                ...(input.amount !== undefined && { amount: input.amount }),
+                ...(input.memo !== undefined && { memo: input.memo || null }),
+                // Any edit by the user confirms an imported transaction (ADR 0011).
+                approved: true,
+                // "reconciled" is only ever set by reconciliation (M3) and is not toggled here.
+                ...(input.cleared !== undefined &&
+                  existing.cleared !== "reconciled" && {
+                    cleared: input.cleared ? "cleared" : "uncleared",
+                  }),
+              })
+              .where(eq(transactions.id, existing.id));
+            if (keepsLink && existing.transferTransactionId) {
+              // Both halves change together: date and (negated) amount; memo stays per side.
+              await tx
+                .update(transactions)
+                .set({
+                  updatedAt: new Date(),
+                  ...(input.date !== undefined && { date: input.date }),
+                  ...(input.amount !== undefined && { amount: -input.amount }),
+                  ...(otherOnBudget !== undefined &&
+                    !transferCategoryAllowed(otherOnBudget, checked.accountOnBudget) && {
+                      categoryId: null,
+                    }),
+                })
+                .where(eq(transactions.id, existing.transferTransactionId));
+            } else if (isTransfer && target) {
+              await linkTransfer(tx, budgetId, existing.id, target);
+            }
+            if (!isTransfer) await rememberCategory(tx, payeeId, categoryId);
+            return { transaction: await mustGet(tx, budgetId, existing.id) };
+          })
+          .catch(rejected);
         if ("failure" in result) return c.json(result.failure, result.status);
         return c.json(result.transaction);
       },
@@ -347,28 +458,24 @@ export function transactionRoutes({
       const budgetId = c.get("budget").id;
       const existing = await getTransaction(db, budgetId, c.req.param("transactionId"));
       if (!existing) return c.json(notFound, 404);
-      await db.transaction(async (tx) => {
-        const [row] = await tx
-          .delete(transactions)
-          .where(eq(transactions.id, existing.id))
-          .returning({ accountId: transactions.accountId, importId: transactions.importId });
-        // Remember deleted imports so the next sync's overlap window doesn't bring them back.
-        if (row?.importId) {
-          await tx
-            .insert(ignoredImports)
-            .values({ accountId: row.accountId, importId: row.importId })
-            .onConflictDoNothing();
-        }
-      });
+      // Both halves of a transfer go together.
+      await db.transaction((tx) => deleteTransaction(tx, existing));
       return c.body(null, 204);
     });
 }
 
 /**
- * "To review" (ADR 0011): on-budget, not a transfer, and uncategorized or not yet approved.
+ * "To review" (ADR 0011, 0012): on-budget, and not yet approved or without a category. A transfer
+ * half needs no category unless the other account is a tracking account. Needs the
+ * `counterpart` joins. Mirrors `needsReview` in packages/core.
  */
 const needsReview = and(
-  or(isNull(transactions.categoryId), eq(transactions.approved, false)),
-  isNull(transactions.transferTransactionId),
   eq(accounts.onBudget, true),
+  or(
+    eq(transactions.approved, false),
+    and(
+      isNull(transactions.categoryId),
+      or(isNull(transactions.transferTransactionId), eq(counterpartAccount.onBudget, false)),
+    ),
+  ),
 );

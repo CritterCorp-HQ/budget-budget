@@ -322,7 +322,8 @@ async function importTransactions(
   });
   if (todo.length === 0) return;
 
-  // Hand-entered transactions an import may take over (ADR 0011).
+  // Hand-entered transactions an import may take over (ADR 0011), transfer halves included
+  // (ADR 0012): the import of a hand-entered transfer matches its half in that account.
   const first = todo[0]?.date ?? "";
   const lastDate = todo[todo.length - 1]?.date ?? "";
   const candidates = await tx
@@ -333,7 +334,6 @@ async function importTransactions(
         eq(transactions.accountId, account.id),
         isNull(transactions.importId),
         eq(transactions.startingBalance, false),
-        isNull(transactions.transferTransactionId),
         sql`${transactions.date} between ${addDays(first, -MATCH_WINDOW_DAYS)} and ${addDays(lastDate, MATCH_WINDOW_DAYS)}`,
       ),
     );

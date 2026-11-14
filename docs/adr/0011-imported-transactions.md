@@ -22,8 +22,8 @@ transaction before trusting it — like YNAB's approval workflow.
   ([data-model.md](../domain/data-model.md#rules)), then the payee's remembered category
   (`payees.last_category_id`), else uncategorized.
 - **Approval.** `transactions.approved` is false for imported and matched rows and true for
-  everything entered by hand. "To review" = on-budget, not a transfer, and uncategorized **or**
-  unapproved. Approving is one click per row or for all visible rows; editing a row approves it.
+  everything entered by hand. "To review" = on-budget and unapproved **or** uncategorized (a transfer half
+  needs no category unless the other account is a tracking account, [ADR 0012](0012-transfers.md)). Approving is one click per row or for all visible rows; editing a row approves it.
 - **Deleting an imported row is remembered** (`ignored_imports`), so the importer's overlap window
   doesn't bring it back.
 - **Import start date** suggested when mapping: today − 30 days for an account that already has

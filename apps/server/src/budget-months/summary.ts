@@ -3,11 +3,15 @@
  * amounts and activity in SQL (grouped, never per category) and hands them to `summarizeMonth`.
  */
 import { type MonthKey, summarizeMonth } from "@budget-budget/core";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/client.ts";
 import { accounts, categories, categoryMonths, transactions } from "../db/schema.ts";
 
 type Reader = Pick<Database, "select">;
+
+const counterpart = alias(transactions, "counterpart");
+const counterpartAccount = alias(accounts, "counterpart_account");
 
 const monthOf = (column: Parameters<typeof sql>[1]) => sql<MonthKey>`to_char(${column}, 'YYYY-MM')`;
 
@@ -46,7 +50,8 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
         ),
       )
       .groupBy(transactions.categoryId, activityMonth),
-    // Transfers (between on-budget accounts) carry no category by design: not "to review".
+    // Transfer halves between on-budget accounts carry no category by design (ADR 0012); a
+    // transfer to a tracking account is spending or income and wants one.
     db
       .select({
         count: sql<number>`count(*)::int`,
@@ -54,12 +59,14 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
       })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .leftJoin(counterpart, eq(counterpart.id, transactions.transferTransactionId))
+      .leftJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId))
       .where(
         and(
           eq(accounts.budgetId, budgetId),
           eq(accounts.onBudget, true),
           isNull(transactions.categoryId),
-          isNull(transactions.transferTransactionId),
+          or(isNull(transactions.transferTransactionId), eq(counterpartAccount.onBudget, false)),
         ),
       ),
   ]);
@@ -82,7 +89,7 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
 
   return {
     ...summarizeMonth({ assigned, activity, income }, month, regularIds),
-    /** On-budget transactions without a category (and not a transfer): still to review. */
+    /** On-budget transactions without a category (except transfers between on-budget accounts): still to review. */
     uncategorized: { count: uncategorized?.count ?? 0, sum: uncategorized?.sum ?? 0 },
   };
 }

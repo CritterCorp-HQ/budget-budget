@@ -6,6 +6,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -287,8 +288,13 @@ export const transactions = pgTable(
     categoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
     memo: text(),
     cleared: clearedState().notNull().default("uncleared"),
-    /** The other side of a transfer between two of the budget's accounts. */
-    transferTransactionId: uuid(),
+    /**
+     * The other side of a transfer between two of the budget's accounts (ADR 0012). Both halves
+     * point at each other; deleting a half in SQL alone unlinks the other (the API deletes both).
+     */
+    transferTransactionId: uuid().references((): AnyPgColumn => transactions.id, {
+      onDelete: "set null",
+    }),
     /** Stable id from the bank import, used to de-duplicate. */
     importId: text(),
     /** Raw data as received from the bank, kept for rules and debugging. */
@@ -306,6 +312,7 @@ export const transactions = pgTable(
   (t) => [
     index().on(t.accountId, t.date),
     index().on(t.categoryId),
+    index().on(t.transferTransactionId),
     uniqueIndex().on(t.accountId, t.importId),
   ],
 );

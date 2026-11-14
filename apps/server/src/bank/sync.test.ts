@@ -334,20 +334,70 @@ describe("matching hand-entered transactions", () => {
     expect(rows.filter((r) => r.importId === null)).toHaveLength(2);
   });
 
-  it("ignores starting balances, transfers and candidates outside the window or with another amount", async () => {
+  it("ignores starting balances and candidates outside the window or with another amount", async () => {
     const w = await createWorld(database);
     const { connection, account } = await setup(w);
     await entered(account.id, "2026-03-10", -1250, { startingBalance: true });
-    await entered(account.id, "2026-03-10", -1250, {
-      transferTransactionId: "00000000-0000-4000-8000-000000000001",
-    });
     await entered(account.id, "2026-02-01", -1250);
     await entered(account.id, "2026-03-10", -1251);
     const bank = fakeBank();
     bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-10")]];
     await sync(bank, connection.id);
     expect((await txRows(account.id)).filter((r) => r.importId === "a")).toHaveLength(1);
-    expect(await txRows(account.id)).toHaveLength(5);
+    expect(await txRows(account.id)).toHaveLength(4);
+  });
+
+  it("matches both halves of a hand-entered transfer when both accounts are synced", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const [savings] = await database.db
+      .insert(accounts)
+      .values({ budgetId: w.home, name: "Tagesgeld", type: "savings", currency: "EUR" })
+      .returning();
+    if (!savings) throw new Error("setup failed");
+    await database.db.insert(bankAccounts).values({
+      connectionId: connection.id,
+      remoteUid: "uid-2",
+      accountId: savings.id,
+    });
+    const created = await w.owner.post(`/budgets/${w.home}/transactions`, {
+      accountId: account.id,
+      transferAccountId: savings.id,
+      date: "2026-03-08",
+      amount: -5000,
+    });
+    expect(created.status).toBe(201);
+
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "50.00", "2026-03-10")]];
+    bank.state.pages["uid-2"] = [
+      [
+        bookTx("b", "50.00", "2026-03-10", {
+          credit_debit_indicator: "CRDT",
+          debtor: { name: "Ich" },
+        }),
+      ],
+    ];
+    const outcome = await sync(bank, connection.id);
+    if (outcome.kind !== "done") throw new Error("expected done");
+    expect(outcome.run.status).toBe("succeeded");
+
+    const [mine] = await txRows(account.id);
+    const [theirs] = await txRows(savings.id);
+    expect(await txRows(account.id)).toHaveLength(1);
+    expect(await txRows(savings.id)).toHaveLength(1);
+    expect(mine).toMatchObject({
+      importId: "a",
+      approved: false,
+      cleared: "cleared",
+      transferTransactionId: theirs?.id,
+    });
+    expect(theirs).toMatchObject({
+      importId: "b",
+      approved: false,
+      cleared: "cleared",
+      transferTransactionId: mine?.id,
+    });
   });
 
   it("uses a candidate only once", async () => {
