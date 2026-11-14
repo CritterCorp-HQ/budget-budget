@@ -34,8 +34,8 @@ Milestones in order. Each ends with something usable.
 - [ ] Scheduler (pg-boss), sync job, de-duplication, import history
 - [ ] Re-authorization flow + expiry banner
 - [ ] Healthchecks per connection, test ping
-- [ ] Payee and category rules
 - [x] Approval of imported transactions, remembered deletions, balance adjustment ([ADR 0011](adr/0011-imported-transactions.md))
+- [ ] Payee and category rules (management UI done; applied by the importer)
 
 ## M3 — Daily driver
 

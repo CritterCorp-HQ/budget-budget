@@ -172,6 +172,27 @@ save fails. Lists load page by page without virtualization.
 Rules are checked in `sort_order`; for each action the first matching rule that has it wins. A
 rule that sets no category leaves categorization to the payee's remembered category.
 
+API (`/api/budgets/:budgetId/rules`, viewers read, editors write; the importer applies the rules):
+
+- `GET` lists the rules in checking order, each with `setPayeeName` and `setCategoryName`.
+- `POST`: `field` (`payee`|`memo`), `operator` (`contains`|`equals`|`starts_with`), `value`
+  (trimmed, 1–200 characters), optional `amount` (signed minor units) and the actions
+  `setPayeeId` or `setPayeeName` (mutually exclusive; the name finds or creates the payee) and
+  `setCategoryId` (any category of the budget, including the income category). At least one action
+  is required (400 `no_action`); ids of another budget are rejected (400 `invalid_reference`). A new
+  rule goes to the end.
+- `PATCH …/:ruleId` takes the same fields, all optional; `amount: null` removes the amount
+  condition, `setPayeeId: null` / `setCategoryId: null` remove an action (never the last one).
+  `DELETE …/:ruleId` removes a rule (404 for ids of other budgets).
+- `POST …/reorder` `{ ids }` sets the order; like accounts, `ids` may be a subset whose rules take
+  over each other's places.
+- `POST …/test` `{ payee, memo, amount }` (viewers too) runs `applyRules` on a made-up
+  transaction and returns `payeeId`, `payeeName`, `categoryId`, `categoryName` and
+  `appliedRuleIds`; it powers the "Testen" box on the rules page.
+
+The web page `/budgets/:budgetId/rules` lists the rules as sentences, reorders them by drag and
+drop, and edits them in a dialog.
+
 ## Bank import
 
 - `bank_provider_credentials`: the user's Enable Banking application (ID + encrypted private key).

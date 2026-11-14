@@ -16,6 +16,7 @@ import type { Database } from "./db/client.ts";
 import { budgetMembers, budgets, users } from "./db/schema.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
+import { ruleRoutes } from "./rules/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
 import { transactionRoutes } from "./transactions/routes.ts";
 
@@ -154,6 +155,7 @@ export function createApi({ db, auth, appUrl, version, updater, secrets, fetch }
       .route("/budgets", accountRoutes({ db, mw }))
       .route("/budgets", transactionRoutes({ db, mw }))
       .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
+      .route("/budgets", ruleRoutes({ db, mw }))
   );
 }
 
