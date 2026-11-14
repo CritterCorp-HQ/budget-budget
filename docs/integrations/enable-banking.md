@@ -92,18 +92,18 @@ Then, per bank:
 Code: `apps/server/src/bank/connections-routes.ts`. All under `/api/budgets/:budgetId/bank` unless
 noted; "editor" includes owners.
 
-| Endpoint                                                         | Role    | Purpose                                                                                                                                   |
-| ---------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /aspsps?country=DE`                                         | editor  | Banks (name, country, logo, `maximumConsentValidityDays`). `409 no_credentials` without an application.                                   |
-| `GET /connections`                                               | viewer  | Connections with status, `validUntil`, `daysRemaining`, `syncSchedule`, `healthcheckUrl`, `lastSyncedAt`, `lastError` and bank accounts.  |
-| `POST /connections` `{ aspspName, aspspCountry, validityDays? }` | editor  | Creates the row (`pending_authorization`), stores a random `state`, calls `POST /auth`; returns `{ url, connectionId }`.                  |
-| `POST /connections/:id/reauthorize`                              | editor  | Same for an existing row; returns `{ url }`.                                                                                              |
-| `PUT /connections/:id/accounts/:bankAccountId`                   | editor  | `{ accountId \| null }` maps/unmaps, `{ create: { name, type, onBudget? } }` creates an account (budget currency); optional `importFrom`. |
-| `PATCH /connections/:id`                                         | editor  | `syncSchedule`, `healthcheckUrl` (http/https or `null`).                                                                                  |
-| `POST /connections/:id/test-ping`                                | editor  | Sends a test ping to the Healthchecks URL; `{ ok: true }` or `502 { ok: false, error }`.                                                  |
-| `DELETE /connections/:id`                                        | editor  | Deletes the session at the bank (errors ignored) and the row; mapped accounts stay as manual accounts.                                    |
-| `GET /attention`                                                 | viewer  | Connections expiring within 14 days or `expired`/`revoked`/`error`, for the banner.                                                       |
-| `GET /api/bank/callback?code&state` (or `error`)                 | session | Return URL of the bank flow (not budget-scoped).                                                                                          |
+| Endpoint                                                                                                        | Role    | Purpose                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /aspsps?country=DE`                                                                                        | editor  | Banks (name, country, logo, `maximumConsentValidityDays`). `409 no_credentials` without an application.                                   |
+| `GET /connections`                                                                                              | viewer  | Connections with status, `validUntil`, `daysRemaining`, `syncSchedule`, `healthcheckUrl`, `lastSyncedAt`, `lastError` and bank accounts.  |
+| `POST /connections` `{ aspspName, aspspCountry, validityDays? }` (default: the bank's maximum consent validity) | editor  | Creates the row (`pending_authorization`), stores a random `state`, calls `POST /auth`; returns `{ url, connectionId }`.                  |
+| `POST /connections/:id/reauthorize`                                                                             | editor  | Same for an existing row; returns `{ url }`.                                                                                              |
+| `PUT /connections/:id/accounts/:bankAccountId`                                                                  | editor  | `{ accountId \| null }` maps/unmaps, `{ create: { name, type, onBudget? } }` creates an account (budget currency); optional `importFrom`. |
+| `PATCH /connections/:id`                                                                                        | editor  | `syncSchedule`, `healthcheckUrl` (http/https or `null`).                                                                                  |
+| `POST /connections/:id/test-ping`                                                                               | editor  | Sends a test ping to the Healthchecks URL; `{ ok: true }` or `502 { ok: false, error }`.                                                  |
+| `DELETE /connections/:id`                                                                                       | editor  | Deletes the session at the bank (errors ignored) and the row; mapped accounts stay as manual accounts.                                    |
+| `GET /attention`                                                                                                | viewer  | Connections expiring within 14 days or `expired`/`revoked`/`error`, for the banner.                                                       |
+| `GET /api/bank/callback?code&state` (or `error`)                                                                | session | Return URL of the bank flow (not budget-scoped).                                                                                          |
 
 Details:
 

@@ -189,6 +189,21 @@ async function newAccount(s: Setup, name: string, withTransaction = false) {
 }
 
 describe("linking a bank", () => {
+  it("asks for as long as the bank allows when no validity is given", async () => {
+    const s = await setup();
+    const res = await s.editor.post(`${s.base}/connections`, {
+      aspspName: "Sparkasse",
+      aspspCountry: "DE",
+    });
+    expect(res.status).toBe(201);
+    const auth = s.calls.find((c) => c.url.pathname === "/auth")?.body as {
+      access: { valid_until: string };
+    };
+    const days = (Date.parse(auth.access.valid_until) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(179.9);
+    expect(days).toBeLessThan(180.1);
+  });
+
   it("lists banks, starts the authorization with the capped validity and completes via callback", async () => {
     const s = await setup();
     const banks = await json<{ aspsps: { name: string; maximumConsentValidityDays: number }[] }>(

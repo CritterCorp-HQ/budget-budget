@@ -36,7 +36,8 @@ import { loadEnableBankingClient } from "./credentials.ts";
 const DAY_MS = 86_400_000;
 /** Warn this many days before the consent runs out. */
 export const EXPIRY_WARNING_DAYS = 14;
-const DEFAULT_VALIDITY_DAYS = 90;
+/** Used when the bank doesn't state its maximum consent validity. */
+const FALLBACK_VALIDITY_DAYS = 90;
 const SUGGESTED_LOOKBACK_DAYS = 30;
 
 const uuid = z.uuid();
@@ -140,9 +141,15 @@ export function bankConnectionRoutes({
     const banks = await client.listAspsps(connection.aspspCountry);
     const bank = banks.find((b) => b.name === connection.aspspName);
     if (!bank) return { error: "unknown_bank" as const };
-    const wantedSeconds = (days ?? DEFAULT_VALIDITY_DAYS) * 86_400;
+    // As long as the bank allows by default: every renewal is a trip through the bank's login.
     const max = bank.maximum_consent_validity;
-    const seconds = max ? Math.min(max, wantedSeconds) : wantedSeconds;
+    const wantedSeconds = days === undefined ? undefined : days * 86_400;
+    const seconds =
+      wantedSeconds === undefined
+        ? (max ?? FALLBACK_VALIDITY_DAYS * 86_400)
+        : max
+          ? Math.min(max, wantedSeconds)
+          : wantedSeconds;
     const state = randomBytes(24).toString("base64url");
     await db
       .update(bankConnections)
