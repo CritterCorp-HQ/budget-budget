@@ -8,6 +8,7 @@ import { accountRoutes } from "./accounts/routes.ts";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
+import { bankConnectionRoutes } from "./bank/connections-routes.ts";
 import { bankCredentialsRoutes } from "./bank/credentials-routes.ts";
 import { budgetMonthRoutes } from "./budget-months/routes.ts";
 import { budgetRoutes } from "./budgets/routes.ts";
@@ -156,6 +157,8 @@ export function createApi({ db, auth, appUrl, version, updater, secrets, fetch }
       .route("/budgets", transactionRoutes({ db, mw }))
       .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
       .route("/budgets", ruleRoutes({ db, mw }))
+      // Full paths inside: /budgets/:budgetId/bank/connections… and /bank/callback.
+      .route("/", bankConnectionRoutes({ db, appUrl, secrets, fetch, mw }))
   );
 }
 

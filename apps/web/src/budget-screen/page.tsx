@@ -45,6 +45,7 @@ import { useTranslation } from "react-i18next";
 import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../dnd.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { toReviewCountQuery } from "../routes/accounts/queries.ts";
+import { BankAttentionBanner } from "../routes/bank/attention-banner.tsx";
 import { useBudgetId, useCurrentBudget } from "../routes/budgets.tsx";
 import { AssignedInput } from "./assigned-input.tsx";
 import {
@@ -125,6 +126,7 @@ export function BudgetOverviewPage() {
 
   return (
     <Stack gap="md">
+      <BankAttentionBanner />
       <Group justify="space-between" align="center" wrap="wrap">
         <Group gap="xs" wrap="nowrap">
           <ActionIcon

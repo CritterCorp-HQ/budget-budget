@@ -30,10 +30,10 @@ Milestones in order. Each ends with something usable.
 ## M2 — Automatic bank import
 
 - [x] Enable Banking setup wizard (credentials, validation, encrypted storage)
-- [ ] Link bank, map accounts, import start date
+- [x] Link bank, map accounts, import start date
 - [ ] Scheduler (pg-boss), sync job, de-duplication, import history
-- [ ] Re-authorization flow + expiry banner
-- [ ] Healthchecks per connection, test ping
+- [x] Re-authorization flow + expiry banner
+- [x] Healthchecks per connection, test ping
 - [x] Approval of imported transactions, remembered deletions, balance adjustment ([ADR 0011](adr/0011-imported-transactions.md))
 - [ ] Payee and category rules (management UI done; applied by the importer)
 

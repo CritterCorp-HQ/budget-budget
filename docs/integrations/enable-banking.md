@@ -87,6 +87,41 @@ Then, per bank:
 8. **Schedule and monitoring** per connection: sync off / 1× / 2× (default) / 4× daily, optional
    Healthchecks ping URL with a test ping.
 
+### Connections API
+
+Code: `apps/server/src/bank/connections-routes.ts`. All under `/api/budgets/:budgetId/bank` unless
+noted; "editor" includes owners.
+
+| Endpoint                                                         | Role    | Purpose                                                                                                                                   |
+| ---------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /aspsps?country=DE`                                         | editor  | Banks (name, country, logo, `maximumConsentValidityDays`). `409 no_credentials` without an application.                                   |
+| `GET /connections`                                               | viewer  | Connections with status, `validUntil`, `daysRemaining`, `syncSchedule`, `healthcheckUrl`, `lastSyncedAt`, `lastError` and bank accounts.  |
+| `POST /connections` `{ aspspName, aspspCountry, validityDays? }` | editor  | Creates the row (`pending_authorization`), stores a random `state`, calls `POST /auth`; returns `{ url, connectionId }`.                  |
+| `POST /connections/:id/reauthorize`                              | editor  | Same for an existing row; returns `{ url }`.                                                                                              |
+| `PUT /connections/:id/accounts/:bankAccountId`                   | editor  | `{ accountId \| null }` maps/unmaps, `{ create: { name, type, onBudget? } }` creates an account (budget currency); optional `importFrom`. |
+| `PATCH /connections/:id`                                         | editor  | `syncSchedule`, `healthcheckUrl` (http/https or `null`).                                                                                  |
+| `POST /connections/:id/test-ping`                                | editor  | Sends a test ping to the Healthchecks URL; `{ ok: true }` or `502 { ok: false, error }`.                                                  |
+| `DELETE /connections/:id`                                        | editor  | Deletes the session at the bank (errors ignored) and the row; mapped accounts stay as manual accounts.                                    |
+| `GET /attention`                                                 | viewer  | Connections expiring within 14 days or `expired`/`revoked`/`error`, for the banner.                                                       |
+| `GET /api/bank/callback?code&state` (or `error`)                 | session | Return URL of the bank flow (not budget-scoped).                                                                                          |
+
+Details:
+
+- `valid_until` = now + min(bank's `maximum_consent_validity` (seconds), requested days, default 90).
+- The callback needs the user's session cookie (the browser returns logged in). The `state` is
+  looked up among connections of budgets where the user is at least editor; an unknown state or
+  missing rights just redirects to `/`. The state is single use. On success the connection becomes
+  `active`; the user lands on `/budgets/<id>/bank?connection=<id>`. On `error` or a rejected
+  session the redirect carries `bankError=<reason>`; a link that never completed is deleted, a
+  renewal keeps its old session and status.
+- An `active` connection whose `valid_until` has passed is reported as `expired` even before a sync
+  notices.
+- Mapping rules: the account must belong to the budget (`400 invalid_reference`), be open
+  (`409 account_closed`) and not be mapped to another bank account (`409 already_mapped`).
+  Without an explicit `importFrom`, a changed mapping gets the suggestion (today − 30 days if the
+  account has transactions, else none = as far back as the bank delivers); the GET returns it as
+  `suggestedImportFrom`.
+
 The redirect is performed by the user's browser, so `APP_URL` only has to be reachable from that
 browser, not from the internet. _To verify: whether Enable Banking accepts non-HTTPS redirect
 URLs (e.g. `http://192.168.x.x`) in production._ (The owner's installation uses HTTPS.)
@@ -107,7 +142,9 @@ affair in the UI:
     back to IBAN (uids may change between sessions). Mappings and import cut-offs are kept.
   - New accounts appear for mapping; vanished ones are flagged, not deleted.
   - The old session is deleted (`DELETE /sessions/{id}`).
-  - An import runs immediately to close the gap.
+  - An import runs immediately to close the gap (`trigger = reauthorization`; hooked up together
+    with the sync engine).
+  - A cancelled or failed renewal changes nothing: the old session stays until it expires.
 
 ## Sync
 
