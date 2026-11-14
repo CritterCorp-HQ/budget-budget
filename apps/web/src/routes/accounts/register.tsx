@@ -19,6 +19,8 @@ import {
 } from "@mantine/core";
 import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
 import {
+  IconBuildingBank,
+  IconCheck,
   IconCircleCheck,
   IconCircleDashed,
   IconDotsVertical,
@@ -42,6 +44,7 @@ import {
   toReviewCountQuery,
   transactionsQuery,
   useAccountMutations,
+  useApproveTransactions,
   useCreateTransaction,
   useDeleteTransaction,
   useUpdateTransaction,
@@ -79,7 +82,7 @@ export function RegisterPage() {
 
   const filters = {
     accountId,
-    uncategorized: review || undefined,
+    review: review || undefined,
     q: debouncedSearch || undefined,
   };
   const list = useInfiniteQuery(transactionsQuery(budgetId, filters));
@@ -88,6 +91,7 @@ export function RegisterPage() {
   const create = useCreateTransaction(budgetId);
   const update = useUpdateTransaction(budgetId);
   const remove = useDeleteTransaction(budgetId);
+  const approve = useApproveTransactions(budgetId);
 
   const categoryNames = useMemo(() => {
     const names = new Map<string, string>();
@@ -128,6 +132,9 @@ export function RegisterPage() {
       { id: row.id, patch: { cleared: row.cleared === "uncleared" } },
       { onError: () => fail(t("transactions.saveFailed")) },
     );
+  const approveRows = (ids: string[]) =>
+    approve.mutate(ids, { onError: () => fail(t("approval.failed")) });
+  const unapproved = rows.filter((row) => !row.approved && !row.id.startsWith("pending-"));
   const deleteRow = (row: TransactionRow) => {
     setProblem(null);
     setEditingId(null);
@@ -145,7 +152,9 @@ export function RegisterPage() {
   const renderRow = (row: TransactionRow) => {
     const rowAccount = accountById.get(row.accountId);
     const needsReview =
-      row.categoryId === null && !row.isTransfer && (rowAccount?.onBudget ?? true);
+      (row.categoryId === null || !row.approved) &&
+      !row.isTransfer &&
+      (rowAccount?.onBudget ?? true);
     if (editingId === row.id) {
       return (
         <Paper key={row.id} withBorder p="sm" radius="sm">
@@ -173,6 +182,7 @@ export function RegisterPage() {
         wide={Boolean(wide)}
         showAccount={!accountId}
         needsReview={needsReview}
+        uncategorized={row.categoryId === null}
         categoryName={row.categoryId ? categoryNames.get(row.categoryId) : undefined}
         canEdit={canEdit}
         dateLabel={calendarDate(row.date)}
@@ -180,6 +190,7 @@ export function RegisterPage() {
         inflow={row.amount >= 0 ? money(row.amount, currency) : ""}
         onEdit={() => setEditingId(row.id)}
         onToggleCleared={() => toggleCleared(row)}
+        onApprove={() => approveRows([row.id])}
       />
     );
   };
@@ -209,6 +220,16 @@ export function RegisterPage() {
           <AccountMenu budgetId={budgetId} account={account} currency={currency} />
         )}
       </Group>
+
+      {account?.bank && account.bank.difference !== 0 && (
+        <BankDifference
+          budgetId={budgetId}
+          account={account}
+          bank={account.bank}
+          currency={currency}
+          canEdit={canEdit}
+        />
+      )}
 
       {canEdit && !entryDisabled && (
         <Card withBorder padding="sm" radius="md">
@@ -241,6 +262,16 @@ export function RegisterPage() {
           value={search}
           onChange={(e) => setSearch(e.currentTarget.value)}
         />
+        {canEdit && review && unapproved.length > 0 && (
+          <Button
+            variant="light"
+            leftSection={<IconCheck size={16} />}
+            loading={approve.isPending}
+            onClick={() => approveRows(unapproved.map((row) => row.id))}
+          >
+            {t("approval.approveAll")} ({unapproved.length})
+          </Button>
+        )}
         <Switch
           label={
             <Group gap={6}>
@@ -275,7 +306,7 @@ export function RegisterPage() {
                 <Table.Th>{t("transactions.memo")}</Table.Th>
                 <Table.Th ta="right">{t("transactions.outflow")}</Table.Th>
                 <Table.Th ta="right">{t("transactions.inflow")}</Table.Th>
-                <Table.Th w={44} />
+                <Table.Th w={84} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -318,6 +349,7 @@ function TransactionLine({
   wide,
   showAccount,
   needsReview,
+  uncategorized,
   categoryName,
   canEdit,
   dateLabel,
@@ -325,11 +357,13 @@ function TransactionLine({
   inflow,
   onEdit,
   onToggleCleared,
+  onApprove,
 }: {
   row: TransactionRow;
   wide: boolean;
   showAccount: boolean;
   needsReview: boolean;
+  uncategorized: boolean;
   categoryName: string | undefined;
   canEdit: boolean;
   dateLabel: string;
@@ -337,6 +371,7 @@ function TransactionLine({
   inflow: string;
   onEdit: () => void;
   onToggleCleared: () => void;
+  onApprove: () => void;
 }) {
   const { t } = useTranslation();
   const pending = row.id.startsWith("pending-");
@@ -375,9 +410,42 @@ function TransactionLine({
       </ActionIcon>
     </Tooltip>
   );
+  const approveButton = !row.approved ? (
+    <Tooltip label={t("approval.approve")}>
+      <ActionIcon
+        variant="light"
+        color="blue"
+        disabled={!canEdit || pending}
+        aria-label={t("approval.approve")}
+        onClick={(e) => {
+          e.stopPropagation();
+          onApprove();
+        }}
+      >
+        <IconCheck size={16} />
+      </ActionIcon>
+    </Tooltip>
+  ) : null;
+  // A small blue "new" badge for unapproved rows and a quiet bank icon for imported ones.
+  const markers = (
+    <>
+      {!row.approved && (
+        <Badge size="xs" variant="dot" color="blue" mr={6}>
+          {t("approval.new")}
+        </Badge>
+      )}
+      {row.imported && (
+        <Tooltip label={t("approval.imported")}>
+          <Text span c="dimmed" lh={1} mr={4} style={{ verticalAlign: "middle" }}>
+            <IconBuildingBank size={14} aria-label={t("approval.imported")} />
+          </Text>
+        </Tooltip>
+      )}
+    </>
+  );
   const category = row.categoryId ? (
     categoryName
-  ) : needsReview ? (
+  ) : needsReview && uncategorized ? (
     <Text span c="orange" fs="italic" size="sm">
       {t("transactions.uncategorized")}
     </Text>
@@ -393,12 +461,20 @@ function TransactionLine({
       >
         <Table.Td>{dateLabel}</Table.Td>
         {showAccount && <Table.Td>{row.accountName}</Table.Td>}
-        <Table.Td>{row.payeeName}</Table.Td>
+        <Table.Td {...(!row.approved && { fw: 600 })}>
+          {markers}
+          {row.payeeName}
+        </Table.Td>
         <Table.Td>{category}</Table.Td>
         <Table.Td c="dimmed">{row.memo}</Table.Td>
         <Table.Td ta="right">{outflow}</Table.Td>
         <Table.Td ta="right">{inflow}</Table.Td>
-        <Table.Td>{clearedButton}</Table.Td>
+        <Table.Td>
+          <Group gap={2} wrap="nowrap">
+            {approveButton}
+            {clearedButton}
+          </Group>
+        </Table.Td>
       </Table.Tr>
     );
   }
@@ -414,7 +490,8 @@ function TransactionLine({
     >
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <Box style={{ minWidth: 0 }}>
-          <Text fw={500} truncate>
+          <Text fw={row.approved ? 500 : 700} truncate>
+            {markers}
             {row.payeeName || row.memo || "–"}
           </Text>
           <Text size="xs" c="dimmed">
@@ -432,10 +509,87 @@ function TransactionLine({
           <Text fw={500} {...(row.amount >= 0 && { c: "teal" })}>
             {outflow ? `−${outflow}` : inflow}
           </Text>
+          {approveButton}
           {clearedButton}
         </Group>
       </Group>
     </Paper>
+  );
+}
+
+/** The bank's balance differs from ours: offer a balancing transaction (ADR 0011). */
+function BankDifference({
+  budgetId,
+  account,
+  bank,
+  currency,
+  canEdit,
+}: {
+  budgetId: string;
+  account: Account;
+  bank: NonNullable<Account["bank"]>;
+  currency: string;
+  canEdit: boolean;
+}) {
+  const { t } = useTranslation();
+  const { money } = useFormat();
+  const mutations = useAccountMutations(budgetId);
+  const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const amount = money(bank.difference, currency);
+  return (
+    <Alert color="yellow" icon={<IconBuildingBank size={16} />}>
+      <Stack gap="xs">
+        <Text size="sm">
+          {t("approval.bankBalance", {
+            balance: money(bank.balance, currency),
+            difference: amount,
+          })}
+        </Text>
+        <Text size="xs" c="dimmed">
+          {t("approval.differenceHint")}
+        </Text>
+        {failed && (
+          <Text size="sm" c="red">
+            {t("approval.adjustFailed")}
+          </Text>
+        )}
+        {canEdit &&
+          (confirming ? (
+            <Group gap="xs">
+              <Text size="sm">{t("approval.adjustConfirm", { amount })}</Text>
+              <Button
+                size="xs"
+                loading={mutations.adjustBalance.isPending}
+                onClick={() => {
+                  setFailed(false);
+                  mutations.adjustBalance.mutate(
+                    { id: account.id, memo: t("approval.adjustMemo") },
+                    {
+                      onSuccess: () => setConfirming(false),
+                      onError: () => {
+                        setConfirming(false);
+                        setFailed(true);
+                      },
+                    },
+                  );
+                }}
+              >
+                {t("approval.adjustYes")}
+              </Button>
+              <Button size="xs" variant="default" onClick={() => setConfirming(false)}>
+                {t("accounts.menu.cancel")}
+              </Button>
+            </Group>
+          ) : (
+            <Group>
+              <Button size="xs" variant="light" onClick={() => setConfirming(true)}>
+                {t("approval.adjust")}
+              </Button>
+            </Group>
+          ))}
+      </Stack>
+    </Alert>
   );
 }
 

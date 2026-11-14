@@ -44,7 +44,7 @@ ready_to_assign(m) = Σ income up to and including m
 - Ready to Assign can be negative (more assigned than received). The budget screen shows that
   prominently; it's fixed by assigning less or receiving more.
 - **Uncategorized** transactions in on-budget accounts are neither income nor activity until they
-  are categorized. The UI lists them as "to review".
+  are categorized. The UI lists them as "to review", together with unapproved (imported) ones.
 
 Transfers between two on-budget accounts are not income or spending and carry no category.
 Transfers between an on-budget and a tracking account need a category (they leave or enter the
@@ -125,7 +125,7 @@ unknown id (404, or 400 `invalid_reference` for ids in a body).
 
 Month summaries aggregate in SQL (grouped, a handful of queries per request): assigned from
 `category_months`, activity from transactions in **on-budget accounts only** (tracking accounts
-are ignored). "To review" counts on-budget transactions without a category that are not transfers.
+are ignored). "To review" counts on-budget transactions that are not transfers and either have no category or are not approved yet (ADR 0011); `uncategorized` above only covers the money without a category, the budget screen takes the review count from `GET transactions/review-count`.
 
 Writes to months answer with the new month summary, writes to categories with the new category
 listing, so the UI updates without a second request. Other months' summaries become stale after

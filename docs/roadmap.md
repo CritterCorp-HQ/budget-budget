@@ -35,6 +35,7 @@ Milestones in order. Each ends with something usable.
 - [ ] Re-authorization flow + expiry banner
 - [ ] Healthchecks per connection, test ping
 - [ ] Payee and category rules
+- [x] Approval of imported transactions, remembered deletions, balance adjustment ([ADR 0011](adr/0011-imported-transactions.md))
 
 ## M3 — Daily driver
 

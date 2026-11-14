@@ -5,12 +5,12 @@
  * Every id that arrives in a request (account, category, payee, transaction) is looked up
  * *within the budget* — an id of another budget is indistinguishable from one that doesn't exist.
  */
-import { and, asc, desc, eq, ilike, isNull, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { accounts, categories, payees, transactions } from "../db/schema.ts";
+import { accounts, categories, ignoredImports, payees, transactions } from "../db/schema.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
 import { payeeByName, type Tx } from "./payees.ts";
@@ -49,9 +49,11 @@ const updateTransaction = z
   .partial()
   .refine((t) => !(t.payeeId && t.payeeName), "payeeId and payeeName are mutually exclusive");
 
+const approveTransactions = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
+
 const listQuery = z.object({
   accountId: z.uuid().optional(),
-  uncategorized: z.enum(["true", "false"]).optional(),
+  review: z.enum(["true", "false"]).optional(),
   q: z.string().trim().max(200).optional(),
   cursor: z.string().max(300).optional(),
   limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(PAGE_SIZE),
@@ -70,7 +72,7 @@ function decodeCursor(value: string) {
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
-type Reference = "accountId" | "categoryId" | "payeeId";
+type Reference = "accountId" | "categoryId" | "payeeId" | "transactionId";
 
 export function transactionRoutes({
   db,
@@ -96,6 +98,8 @@ export function transactionRoutes({
     memo: transactions.memo,
     cleared: transactions.cleared,
     isTransfer: sql<boolean>`${transactions.transferTransactionId} is not null`,
+    approved: transactions.approved,
+    imported: sql<boolean>`${transactions.importId} is not null`,
   };
   const present = <T extends { memo: string | null }>({ memo, ...row }: T) => ({
     ...row,
@@ -173,7 +177,7 @@ export function transactionRoutes({
         .orderBy(asc(sql`lower(${payees.name})`));
       return c.json({ payees: rows });
     })
-    .get("/:budgetId/transactions/uncategorized-count", requireBudgetRole("viewer"), async (c) => {
+    .get("/:budgetId/transactions/review-count", requireBudgetRole("viewer"), async (c) => {
       const [row] = await db
         .select({ count: sql<number>`count(*)::int` })
         .from(transactions)
@@ -185,11 +189,11 @@ export function transactionRoutes({
       const budgetId = c.get("budget").id;
       const query = listQuery.safeParse(c.req.query());
       if (!query.success) return c.json({ error: "invalid_request" as const }, 400);
-      const { accountId, uncategorized, q, cursor, limit } = query.data;
+      const { accountId, review, q, cursor, limit } = query.data;
 
       const conditions: (SQL | undefined)[] = [eq(accounts.budgetId, budgetId)];
       if (accountId) conditions.push(eq(accounts.id, accountId));
-      if (uncategorized === "true") conditions.push(needsReview);
+      if (review === "true") conditions.push(needsReview);
       if (q) {
         const pattern = `%${escapeLike(q)}%`;
         conditions.push(or(ilike(payees.name, pattern), ilike(transactions.memo, pattern)));
@@ -299,6 +303,8 @@ export function transactionRoutes({
               ...(input.date !== undefined && { date: input.date }),
               ...(input.amount !== undefined && { amount: input.amount }),
               ...(input.memo !== undefined && { memo: input.memo || null }),
+              // Any edit by the user confirms an imported transaction (ADR 0011).
+              approved: true,
               // "reconciled" is only ever set by reconciliation (M3) and is not toggled here.
               ...(input.cleared !== undefined &&
                 existing.cleared !== "reconciled" && {
@@ -313,18 +319,56 @@ export function transactionRoutes({
         return c.json(result.transaction);
       },
     )
+    .post(
+      "/:budgetId/transactions/approve",
+      requireBudgetRole("editor"),
+      jsonBody(approveTransactions),
+      async (c) => {
+        const budgetId = c.get("budget").id;
+        const ids = [...new Set(c.req.valid("json").ids)];
+        const result = await db.transaction(async (tx) => {
+          const owned = await tx
+            .select({ id: transactions.id })
+            .from(transactions)
+            .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+            .where(and(eq(accounts.budgetId, budgetId), inArray(transactions.id, ids)));
+          if (owned.length !== ids.length) return undefined;
+          await tx
+            .update(transactions)
+            .set({ approved: true })
+            .where(inArray(transactions.id, ids));
+          return ids.length;
+        });
+        if (result === undefined) return c.json(invalidReference("transactionId"), 400);
+        return c.json({ approved: result });
+      },
+    )
     .delete("/:budgetId/transactions/:transactionId", requireBudgetRole("editor"), async (c) => {
       const budgetId = c.get("budget").id;
       const existing = await getTransaction(db, budgetId, c.req.param("transactionId"));
       if (!existing) return c.json(notFound, 404);
-      await db.delete(transactions).where(eq(transactions.id, existing.id));
+      await db.transaction(async (tx) => {
+        const [row] = await tx
+          .delete(transactions)
+          .where(eq(transactions.id, existing.id))
+          .returning({ accountId: transactions.accountId, importId: transactions.importId });
+        // Remember deleted imports so the next sync's overlap window doesn't bring them back.
+        if (row?.importId) {
+          await tx
+            .insert(ignoredImports)
+            .values({ accountId: row.accountId, importId: row.importId })
+            .onConflictDoNothing();
+        }
+      });
       return c.body(null, 204);
     });
 }
 
-/** On-budget, uncategorized and not a transfer: waiting for the user's review. */
+/**
+ * "To review" (ADR 0011): on-budget, not a transfer, and uncategorized or not yet approved.
+ */
 const needsReview = and(
-  isNull(transactions.categoryId),
+  or(isNull(transactions.categoryId), eq(transactions.approved, false)),
   isNull(transactions.transferTransactionId),
   eq(accounts.onBudget, true),
 );

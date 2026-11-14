@@ -37,7 +37,8 @@ export type TransactionRow = TransactionPage["transactions"][number];
 
 export interface TransactionFilters {
   accountId?: string | undefined;
-  uncategorized?: boolean | undefined;
+  /** Only transactions waiting for review (uncategorized or not approved). */
+  review?: boolean | undefined;
   q?: string | undefined;
 }
 
@@ -100,7 +101,7 @@ export const toReviewCountQuery = (budgetId: string) =>
     queryFn: async () =>
       (
         await check(
-          await api.budgets[":budgetId"].transactions["uncategorized-count"].$get({
+          await api.budgets[":budgetId"].transactions["review-count"].$get({
             param: { budgetId },
           }),
         )
@@ -115,7 +116,7 @@ export const transactionsQuery = (budgetId: string, filters: TransactionFilters)
     queryFn: async ({ pageParam }: { pageParam: string | undefined }) =>
       getJson<TransactionPage>(`/api/budgets/${budgetId}/transactions`, {
         accountId: filters.accountId,
-        uncategorized: filters.uncategorized || undefined,
+        review: filters.review || undefined,
         q: filters.q,
         cursor: pageParam,
       }),
@@ -247,11 +248,13 @@ export function useCreateTransaction(budgetId: string) {
         memo: input.memo,
         cleared: "uncleared",
         isTransfer: false,
+        approved: true,
+        imported: false,
       };
       return editCaches(client, budgetId, (pages, filters) => {
         if (filters.accountId && filters.accountId !== row.accountId) return pages;
         if (filters.q) return pages; // can't tell cheaply; the refetch decides
-        if (filters.uncategorized && (row.categoryId || account?.onBudget === false)) return pages;
+        if (filters.review && account?.onBudget === false) return pages;
         return insertRow(pages, row);
       });
     },
@@ -300,6 +303,7 @@ export function useUpdateTransaction(budgetId: string) {
             : undefined;
           return {
             ...row,
+            approved: true, // any edit confirms the row
             ...(patch.date !== undefined && { date: patch.date }),
             ...(patch.amount !== undefined && { amount: patch.amount }),
             ...(patch.memo !== undefined && { memo: patch.memo }),
@@ -323,6 +327,32 @@ export function useUpdateTransaction(budgetId: string) {
     onError: (_error, _input, snapshot) => restore(client, snapshot),
     onSettled: (_data, _error, { patch }) =>
       refresh(patch.payeeName !== undefined || patch.categoryId !== undefined),
+  });
+}
+
+/** Approves rows (the check button, or "approve all" in the review filter). */
+export function useApproveTransactions(budgetId: string) {
+  const client = useQueryClient();
+  const refresh = useRefreshAfter(budgetId);
+  return useMutation({
+    mutationFn: async (ids: string[]) =>
+      (
+        await check(
+          await api.budgets[":budgetId"].transactions.approve.$post({
+            param: { budgetId },
+            json: { ids },
+          }),
+        )
+      ).json(),
+    onMutate: async (ids) => {
+      await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
+      const approving = new Set(ids);
+      return editCaches(client, budgetId, (pages) =>
+        mapRows(pages, (row) => (approving.has(row.id) ? { ...row, approved: true } : row)),
+      );
+    },
+    onError: (_error, _ids, snapshot) => restore(client, snapshot),
+    onSettled: () => refresh(false),
   });
 }
 
@@ -386,6 +416,20 @@ export function useAccountMutations(budgetId: string) {
         type?: Account["type"];
         onBudget?: boolean;
       }) => (await check(await account[":accountId"].$patch({ param: param(id), json }))).json(),
+      onSuccess: refresh,
+    }),
+    /** Books the difference to the bank's balance (ADR 0011); `memo` is in the user's language. */
+    adjustBalance: useMutation({
+      mutationFn: async ({ id, memo }: { id: string; memo: string }) =>
+        (
+          await check(
+            await account[":accountId"]["balance-adjustment"].$post({
+              param: param(id),
+              json: { memo },
+            }),
+          )
+        ).json(),
+      // The new transaction changes balances, the review list and the budget screen.
       onSuccess: refresh,
     }),
     close: useMutation({
