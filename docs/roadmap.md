@@ -27,7 +27,7 @@ Milestones in order. Each ends with something usable.
 - [x] Budget screen: assign, move money, Ready to Assign
 - [x] i18n (German, English)
 
-## M2 — Automatic bank import
+## M2 — Automatic bank import (done)
 
 - [x] Enable Banking setup wizard (credentials, validation, encrypted storage)
 - [x] Link bank, map accounts, import start date
@@ -39,7 +39,21 @@ Milestones in order. Each ends with something usable.
 
 ## M3 — Daily driver
 
-- [ ] Transfers, splits, reconciliation
+Required by the owner before Budget Budget counts as a daily driver (found while using M2):
+
+- [ ] Transfers between accounts, incl. from an on-budget account to a tracking account (e.g.
+      paying off a loan tracked as an account): the transaction appears in both accounts and the
+      on-budget side gets a category, because it is money spent
+- [ ] Recurring transactions: expected ones that the bank import matches don't need approval
+- [ ] Apply rules to existing transactions afterwards (workflow: see a new transaction, create a
+      matching rule, apply it right away)
+- [ ] "Create rule from this transaction": prefilled with a condition that matches it
+- [ ] Readable bank texts: the remittance information (mandate reference, creditor ID, …) is
+      often very long and must not end up as an unreadable memo that breaks the register layout
+
+Further:
+
+- [ ] Splits, reconciliation
 - [ ] Credit card payment categories (deferred, rarely used)
 - [ ] Targets: balance, balance by date, set aside, refill ([budgeting.md](domain/budgeting.md#targets))
 - [ ] Reports (spending, net worth)
