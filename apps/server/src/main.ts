@@ -9,7 +9,9 @@ import { createScheduler } from "./bank/scheduler.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
+import { localToday } from "./lib/clock.ts";
 import { SecretBox } from "./lib/secret-box.ts";
+import { materializeAll } from "./scheduled/materialize.ts";
 import { UpdaterClient } from "./system/updater-client.ts";
 
 const config = loadConfig();
@@ -25,6 +27,9 @@ try {
   // Cosmetic: the app must start regardless; the next start retries.
   log.error({ error }, "readable bank texts backfill failed");
 }
+
+// Occurrences that came due while the server was off (ADR 0013).
+await materializeAll(db, localToday, log);
 
 const updater = config.UPDATER_URL
   ? new UpdaterClient(config.UPDATER_URL, deriveUpdaterToken(config.APP_SECRET))
@@ -45,6 +50,8 @@ try {
   log.info("bank sync scheduler started");
 } catch (error) {
   log.error({ error }, "bank sync scheduler failed to start; scheduled syncs are disabled");
+  // Without the daily pg-boss job an in-process timer enters the due scheduled transactions.
+  setInterval(() => void materializeAll(db, localToday, log), 60 * 60 * 1000).unref();
   importer = createInProcessImporter({
     db,
     secrets,

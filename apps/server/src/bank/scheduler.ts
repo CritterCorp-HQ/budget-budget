@@ -7,10 +7,15 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { bankConnections, type syncSchedule } from "../db/schema.ts";
+import { localToday } from "../lib/clock.ts";
+import { materializeDue } from "../scheduled/materialize.ts";
 import type { Importer } from "./importer.ts";
 import { type SyncDeps, type SyncOptions, syncConnection } from "./sync.ts";
 
 export const SYNC_QUEUE = "bank-sync";
+/** Enters due scheduled transactions (ADR 0013) once a day, shortly after midnight. */
+export const SCHEDULED_QUEUE = "scheduled-transactions";
+export const SCHEDULED_CRON = "2 0 * * *";
 
 type Schedule = (typeof syncSchedule.enumValues)[number];
 
@@ -98,6 +103,18 @@ export function createScheduler(
           throw new Error(outcome.run.error ?? "sync failed");
         }
       });
+
+      await boss.createQueue(SCHEDULED_QUEUE, {
+        policy: "short",
+        retryLimit: 3,
+        retryDelay: 60,
+        retryBackoff: true,
+        retryDelayMax: 3600,
+      });
+      await boss.work(SCHEDULED_QUEUE, { localConcurrency: 1 }, async () => {
+        await materializeDue(deps.db, { today: (deps.today ?? localToday)(), log: deps.log });
+      });
+      await boss.schedule(SCHEDULED_QUEUE, SCHEDULED_CRON, {}, { tz: timeZone });
 
       const connections = await deps.db.select({ id: bankConnections.id }).from(bankConnections);
       for (const { id } of connections) await reschedule(id);

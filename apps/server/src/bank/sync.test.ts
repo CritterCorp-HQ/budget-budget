@@ -6,10 +6,13 @@ import {
   bankAccounts,
   bankConnections,
   bankProviderCredentials,
+  categories,
+  categoryGroups,
   ignoredImports,
   importRuns,
   payeeRules,
   payees,
+  scheduledTransactions,
   transactions,
 } from "../db/schema.ts";
 import type { Balance, Transaction } from "../integrations/enable-banking/types.ts";
@@ -682,3 +685,243 @@ describe("routes", () => {
 
 // Keeps the unused-import linter honest about helpers used only in some tests.
 void and;
+
+describe("scheduled transactions", () => {
+  async function schedule(
+    w: World,
+    accountId: string,
+    values: Partial<typeof scheduledTransactions.$inferInsert> = {},
+  ) {
+    const nextDate = values.nextDate ?? "2026-03-10";
+    const [row] = await database.db
+      .insert(scheduledTransactions)
+      .values({
+        budgetId: w.home,
+        accountId,
+        nextDate,
+        anchorDate: nextDate,
+        frequencyUnit: "month",
+        amount: -1250,
+        ...values,
+      })
+      .returning();
+    if (!row) throw new Error("insert failed");
+    return row;
+  }
+  const syncOn = (bank: ReturnType<typeof fakeBank>, connectionId: string, today: string) =>
+    syncConnection(
+      { db: database.db, secrets, fetch: bank.fetch, appUrl: APP_URL, today: () => today },
+      connectionId,
+      { trigger: "scheduled" },
+    );
+  const reviewCount = async (w: World) =>
+    (
+      await json<{ count: number }>(
+        await w.owner.get(`/budgets/${w.home}/transactions/review-count`),
+      )
+    ).count;
+  async function category(w: World) {
+    const [group] = await database.db
+      .insert(categoryGroups)
+      .values({ budgetId: w.home, name: "Alltag" })
+      .returning({ id: categoryGroups.id });
+    const [row] = await database.db
+      .insert(categories)
+      .values({ budgetId: w.home, groupId: group?.id, name: "Essen" })
+      .returning({ id: categories.id });
+    return row?.id as string;
+  }
+
+  it("enters due occurrences before the import, which then confirms them without review", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const food = await category(w);
+    await schedule(w, account.id, { categoryId: food });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-12")]];
+
+    await syncOn(bank, connection.id, "2026-03-12");
+
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      date: "2026-03-10",
+      importId: "a",
+      cleared: "cleared",
+      approved: true,
+      fromSchedule: true,
+      categoryId: food,
+    });
+    const [next] = await database.db.select().from(scheduledTransactions);
+    expect(next?.nextDate).toBe("2026-04-10");
+    expect(await reviewCount(w)).toBe(0);
+  });
+
+  it("leaves hand-entered matches unapproved", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const food = await category(w);
+    await database.db
+      .insert(transactions)
+      .values({ accountId: account.id, date: "2026-03-09", amount: -1250, categoryId: food });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-10")]];
+    await syncOn(bank, connection.id, "2026-03-12");
+    const [row] = await txRows(account.id);
+    expect(row).toMatchObject({ importId: "a", approved: false, fromSchedule: false });
+    expect(await reviewCount(w)).toBe(1);
+  });
+
+  it("matches an occurrence the bank booked before the due date and enters it once", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const food = await category(w);
+    await schedule(w, account.id, { categoryId: food, memo: "Abo" });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-04")]];
+
+    const outcome = await syncOn(bank, connection.id, "2026-03-05");
+
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      date: "2026-03-10",
+      importId: "a",
+      cleared: "cleared",
+      approved: true,
+      fromSchedule: true,
+      memo: "Abo",
+      categoryId: food,
+    });
+    expect(rows[0]?.importData).toMatchObject({ entry_reference: "a" });
+    if (outcome.kind !== "done") throw new Error("expected done");
+    expect(outcome.run.stats).toMatchObject({ accounts: [{ imported: 0, matched: 1 }] });
+    const [advanced] = await database.db.select().from(scheduledTransactions);
+    expect(advanced?.nextDate).toBe("2026-04-10");
+    expect(await reviewCount(w)).toBe(0);
+
+    // On the due day, and the next sync, nothing is entered again.
+    await syncOn(bank, connection.id, "2026-03-10");
+    await syncOn(bank, connection.id, "2026-03-11");
+    expect(await txRows(account.id)).toHaveLength(1);
+  });
+
+  it("does not match an occurrence outside the window or with another amount", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    await schedule(w, account.id, { nextDate: "2026-03-20" });
+    await schedule(w, account.id, { nextDate: "2026-03-08", amount: -999 });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-04")]];
+    await syncOn(bank, connection.id, "2026-03-05");
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ importId: "a", approved: false, fromSchedule: false });
+    expect(await database.db.select().from(scheduledTransactions)).toHaveLength(2);
+  });
+
+  it("counts a transaction and a pending occurrence as two candidates", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    await database.db
+      .insert(transactions)
+      .values({ accountId: account.id, date: "2026-03-03", amount: -1250 });
+    await schedule(w, account.id);
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-04")]];
+    await syncOn(bank, connection.id, "2026-03-05");
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.importId === "a")).toMatchObject({ approved: false });
+    const [untouched] = await database.db.select().from(scheduledTransactions);
+    expect(untouched?.nextDate).toBe("2026-03-10");
+  });
+
+  it("matches one occurrence per import for a weekly schedule", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    await schedule(w, account.id, { nextDate: "2026-03-06", frequencyUnit: "week" });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [
+      [bookTx("a", "12.50", "2026-03-05"), bookTx("b", "12.50", "2026-03-12")],
+    ];
+    await syncOn(bank, connection.id, "2026-03-05");
+    const rows = await txRows(account.id);
+    expect(rows.map((r) => [r.date, r.importId, r.approved])).toEqual([
+      ["2026-03-06", "a", true],
+      ["2026-03-13", "b", true],
+    ]);
+  });
+
+  it("enters a recurring transfer when either side's import arrives early", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const [other] = await database.db
+      .insert(accounts)
+      .values({ budgetId: w.home, name: "Tagesgeld", type: "savings", currency: "EUR" })
+      .returning();
+    if (!other) throw new Error("insert failed");
+    // From the synced account to the other one: the import is the outgoing half.
+    await schedule(w, account.id, { transferAccountId: other.id, amount: -5000 });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "50", "2026-03-04")]];
+    await syncOn(bank, connection.id, "2026-03-05");
+    const [half] = await txRows(account.id);
+    const [counterpart] = await txRows(other.id);
+    expect(half).toMatchObject({
+      amount: -5000,
+      importId: "a",
+      cleared: "cleared",
+      approved: true,
+      fromSchedule: true,
+      transferTransactionId: counterpart?.id,
+    });
+    expect(counterpart).toMatchObject({
+      amount: 5000,
+      importId: null,
+      approved: true,
+      fromSchedule: true,
+    });
+
+    // From the other account into the synced one: the import is the incoming half.
+    await database.db.delete(scheduledTransactions);
+    await database.db.delete(transactions);
+    await schedule(w, other.id, { transferAccountId: account.id, amount: -7000 });
+    bank.state.pages["uid-1"] = [
+      [bookTx("b", "70", "2026-03-04", { credit_debit_indicator: "CRDT" })],
+    ];
+    await syncOn(bank, connection.id, "2026-03-05");
+    const [incoming] = await txRows(account.id);
+    expect(incoming).toMatchObject({
+      amount: 7000,
+      importId: "b",
+      approved: true,
+      fromSchedule: true,
+    });
+    expect(await txRows(other.id)).toHaveLength(1);
+    const [moved] = await database.db.select().from(scheduledTransactions);
+    expect(moved?.nextDate).toBe("2026-04-10");
+  });
+
+  it("keeps the sync working when entering scheduled transactions fails", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const [other] = await database.db
+      .insert(accounts)
+      .values({
+        budgetId: w.home,
+        name: "Zu",
+        type: "savings",
+        currency: "EUR",
+        closedAt: new Date(),
+      })
+      .returning();
+    await schedule(w, account.id, { transferAccountId: other?.id ?? null });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "1", "2026-03-12")]];
+    const outcome = await syncOn(bank, connection.id, "2026-03-12");
+    if (outcome.kind !== "done") throw new Error("expected done");
+    expect(outcome.run.status).toBe("succeeded");
+    expect(await txRows(account.id)).toHaveLength(1);
+  });
+});

@@ -48,3 +48,12 @@ export function findMatch<Id>(
   }
   return found;
 }
+
+/**
+ * Is the next occurrence of a schedule (ADR 0013) a candidate for an import? Occurrences up to
+ * today are entered before each sync, so only those due within the next
+ * {@link MATCH_WINDOW_DAYS} days can still be pending: the bank may book before the due date.
+ */
+export function isPendingOccurrence(nextDate: string, today: string): boolean {
+  return nextDate > today && nextDate <= addDays(today, MATCH_WINDOW_DAYS);
+}

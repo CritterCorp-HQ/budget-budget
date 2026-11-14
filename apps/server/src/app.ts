@@ -18,9 +18,11 @@ import { budgetRoutes } from "./budgets/routes.ts";
 import { categoryRoutes } from "./categories/routes.ts";
 import type { Database } from "./db/client.ts";
 import { budgetMembers, budgets, users } from "./db/schema.ts";
+import { localToday, type Today } from "./lib/clock.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
 import { ruleRoutes } from "./rules/routes.ts";
+import { scheduledTransactionRoutes } from "./scheduled/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
 import { transactionRoutes } from "./transactions/routes.ts";
 
@@ -38,6 +40,8 @@ export interface AppDeps {
   fetch: typeof fetch;
   /** Runs and schedules bank syncs; defaults to syncing in-process without a scheduler. */
   importer?: Importer | undefined;
+  /** Today's date in the container's time zone; tests pin it. */
+  today?: Today | undefined;
 }
 
 const signUpViaInvitation = z.object({
@@ -55,8 +59,9 @@ export function createApi({
   secrets,
   fetch,
   importer,
+  today = localToday,
 }: AppDeps) {
-  const bankImporter = importer ?? createInProcessImporter({ db, secrets, fetch, appUrl });
+  const bankImporter = importer ?? createInProcessImporter({ db, secrets, fetch, appUrl, today });
   const mw = authMiddleware({ auth, db });
   const { requireSession, requireInstanceOwner } = mw;
 
@@ -170,6 +175,7 @@ export function createApi({
       .route("/budgets", budgetMonthRoutes({ db, mw }))
       .route("/budgets", accountRoutes({ db, mw }))
       .route("/budgets", transactionRoutes({ db, mw }))
+      .route("/budgets", scheduledTransactionRoutes({ db, mw, today }))
       .route("/budgets", bankDetailsRoutes({ db, mw }))
       .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
       .route("/budgets", ruleRoutes({ db, mw }))

@@ -50,6 +50,13 @@
       "when": 1794648713825,
       "tag": "0006_transfers",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794650335113,
+      "tag": "0007_scheduled_transactions",
+      "breakpoints": true
     }
   ]
 }

@@ -8,8 +8,11 @@ import { createTestApp } from "./harness.ts";
 
 export const json = async <T = Record<string, unknown>>(res: Response) => (await res.json()) as T;
 
-export async function createWorld(database: Awaited<ReturnType<typeof createTestDatabase>>) {
-  const { client } = createTestApp(database.db);
+export async function createWorld(
+  database: Awaited<ReturnType<typeof createTestDatabase>>,
+  { today }: { today?: (() => string) | undefined } = {},
+) {
+  const { client } = createTestApp(database.db, { today });
   const owner = client();
   await owner.signUp("owner@example.com", "Olga");
   const home = await json<{ id: string }>(await owner.post("/budgets", { name: "Home" }));

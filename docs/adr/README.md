@@ -3,17 +3,18 @@
 Short records of decisions that are hard to reverse. Format: [template.md](template.md).
 Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 
-| #                                                         | Decision                                                | Status   |
-| --------------------------------------------------------- | ------------------------------------------------------- | -------- |
-| [0001](0001-record-architecture-decisions.md)             | Record architecture decisions                           | Accepted |
-| [0002](0002-typescript-monorepo.md)                       | TypeScript monorepo, server runs on Node type stripping | Accepted |
-| [0003](0003-postgresql.md)                                | PostgreSQL as the only datastore                        | Accepted |
-| [0004](0004-money-as-integer-minor-units.md)              | Money as integer minor units                            | Accepted |
-| [0005](0005-enable-banking-bring-your-own-application.md) | Enable Banking with the user's own application          | Accepted |
-| [0006](0006-single-process-api-and-importer.md)           | API and importer in one process, jobs via pg-boss       | Accepted |
-| [0007](0007-authentication-with-better-auth.md)           | Authentication with better-auth                         | Proposed |
-| [0008](0008-web-stack.md)                                 | Web: React SPA with Vite, TanStack, Mantine             | Accepted |
-| [0009](0009-updates-via-updater-sidecar.md)               | Updates from the admin page via an updater sidecar      | Accepted |
-| [0010](0010-budget-rules.md)                              | Budget rules: negative balances roll over, one RTA pool | Accepted |
-| [0011](0011-imported-transactions.md)                     | Imported transactions: match, apply rules, then approve | Accepted |
-| [0012](0012-transfers.md)                                 | Transfers: two linked transactions                      | Accepted |
+| #                                                         | Decision                                                    | Status   |
+| --------------------------------------------------------- | ----------------------------------------------------------- | -------- |
+| [0001](0001-record-architecture-decisions.md)             | Record architecture decisions                               | Accepted |
+| [0002](0002-typescript-monorepo.md)                       | TypeScript monorepo, server runs on Node type stripping     | Accepted |
+| [0003](0003-postgresql.md)                                | PostgreSQL as the only datastore                            | Accepted |
+| [0004](0004-money-as-integer-minor-units.md)              | Money as integer minor units                                | Accepted |
+| [0005](0005-enable-banking-bring-your-own-application.md) | Enable Banking with the user's own application              | Accepted |
+| [0006](0006-single-process-api-and-importer.md)           | API and importer in one process, jobs via pg-boss           | Accepted |
+| [0007](0007-authentication-with-better-auth.md)           | Authentication with better-auth                             | Proposed |
+| [0008](0008-web-stack.md)                                 | Web: React SPA with Vite, TanStack, Mantine                 | Accepted |
+| [0009](0009-updates-via-updater-sidecar.md)               | Updates from the admin page via an updater sidecar          | Accepted |
+| [0010](0010-budget-rules.md)                              | Budget rules: negative balances roll over, one RTA pool     | Accepted |
+| [0011](0011-imported-transactions.md)                     | Imported transactions: match, apply rules, then approve     | Accepted |
+| [0012](0012-transfers.md)                                 | Transfers: two linked transactions                          | Accepted |
+| [0013](0013-scheduled-transactions.md)                    | Scheduled transactions: entered when due, matched by import | Accepted |

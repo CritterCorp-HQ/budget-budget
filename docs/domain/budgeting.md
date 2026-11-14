@@ -20,6 +20,11 @@ punches, age your money. In practice:
 
 These rules are recorded in [ADR 0010](../adr/0010-budget-rules.md).
 
+**Scheduled transactions** ([ADR 0013](../adr/0013-scheduled-transactions.md)) don't touch the
+budget: balances, activity, available and Ready to Assign only change when an occurrence has been
+entered as a real transaction on its due date. A schedule whose date lies ahead is a forecast, not
+spending.
+
 ### Definitions
 
 For a category `c` and month `m` (all amounts in minor units):
