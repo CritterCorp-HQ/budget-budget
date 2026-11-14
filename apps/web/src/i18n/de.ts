@@ -522,6 +522,21 @@ export const de = {
       expired: "Der Bankzugriff für {{bank}} ist abgelaufen oder gestört. Der Import ruht.",
     },
   },
+  bankSync: {
+    syncNow: "Jetzt abrufen",
+    done: "Abruf abgeschlossen.",
+    failed: "Der Abruf hat nicht geklappt.",
+    cannotSync: "Dieser Zugang kann gerade nicht abgerufen werden.",
+    loadFailed: "Der Verlauf konnte nicht geladen werden.",
+    noRuns: "Noch kein Abruf.",
+    time: "Zeit",
+    trigger: "Auslöser",
+    status: "Status",
+    result: "Ergebnis",
+    stats: "{{imported}} neu, {{matched}} zugeordnet, {{skipped}} übersprungen",
+    triggers: { scheduled: "Zeitplan", manual: "Manuell", reauthorization: "Erneuerung" },
+    statuses: { running: "Läuft", succeeded: "Erfolgreich", failed: "Fehlgeschlagen" },
+  },
 };
 
 export type Translation = typeof de;

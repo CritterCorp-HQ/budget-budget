@@ -44,6 +44,9 @@ docker tag budget-budget:e2e-v1 budget-budget:e2e
 docker compose up --detach --wait
 api GET /health | grep -q '"version":"e2e-v1"'
 echo "✓ v1 is running"
+# A failing scheduler doesn't stop the app (main.ts), so check that it really started.
+wait_for "bank sync scheduler started (pg-boss)" \
+  "docker compose logs app | grep -q 'bank sync scheduler started'"
 
 # A fresh installation is open for exactly one sign-up: the owner's.
 curl -fsS localhost:3000/api/setup | jq -e '.needed == true' > /dev/null

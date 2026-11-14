@@ -43,6 +43,12 @@ export interface CreateSessionResponse {
   access: { valid_until: string };
 }
 
+/** The user's browser, sent along when a sync is triggered by the user ("Sync now"). */
+export interface PsuContext {
+  ipAddress?: string | undefined;
+  userAgent?: string | undefined;
+}
+
 export interface AmountType {
   currency: string;
   /** Decimal string, always non-negative; the sign comes from credit_debit_indicator. */
@@ -63,6 +69,9 @@ export interface Transaction {
   debtor?: { name?: string | null } | null;
   debtor_account?: { iban?: string | null } | null;
   remittance_information?: string[] | null;
+  /** Free text the bank adds; some banks put the purpose here instead of remittance_information. */
+  note?: string | null;
+  reference_number?: string | null;
 }
 
 export interface TransactionsPage {
@@ -73,8 +82,10 @@ export interface TransactionsPage {
 export interface Balance {
   name?: string;
   balance_amount: AmountType;
+  /** CLBD, ITBD, XPCD, … (ISO 20022 balance types). */
   balance_type: string;
   reference_date?: string | null;
+  last_change_date_time?: string | null;
 }
 
 /** `GET /application`: what the control panel knows about the application a token belongs to. */

@@ -10,6 +10,8 @@ import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
 import { bankConnectionRoutes } from "./bank/connections-routes.ts";
 import { bankCredentialsRoutes } from "./bank/credentials-routes.ts";
+import { createInProcessImporter, type Importer } from "./bank/importer.ts";
+import { syncRoutes } from "./bank/sync-routes.ts";
 import { budgetMonthRoutes } from "./budget-months/routes.ts";
 import { budgetRoutes } from "./budgets/routes.ts";
 import { categoryRoutes } from "./categories/routes.ts";
@@ -33,6 +35,8 @@ export interface AppDeps {
   secrets: SecretBox;
   /** For outgoing calls to Enable Banking and Healthchecks; tests inject a fake. */
   fetch: typeof fetch;
+  /** Runs and schedules bank syncs; defaults to syncing in-process without a scheduler. */
+  importer?: Importer | undefined;
 }
 
 const signUpViaInvitation = z.object({
@@ -41,7 +45,17 @@ const signUpViaInvitation = z.object({
   password: z.string().min(8).max(128),
 });
 
-export function createApi({ db, auth, appUrl, version, updater, secrets, fetch }: AppDeps) {
+export function createApi({
+  db,
+  auth,
+  appUrl,
+  version,
+  updater,
+  secrets,
+  fetch,
+  importer,
+}: AppDeps) {
+  const bankImporter = importer ?? createInProcessImporter({ db, secrets, fetch, appUrl });
   const mw = authMiddleware({ auth, db });
   const { requireSession, requireInstanceOwner } = mw;
 
@@ -158,7 +172,8 @@ export function createApi({ db, auth, appUrl, version, updater, secrets, fetch }
       .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
       .route("/budgets", ruleRoutes({ db, mw }))
       // Full paths inside: /budgets/:budgetId/bank/connections… and /bank/callback.
-      .route("/", bankConnectionRoutes({ db, appUrl, secrets, fetch, mw }))
+      .route("/", bankConnectionRoutes({ db, appUrl, secrets, fetch, importer: bankImporter, mw }))
+      .route("/budgets", syncRoutes({ db, importer: bankImporter, mw }))
   );
 }
 

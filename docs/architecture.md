@@ -29,13 +29,16 @@ pnpm workspace, TypeScript everywhere ([ADR 0002](adr/0002-typescript-monorepo.m
 apps/
   server/            API, importer, database
     src/
-      main.ts        process entry: config → migrations → HTTP (→ scheduler)
+      main.ts        process entry: config → migrations → scheduler → HTTP
       app.ts         Hono app; `createApi` defines /api routes
       api.ts         type-only export for the web client (Hono RPC)
       config.ts      environment parsing (zod)
       auth/          better-auth setup (sign-up rules), session/role middleware, invitations
       budgets/       /api/budgets: budgets, members, invitations
       categories/    /api/budgets/:id/categories, category-groups: manage, reorder, delete
+      bank/          bank import: sync.ts (one connection's sync), mapping.ts (Enable Banking →
+                     transactions), scheduler.ts (pg-boss), importer.ts (interface for routes),
+                     sync-routes.ts ("Sync now", run history), credentials.ts
       budget-months/ /api/budgets/:id/months/:month: month summary, assign, move money
       db/            Drizzle schema, client, migrations runner
       test/          test harness: real app + real migrations on PGlite

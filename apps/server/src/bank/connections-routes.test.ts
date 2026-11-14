@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { bankAccounts, bankConnections } from "../db/schema.ts";
+import { bankAccounts, bankConnections, importRuns } from "../db/schema.ts";
 import { APP_URL, createTestApp, createTestDatabase } from "../test/harness.ts";
 import { createWorld, json } from "../test/world.ts";
 
@@ -344,6 +344,12 @@ describe("re-authorization", () => {
     expect(
       s.calls.some((c) => c.method === "DELETE" && c.url.pathname === "/sessions/session-1"),
     ).toBe(true);
+    // The renewal closes the gap right away with a sync of its own.
+    const runs = await database.db
+      .select({ trigger: importRuns.trigger })
+      .from(importRuns)
+      .where(eq(importRuns.connectionId, id));
+    expect(runs.map((r) => r.trigger)).toEqual(["reauthorization"]);
 
     // Tagesgeld comes back: flag cleared.
     s.bank.accounts = [{ uid: "uid-2", iban: "DE002" }];

@@ -24,6 +24,7 @@ import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { ImportHistory, SyncNowButton } from "./import-history.tsx";
 import {
   aspspsQuery,
   type BankAccountRow,
@@ -294,7 +295,12 @@ function ConnectionCard({
 
         <MappingTable connection={connection} all={all} editable={editable} />
         <SettingsForm connection={connection} editable={editable} />
-        {/* TODO(m2-sync): render <SyncNowButton /> and <ImportHistory /> for this connection. */}
+        {editable && connection.status === "active" && (
+          <Group>
+            <SyncNowButton budgetId={budgetId} connectionId={connection.id} />
+          </Group>
+        )}
+        <ImportHistory budgetId={budgetId} connectionId={connection.id} />
       </Stack>
 
       <Modal opened={confirming} onClose={confirm.close} title={t("bankConnections.removeTitle")}>

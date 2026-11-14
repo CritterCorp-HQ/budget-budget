@@ -4,6 +4,7 @@ import type {
   Aspsp,
   Balance,
   CreateSessionResponse,
+  PsuContext,
   StartAuthorizationRequest,
   StartAuthorizationResponse,
   Transaction,
@@ -73,10 +74,14 @@ export class EnableBankingClient {
     await this.#request("DELETE", `/sessions/${encodeURIComponent(sessionId)}`);
   }
 
-  async getBalances(accountUid: string): Promise<Balance[]> {
+  async getBalances(
+    accountUid: string,
+    { psu }: { psu?: PsuContext | undefined } = {},
+  ): Promise<Balance[]> {
     const { balances } = await this.#request<{ balances: Balance[] }>(
       "GET",
       `/accounts/${encodeURIComponent(accountUid)}/balances`,
+      { headers: psuHeaders(psu) },
     );
     return balances;
   }
@@ -84,7 +89,15 @@ export class EnableBankingClient {
   /** Yields all transactions in the date range, following continuation keys. */
   async *getTransactions(
     accountUid: string,
-    { dateFrom, dateTo }: { dateFrom?: string; dateTo?: string } = {},
+    {
+      dateFrom,
+      dateTo,
+      psu,
+    }: {
+      dateFrom?: string | undefined;
+      dateTo?: string | undefined;
+      psu?: PsuContext | undefined;
+    } = {},
   ): AsyncGenerator<Transaction> {
     let continuationKey: string | undefined;
     do {
@@ -93,6 +106,7 @@ export class EnableBankingClient {
         `/accounts/${encodeURIComponent(accountUid)}/transactions`,
         {
           query: { date_from: dateFrom, date_to: dateTo, continuation_key: continuationKey },
+          headers: psuHeaders(psu),
         },
       );
       yield* page.transactions;
@@ -103,7 +117,15 @@ export class EnableBankingClient {
   async #request<T>(
     method: "GET" | "POST" | "DELETE",
     path: string,
-    { query, body }: { query?: Record<string, string | undefined>; body?: unknown } = {},
+    {
+      query,
+      body,
+      headers: extraHeaders,
+    }: {
+      query?: Record<string, string | undefined>;
+      body?: unknown;
+      headers?: Record<string, string>;
+    } = {},
   ): Promise<T> {
     const url = new URL(path, this.#baseUrl);
     for (const [key, value] of Object.entries(query ?? {})) {
@@ -112,6 +134,7 @@ export class EnableBankingClient {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${createApiToken(this.#credentials)}`,
       Accept: "application/json",
+      ...extraHeaders,
     };
     if (body !== undefined) headers["Content-Type"] = "application/json";
 
@@ -127,4 +150,15 @@ export class EnableBankingClient {
     }
     return parsed as T;
   }
+}
+
+/**
+ * Headers that mark a request as made with the user present (PSD2: such requests don't count
+ * towards the unattended-access limit of the bank).
+ */
+function psuHeaders(psu: PsuContext | undefined): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (psu?.ipAddress) headers["Psu-Ip-Address"] = psu.ipAddress;
+  if (psu?.userAgent) headers["Psu-User-Agent"] = psu.userAgent;
+  return headers;
 }
