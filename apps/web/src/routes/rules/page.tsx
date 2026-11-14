@@ -1,4 +1,359 @@
-/** Payee and category rules for imported transactions. Placeholder until built. */
+/** Payee and category rules for imported transactions (docs/domain/data-model.md#rules). */
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import {
+  ActionIcon,
+  Alert,
+  Button,
+  Card,
+  Group,
+  Modal,
+  Skeleton,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../../dnd.tsx";
+import { useFormat } from "../../i18n/format.ts";
+import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { type RuleRow, rulesQuery, useRuleMutations } from "./queries.ts";
+import { RuleDialog } from "./rule-dialog.tsx";
+
 export function RulesPage() {
-  return null;
+  const { t } = useTranslation();
+  const budgetId = useBudgetId();
+  const budget = useCurrentBudget();
+  const currency = budget?.currency ?? "EUR";
+  const canEdit = budget?.role !== "viewer";
+  const rules = useQuery(rulesQuery(budgetId));
+  const mutations = useRuleMutations(budgetId);
+  // `null`: closed, `"new"`: adding, a rule: editing it.
+  const [dialog, setDialog] = useState<RuleRow | "new" | null>(null);
+  const [deleting, setDeleting] = useState<RuleRow | null>(null);
+
+  const rows = rules.data?.rules ?? [];
+
+  return (
+    <Stack gap="lg" maw={900}>
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <Stack gap={4}>
+          <Title order={2}>{t("payeeRules.title")}</Title>
+          <Text size="sm" c="dimmed">
+            {t("payeeRules.intro")}
+          </Text>
+        </Stack>
+        {canEdit && (
+          <Button leftSection={<IconPlus size={16} />} onClick={() => setDialog("new")}>
+            {t("payeeRules.add")}
+          </Button>
+        )}
+      </Group>
+
+      {rules.isPending ? (
+        <Skeleton height={64} />
+      ) : rules.isError ? (
+        <Alert color="red">{t("payeeRules.loadFailed")}</Alert>
+      ) : rows.length === 0 ? (
+        <Text c="dimmed">{t("payeeRules.empty")}</Text>
+      ) : (
+        <SortableRules
+          rows={rows}
+          canEdit={canEdit}
+          currency={currency}
+          onReorder={mutations.reorder}
+          onEdit={setDialog}
+          onDelete={setDeleting}
+        />
+      )}
+
+      <TryRules budgetId={budgetId} currency={currency} rules={rows} />
+
+      {dialog !== null && (
+        <RuleDialog
+          key={dialog === "new" ? "new" : dialog.id}
+          budgetId={budgetId}
+          currency={currency}
+          rule={dialog === "new" ? undefined : dialog}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      <Modal
+        opened={deleting !== null}
+        onClose={() => setDeleting(null)}
+        title={t("payeeRules.deleteTitle")}
+      >
+        <Stack>
+          <Text size="sm">{t("payeeRules.deleteBody")}</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setDeleting(null)}>
+              {t("payeeRules.cancel")}
+            </Button>
+            <Button
+              color="red"
+              loading={mutations.remove.isPending}
+              onClick={async () => {
+                if (!deleting) return;
+                try {
+                  await mutations.remove.mutateAsync(deleting.id);
+                } catch {
+                  // A rule someone else already removed is gone either way; the list reloads.
+                }
+                setDeleting(null);
+              }}
+            >
+              {t("payeeRules.delete")}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </Stack>
+  );
+}
+
+/** The rule as a sentence: "Wenn Empfänger enthält „rewe“ → Empfänger „REWE“, Kategorie „Essen“". */
+function useRuleSentence(currency: string) {
+  const { t } = useTranslation();
+  const { money } = useFormat();
+  return (rule: RuleRow) => {
+    const condition = t("payeeRules.condition", {
+      field: t(`payeeRules.fields.${rule.field}`),
+      operator: t(`payeeRules.operators.${rule.operator}`),
+      value: rule.value,
+    });
+    const amount =
+      rule.amount === null
+        ? ""
+        : t("payeeRules.conditionAmount", { amount: money(rule.amount, currency) });
+    const actions = [
+      rule.setPayeeName && t("payeeRules.actionPayee", { name: rule.setPayeeName }),
+      rule.setCategoryId &&
+        t("payeeRules.actionCategory", {
+          name: rule.setCategoryName ?? t("payeeRules.unknownCategory"),
+        }),
+    ].filter(Boolean);
+    return `${condition}${amount} → ${actions.join(", ")}`;
+  };
+}
+
+function SortableRules({
+  rows,
+  canEdit,
+  currency,
+  onReorder,
+  onEdit,
+  onDelete,
+}: {
+  rows: RuleRow[];
+  canEdit: boolean;
+  currency: string;
+  onReorder: (ids: string[]) => void;
+  onEdit: (rule: RuleRow) => void;
+  onDelete: (rule: RuleRow) => void;
+}) {
+  const { t } = useTranslation();
+  const sentence = useRuleSentence(currency);
+  const sensors = useDragSensors();
+  const ids = rows.map((r) => r.id);
+  const accessibility = useDragAccessibility((id) => {
+    const index = ids.indexOf(String(id));
+    const rule = rows[index];
+    return rule ? { name: sentence(rule), position: index + 1, count: rows.length } : null;
+  });
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    const next = [...ids];
+    next.splice(to, 0, ...next.splice(from, 1));
+    onReorder(next);
+  };
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      accessibility={accessibility}
+      onDragEnd={onDragEnd}
+    >
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        <Stack gap="xs" role="list">
+          {rows.map((rule, index) => (
+            <SortableRule key={rule.id} rule={rule} canEdit={canEdit}>
+              {(handle) => (
+                <>
+                  {handle}
+                  <Text size="sm" c="dimmed" w={24} ta="right" style={{ flexShrink: 0 }}>
+                    {index + 1}
+                  </Text>
+                  <Text size="sm" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+                    {sentence(rule)}
+                  </Text>
+                  {canEdit && (
+                    <Group gap={2} wrap="nowrap">
+                      <ActionIcon
+                        variant="subtle"
+                        color="gray"
+                        aria-label={t("payeeRules.edit")}
+                        onClick={() => onEdit(rule)}
+                      >
+                        <IconPencil size={16} />
+                      </ActionIcon>
+                      <ActionIcon
+                        variant="subtle"
+                        color="red"
+                        aria-label={t("payeeRules.delete")}
+                        onClick={() => onDelete(rule)}
+                      >
+                        <IconTrash size={16} />
+                      </ActionIcon>
+                    </Group>
+                  )}
+                </>
+              )}
+            </SortableRule>
+          ))}
+        </Stack>
+      </SortableContext>
+    </DndContext>
+  );
+}
+
+function SortableRule({
+  rule,
+  canEdit,
+  children,
+}: {
+  rule: RuleRow;
+  canEdit: boolean;
+  children: (handle: React.ReactNode) => React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  const sortable = useSortableItem(rule.id, "rule", !canEdit);
+  return (
+    <Card
+      withBorder
+      padding="xs"
+      role="listitem"
+      ref={sortable.ref}
+      style={sortable.style}
+      bg="var(--mantine-color-body)"
+    >
+      <Group gap="xs" wrap="nowrap">
+        {children(
+          canEdit ? (
+            <DragHandle handle={sortable.handle} label={t("dnd.handle", { name: rule.value })} />
+          ) : null,
+        )}
+      </Group>
+    </Card>
+  );
+}
+
+/** "Testen": which rules would apply to a transaction as the bank sends it. */
+function TryRules({
+  budgetId,
+  currency,
+  rules,
+}: {
+  budgetId: string;
+  currency: string;
+  rules: RuleRow[];
+}) {
+  const { t } = useTranslation();
+  const { parseMoney } = useFormat();
+  const sentence = useRuleSentence(currency);
+  const { test } = useRuleMutations(budgetId);
+  const [payee, setPayee] = useState("");
+  const [memo, setMemo] = useState("");
+  const [amount, setAmount] = useState("");
+  const [amountError, setAmountError] = useState<string | null>(null);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    let parsed = 0;
+    if (amount.trim() !== "") {
+      try {
+        parsed = parseMoney(amount, currency);
+      } catch {
+        setAmountError(t("payeeRules.errors.amountInvalid"));
+        return;
+      }
+    }
+    setAmountError(null);
+    test.mutate({ payee, memo, amount: parsed });
+  };
+
+  const result = test.data;
+  const applied = result?.appliedRuleIds.flatMap((id) => rules.find((r) => r.id === id) ?? []);
+
+  return (
+    <Card withBorder padding="md">
+      <form onSubmit={submit}>
+        <Stack gap="sm">
+          <Stack gap={2}>
+            <Title order={3} size="h4">
+              {t("payeeRules.testTitle")}
+            </Title>
+            <Text size="sm" c="dimmed">
+              {t("payeeRules.testIntro")}
+            </Text>
+          </Stack>
+          <Group align="flex-start" grow>
+            <TextInput
+              label={t("payeeRules.testPayee")}
+              autoComplete="off"
+              value={payee}
+              onChange={(e) => setPayee(e.currentTarget.value)}
+            />
+            <TextInput
+              label={t("payeeRules.testMemo")}
+              autoComplete="off"
+              value={memo}
+              onChange={(e) => setMemo(e.currentTarget.value)}
+            />
+            <TextInput
+              label={t("payeeRules.testAmount")}
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              error={amountError}
+              onChange={(e) => setAmount(e.currentTarget.value)}
+            />
+          </Group>
+          <Group>
+            <Button type="submit" variant="light" loading={test.isPending}>
+              {t("payeeRules.test")}
+            </Button>
+          </Group>
+          {test.isError && <Alert color="red">{t("payeeRules.failed")}</Alert>}
+          {result && applied && (
+            <Alert color={applied.length > 0 ? "teal" : "gray"} aria-live="polite">
+              {applied.length === 0 ? (
+                <Text size="sm">{t("payeeRules.testNone")}</Text>
+              ) : (
+                <Stack gap={4}>
+                  <Text size="sm">
+                    {t("payeeRules.testResult", {
+                      payee: result.payeeName ?? t("payeeRules.testUnchanged"),
+                      category: result.categoryName ?? t("payeeRules.testRemembered"),
+                    })}
+                  </Text>
+                  {applied.map((rule) => (
+                    <Text key={rule.id} size="xs" c="dimmed">
+                      {sentence(rule)}
+                    </Text>
+                  ))}
+                </Stack>
+              )}
+            </Alert>
+          )}
+        </Stack>
+      </form>
+    </Card>
+  );
 }
