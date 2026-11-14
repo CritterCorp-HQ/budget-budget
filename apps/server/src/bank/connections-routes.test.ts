@@ -164,7 +164,7 @@ async function stateOf(connectionId: string) {
 }
 
 async function callback(
-  s: Setup,
+  _s: Setup,
   client: ReturnType<Setup["app"]["client"]>,
   connectionId: string,
 ) {
