@@ -306,6 +306,11 @@ export const transactions = pgTable(
      * they count as "to review" meanwhile. Entered by hand = approved.
      */
     approved: boolean().notNull().default(true),
+    /**
+     * Entered from a scheduled transaction (ADR 0013). Such a transaction stays approved when the
+     * bank import matches it. A flag, not a foreign key: it must survive the schedule's end.
+     */
+    fromSchedule: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -314,6 +319,54 @@ export const transactions = pgTable(
     index().on(t.categoryId),
     index().on(t.transferTransactionId),
     uniqueIndex().on(t.accountId, t.importId),
+  ],
+);
+
+/** `once` = a single future-dated transaction. */
+export const scheduleUnit = pgEnum("schedule_unit", ["once", "day", "week", "month", "year"]);
+
+/**
+ * Expected transactions (ADR 0013). `next_date` is the next occurrence that has not been entered
+ * yet; `anchor_date` is where the series started (or was last re-dated by the user), so that
+ * monthly and yearly series keep their day of month after short months. A finished schedule
+ * (one-off, or past its end date) is deleted.
+ */
+export const scheduledTransactions = pgTable(
+  "scheduled_transactions",
+  {
+    id: id(),
+    budgetId: uuid()
+      .notNull()
+      .references(() => budgets.id, { onDelete: "cascade" }),
+    accountId: uuid()
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    /** The other account of a recurring transfer (ADR 0012); no payee then. */
+    transferAccountId: uuid().references(() => accounts.id, { onDelete: "cascade" }),
+    nextDate: date().notNull(),
+    anchorDate: date().notNull(),
+    frequencyUnit: scheduleUnit().notNull(),
+    /** Every n units; 1 for `once`. */
+    frequencyInterval: integer().notNull().default(1),
+    /** Last date an occurrence may have (inclusive). */
+    endDate: date(),
+    /** Signed, from the point of view of `accountId`. */
+    amount: money().notNull(),
+    payeeId: uuid().references(() => payees.id, { onDelete: "set null" }),
+    categoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
+    memo: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index().on(t.budgetId),
+    index().on(t.accountId, t.nextDate),
+    index().on(t.transferAccountId),
+    check("scheduled_transactions_interval_check", sql`${t.frequencyInterval} >= 1`),
+    check(
+      "scheduled_transactions_transfer_check",
+      sql`${t.transferAccountId} is null or (${t.transferAccountId} <> ${t.accountId} and ${t.payeeId} is null)`,
+    ),
   ],
 );
 

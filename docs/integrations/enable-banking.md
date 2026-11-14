@@ -151,7 +151,8 @@ affair in the UI:
 Runs as a scheduled job per connection (see [ADR 0006](../adr/0006-single-process-api-and-importer.md)).
 
 1. Skip if the connection isn't `active` or `valid_until` has passed (mark `expired`).
-2. Ping Healthchecks `/start` (if configured).
+2. Ping Healthchecks `/start` (if configured). Enter the budget's due scheduled transactions
+   ([ADR 0013](../adr/0013-scheduled-transactions.md)), so that an import on the due day finds them.
 3. For each mapped bank account, fetch transactions from
    `max(import_from, last booked date − overlap window)` following continuation keys, and the
    balance.
@@ -166,8 +167,10 @@ Runs as a scheduled job per connection (see [ADR 0006](../adr/0006-single-proces
      date + amount + counterparty + the full remittance text. (Firefly found `transaction_id` often empty.)
    - only `status = BOOK` for now. Pending transactions are a later feature (they change id when
      booked, so they need matching).
-5. Skip import ids in `ignored_imports`; match against hand-entered transactions (transfer halves
-   included, [ADR 0012](../adr/0012-transfers.md)); apply
+5. Skip import ids in `ignored_imports`; match against hand-entered and scheduled transactions
+   (transfer halves included, [ADR 0012](../adr/0012-transfers.md)) and against the next
+   occurrences of schedules that are due within the next 10 days (the bank booked early);
+   apply
    payee/category rules, then the payee's remembered category; insert unapproved with
    `ON CONFLICT (account_id, import_id) DO NOTHING`
    ([ADR 0011](../adr/0011-imported-transactions.md)).
@@ -186,8 +189,16 @@ Code: [`apps/server/src/bank/`](../../apps/server/src/bank/) (`sync.ts`, `mappin
 - **Import ids** without `entry_reference`/`transaction_id` are `h:` + a SHA-256 of date, amount,
   counterparty, memo and the _occurrence_ of that combination in the feed, so two identical
   coffees on one day stay two transactions.
-- **Matching** follows ADR 0011. A matched row is `approved = false` and at least `cleared`
-  (reconciled stays reconciled). Each hand-entered candidate is used once per run.
+- **Matching** follows ADR 0011. A matched hand-entered row is `approved = false` and at least
+  `cleared` (reconciled stays reconciled). Each candidate is used once per run.
+- **Scheduled transactions** ([ADR 0013](../adr/0013-scheduled-transactions.md)): before the
+  accounts are synced, due occurrences of the budget's schedules are entered (errors are logged
+  and don't fail the sync). A matched transaction with `from_schedule` takes the import id and
+  becomes cleared but **stays approved**. The next occurrence of a schedule of the account (as
+  source, or as target of a recurring transfer, amount negated) due within the next 10 days is a
+  candidate too, in the same set as the entered transactions: if it is the only one that fits, it
+  is entered now (scheduled date, import id, cleared, approved) and the schedule advances;
+  otherwise (two candidates) the import is a new, unapproved transaction.
 - **Categorization:** `applyRules` over the budget's rules (by `sort_order`), then the payee's
   `last_category_id`. Imports never write `last_category_id`. Tracking accounts never get a
   category.

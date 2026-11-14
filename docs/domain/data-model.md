@@ -130,6 +130,9 @@ the budget.
   memo. The register shows memos on one line, truncated, with the full text as a tooltip.
 - `approved` is false for imported (and import-matched) transactions until the user confirms
   them ([ADR 0011](../adr/0011-imported-transactions.md)); entered by hand = approved.
+- `from_schedule` is true for transactions entered from a scheduled transaction (both halves of a
+  recurring transfer). Such a transaction stays approved when an import matches it
+  ([ADR 0013](../adr/0013-scheduled-transactions.md)).
 - `ignored_imports` remembers imported transactions the user deleted, so a sync doesn't
   re-create them.
 - **Splits** (one payment, several categories) are planned as a child table
@@ -141,7 +144,7 @@ API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
   `accountId`, `review=true` ("to review"), `q` (payee or memo, case-insensitive) and
   `limit` (default 100, max 500). Paging is keyset-based (`cursor` from `nextCursor`), so rows
   entered while scrolling neither repeat nor get skipped.
-  Every row carries `approved` and `imported` (`import_id` is set), `isTransfer` and, for transfer
+  Every row carries `approved`, `fromSchedule` and `imported` (`import_id` is set), `isTransfer` and, for transfer
   halves, `transferTransactionId`, `transferAccountId` and `transferAccountName` (the other half).
 - `GET …/:id/bank-details` (viewer): for imported transactions the parsed bank texts (purpose,
   references, counterparty name/IBAN, original text); 404 for manual or foreign transactions.
@@ -180,6 +183,41 @@ The web register keeps entry fast: the entry row at the top (Enter saves and kee
 Tab walks the fields, Esc clears, `+`/`-` change the date, `t` is today) and optimistic updates, so
 a row appears before the server has answered and is rolled back (and the entry row refilled) if the
 save fails. Lists load page by page without virtualization.
+
+## Scheduled transactions
+
+`scheduled_transactions` ([ADR 0013](../adr/0013-scheduled-transactions.md)) holds expected
+transactions per budget: `account_id` (cascade), optional `transfer_account_id` (cascade; a
+recurring transfer, no payee), `next_date` (next occurrence not entered yet), `anchor_date` (start
+of the series, keeps the day of month of monthly/yearly series), `frequency_unit`
+(`once|day|week|month|year`) with `frequency_interval` (≥ 1), `end_date` (inclusive, optional),
+signed `amount` from the point of view of `account_id`, `payee_id` and `category_id` (set null),
+`memo`. A finished schedule (one-off, past its end date) is deleted; the transactions it entered
+stay (`transactions.from_schedule`). Schedules do not affect balances or the budget until an
+occurrence is entered as a transaction.
+
+API (`/api/budgets/:budgetId/scheduled-transactions`, viewers read, editors write):
+
+- `GET` (optional `accountId`; also matches schedules whose transfer target it is) →
+  `{ scheduledTransactions }` ordered by `nextDate`, each with `accountName`, `accountClosed`,
+  `transferAccountId`/`transferAccountName`, `nextDate`, `frequency: { unit, interval }`,
+  `endDate`, `amount`, `payeeId`/`payeeName`, `categoryId`/`categoryName`, `memo`.
+- `POST` `{ accountId, date, frequency, endDate?, amount, payeeId | payeeName | transferAccountId,
+  categoryId?, memo? }` → 201 `{ schedule, entered }`. `date` is the first occurrence; occurrences
+  that are already due are entered immediately (`entered` counts them, `schedule` is null when the
+  series is over, e.g. a one-off in the past).
+- `PATCH …/:id` (same fields, all optional; `date` is the next occurrence; a new date or frequency
+  restarts the anchor day) → `{ schedule, entered }`. A category the new account combination does
+  not allow is dropped unless it was sent in the request (then 400 `category_not_allowed`).
+- `DELETE …/:id` → 204. `POST …/:id/skip` → `{ schedule }` (next occurrence, null when the series
+  ended). `POST …/:id/enter-now` → `{ schedule, transactionId }` (enters the next occurrence with
+  its scheduled date).
+- Errors as for transactions: 400 `invalid_reference` (account, category, payee, transfer target
+  of another budget), `category_not_allowed`, `payee_not_allowed`, `same_account`, 409
+  `account_closed`, 404 for unknown or foreign path ids.
+
+Due occurrences are entered by a job (startup, daily cron, before each bank sync, after
+creating/editing); see the ADR.
 
 ## Rules
 

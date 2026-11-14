@@ -85,12 +85,15 @@ export function createTestApp(
     version = "test",
     webDist,
     fetch = unexpectedFetch,
+    today,
   }: {
     updater?: UpdaterClient | undefined;
     version?: string;
     webDist?: string;
     /** Fake for outgoing HTTP (Enable Banking, Healthchecks). By default any call fails the test. */
     fetch?: typeof globalThis.fetch;
+    /** Pins today's date ("YYYY-MM-DD") for scheduled transactions. */
+    today?: (() => string) | undefined;
   } = {},
 ) {
   const auth = createAuth({
@@ -99,7 +102,17 @@ export function createTestApp(
     baseURL: APP_URL,
   });
   const secrets = new SecretBox("test-secret-test-secret-test-secret-00");
-  const app = createApp({ db, auth, appUrl: APP_URL, version, webDist, updater, secrets, fetch });
+  const app = createApp({
+    db,
+    auth,
+    appUrl: APP_URL,
+    version,
+    webDist,
+    updater,
+    secrets,
+    fetch,
+    today,
+  });
   return { app, secrets, client: () => new TestClient(app) };
 }
 

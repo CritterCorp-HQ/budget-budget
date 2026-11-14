@@ -16,13 +16,14 @@ transaction before trusting it — like YNAB's approval workflow.
   same account with the same amount, a date within ±10 days and no `import_id` yet. Exactly one
   candidate → the existing transaction takes over the `import_id` (and `import_data`) instead of a
   new row being created; its date, payee and category stay as entered. Several candidates → no
-  match (a new row, the user sorts it out). Matched transactions become unapproved so the user
-  sees the match.
+  match (a new row, the user sorts it out). Matched hand-entered transactions become unapproved so
+  the user sees the match; a match that came from a scheduled transaction stays approved
+  ([ADR 0013](0013-scheduled-transactions.md)).
 - **Categorization order** for new imported rows: payee/category rules
   ([data-model.md](../domain/data-model.md#rules)), then the payee's remembered category
   (`payees.last_category_id`), else uncategorized.
-- **Approval.** `transactions.approved` is false for imported and matched rows and true for
-  everything entered by hand. "To review" = on-budget and unapproved **or** uncategorized (a transfer half
+- **Approval.** `transactions.approved` is false for imported rows and for matched hand-entered
+  rows, and true for everything entered by hand or by a schedule. "To review" = on-budget and unapproved **or** uncategorized (a transfer half
   needs no category unless the other account is a tracking account, [ADR 0012](0012-transfers.md)). Approving is one click per row or for all visible rows; editing a row approves it.
 - **Deleting an imported row is remembered** (`ignored_imports`), so the importer's overlap window
   doesn't bring it back.

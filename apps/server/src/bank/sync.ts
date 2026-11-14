@@ -3,7 +3,15 @@
  * bank booked, de-duplicate, match against hand-entered transactions, categorize, store the bank
  * balance, write the import run and report to Healthchecks.
  */
-import { addDays, applyRules, findMatch, MATCH_WINDOW_DAYS, type Rule } from "@budget-budget/core";
+import {
+  addDays,
+  applyRules,
+  findMatch,
+  isPendingOccurrence,
+  MATCH_WINDOW_DAYS,
+  type MatchCandidate,
+  type Rule,
+} from "@budget-budget/core";
 import { and, asc, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import {
   accounts,
@@ -19,6 +27,14 @@ import type { EnableBankingClient } from "../integrations/enable-banking/client.
 import { EnableBankingError } from "../integrations/enable-banking/client.ts";
 import type { PsuContext } from "../integrations/enable-banking/types.ts";
 import { HealthcheckPinger } from "../integrations/healthchecks/healthchecks.ts";
+import { localToday, type Today } from "../lib/clock.ts";
+import {
+  advance,
+  enterOccurrence,
+  materializeDue,
+  pendingForAccount,
+  type ScheduleRow,
+} from "../scheduled/materialize.ts";
 import { payeeByName, type Tx } from "../transactions/payees.ts";
 import { type BankDeps, loadEnableBankingClient } from "./credentials.ts";
 import { chooseBalance, mapTransactions } from "./mapping.ts";
@@ -30,6 +46,11 @@ import { chooseBalance, mapTransactions } from "./mapping.ts";
  */
 export const OVERLAP_DAYS = MATCH_WINDOW_DAYS;
 
+/** What an import can be matched to: an entered transaction, or a schedule's next occurrence. */
+type MatchRef =
+  | { kind: "transaction"; id: string; fromSchedule: boolean }
+  | { kind: "occurrence"; schedule: ScheduleRow };
+
 export type ImportRun = typeof importRuns.$inferSelect;
 export type SyncTrigger = ImportRun["trigger"];
 
@@ -38,7 +59,12 @@ export interface SyncLogger {
   error(obj: object, msg: string): void;
 }
 
-export type SyncDeps = BankDeps & { appUrl: string; log?: SyncLogger | undefined };
+export type SyncDeps = BankDeps & {
+  appUrl: string;
+  log?: SyncLogger | undefined;
+  /** Today's date in the container's time zone; tests pin it. */
+  today?: Today | undefined;
+};
 
 export interface SyncOptions {
   trigger: SyncTrigger;
@@ -102,7 +128,7 @@ async function run(
   trigger: SyncTrigger,
   psu: PsuContext | undefined,
 ): Promise<SyncOutcome> {
-  const { db, appUrl, log } = deps;
+  const { db, appUrl, log, today = localToday } = deps;
   const [connection] = await db
     .select()
     .from(bankConnections)
@@ -163,6 +189,13 @@ async function run(
       )
       .orderBy(asc(accounts.sortOrder), asc(accounts.name));
 
+    // Due scheduled transactions first, so that an import on the due day finds them (ADR 0013).
+    try {
+      await materializeDue(db, { today: today(), budgetId: connection.budgetId, log });
+    } catch (scheduledError) {
+      log?.error({ error: scheduledError, connectionId }, "entering scheduled transactions failed");
+    }
+
     const errors: string[] = [];
     for (const { bankAccount, account } of mapped) {
       const accountStats: AccountStats = {
@@ -177,7 +210,7 @@ async function run(
       stats.accounts.push(accountStats);
       try {
         await syncAccount(
-          { db, client, budgetId: connection.budgetId, psu },
+          { db, client, budgetId: connection.budgetId, psu, today },
           bankAccount,
           account,
           accountStats,
@@ -236,10 +269,11 @@ interface AccountContext {
   client: EnableBankingClient;
   budgetId: string;
   psu: PsuContext | undefined;
+  today: Today;
 }
 
 async function syncAccount(
-  { db, client, budgetId, psu }: AccountContext,
+  { db, client, budgetId, psu, today }: AccountContext,
   bankAccount: typeof bankAccounts.$inferSelect,
   account: typeof accounts.$inferSelect,
   stats: AccountStats,
@@ -271,7 +305,7 @@ async function syncAccount(
 
   if (fresh.length > 0) {
     await db.transaction(async (tx) => {
-      await importTransactions(tx, budgetId, account, fresh, stats);
+      await importTransactions(tx, budgetId, account, fresh, stats, today());
     });
   }
 
@@ -290,6 +324,7 @@ async function importTransactions(
   account: typeof accounts.$inferSelect,
   fresh: ReturnType<typeof mapTransactions>["mapped"],
   stats: AccountStats,
+  today: string,
 ) {
   const importIds = fresh.map((t) => t.importId);
   const known = new Set(
@@ -322,21 +357,43 @@ async function importTransactions(
   });
   if (todo.length === 0) return;
 
-  // Hand-entered transactions an import may take over (ADR 0011), transfer halves included
-  // (ADR 0012): the import of a hand-entered transfer matches its half in that account.
+  // Transactions an import may take over (ADR 0011): hand-entered ones, transfer halves included
+  // (ADR 0012), and scheduled ones. Besides entered transactions the candidates are the next
+  // occurrences of schedules that are not due yet: the bank may book before the due date
+  // (ADR 0013). Exactly one candidate overall may match.
   const first = todo[0]?.date ?? "";
   const lastDate = todo[todo.length - 1]?.date ?? "";
-  const candidates = await tx
-    .select({ id: transactions.id, date: transactions.date, amount: transactions.amount })
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.accountId, account.id),
-        isNull(transactions.importId),
-        eq(transactions.startingBalance, false),
-        sql`${transactions.date} between ${addDays(first, -MATCH_WINDOW_DAYS)} and ${addDays(lastDate, MATCH_WINDOW_DAYS)}`,
-      ),
-    );
+  const candidates: MatchCandidate<MatchRef>[] = (
+    await tx
+      .select({
+        id: transactions.id,
+        date: transactions.date,
+        amount: transactions.amount,
+        fromSchedule: transactions.fromSchedule,
+      })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.accountId, account.id),
+          isNull(transactions.importId),
+          eq(transactions.startingBalance, false),
+          sql`${transactions.date} between ${addDays(first, -MATCH_WINDOW_DAYS)} and ${addDays(lastDate, MATCH_WINDOW_DAYS)}`,
+        ),
+      )
+  ).map(({ id, date, amount, fromSchedule }) => ({
+    id: { kind: "transaction" as const, id, fromSchedule },
+    date,
+    amount,
+  }));
+  const occurrenceCandidate = (schedule: ScheduleRow): MatchCandidate<MatchRef> => ({
+    id: { kind: "occurrence", schedule },
+    date: schedule.nextDate,
+    // The other account of a transfer sees it from its side.
+    amount: schedule.accountId === account.id ? schedule.amount : -schedule.amount,
+  });
+  for (const schedule of await pendingForAccount(tx, account.id, today)) {
+    candidates.push(occurrenceCandidate(schedule));
+  }
 
   const rules: Rule[] = await tx
     .select({
@@ -365,24 +422,47 @@ async function importTransactions(
   }
 
   for (const item of todo) {
-    const matchId = findMatch(item, candidates);
-    if (matchId !== null) {
+    const match = findMatch(item, candidates);
+    if (match !== null) {
       candidates.splice(
-        candidates.findIndex((c) => c.id === matchId),
+        candidates.findIndex((c) => c.id === match),
         1,
       );
-      await tx
-        .update(transactions)
-        .set({
-          importId: item.importId,
-          importData: item.raw,
-          approved: false,
-          cleared: sql`case when ${transactions.cleared} = 'uncleared' then 'cleared'::cleared_state else ${transactions.cleared} end`,
-          updatedAt: new Date(),
-        })
-        .where(eq(transactions.id, matchId));
-      stats.matched++;
-      continue;
+      if (match.kind === "transaction") {
+        await tx
+          .update(transactions)
+          .set({
+            importId: item.importId,
+            importData: item.raw,
+            // A scheduled transaction was expected: the import confirms it (ADR 0013). Anything
+            // else the user entered by hand shows up in the review (ADR 0011).
+            ...(!match.fromSchedule && { approved: false }),
+            cleared: sql`case when ${transactions.cleared} = 'uncleared' then 'cleared'::cleared_state else ${transactions.cleared} end`,
+            updatedAt: new Date(),
+          })
+          .where(eq(transactions.id, match.id));
+        stats.matched++;
+        continue;
+      }
+      // The bank booked before the due date: enter the occurrence now, with the import id, and
+      // move the schedule on so the due day doesn't enter it again.
+      const { schedule } = match;
+      const entered = await enterOccurrence(tx, schedule, schedule.nextDate, {
+        importId: item.importId,
+        importData: item.raw,
+        accountId: account.id,
+      });
+      const advanced = await advance(tx, schedule);
+      // A weekly schedule may have its following occurrence in the window as well.
+      if (advanced && isPendingOccurrence(advanced.nextDate, today)) {
+        candidates.push(occurrenceCandidate(advanced));
+      }
+      if (entered.imported) {
+        stats.matched++;
+        continue;
+      }
+      // The half in this account is a different import already (a linked transfer): fall through
+      // and import this one as a new transaction.
     }
 
     const outcome = applyRules(rules, {

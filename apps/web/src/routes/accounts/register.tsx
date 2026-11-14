@@ -27,6 +27,7 @@ import {
   IconCircleCheck,
   IconCircleDashed,
   IconDotsVertical,
+  IconRepeat,
   IconSearch,
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -35,6 +36,8 @@ import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useScheduledMutations } from "../scheduled/queries.ts";
+import { UpcomingScheduled } from "../scheduled/upcoming.tsx";
 import { AccountDialog } from "./account-dialog.tsx";
 import { BankDetails } from "./bank-details.tsx";
 import {
@@ -53,7 +56,7 @@ import {
   useDeleteTransaction,
   useUpdateTransaction,
 } from "./queries.ts";
-import { TransactionForm } from "./transaction-form.tsx";
+import { TransactionForm, todayIso } from "./transaction-form.tsx";
 
 export function RegisterPage() {
   const { t } = useTranslation();
@@ -93,6 +96,7 @@ export function RegisterPage() {
   const rows = useMemo(() => list.data?.pages.flatMap((p) => p.transactions) ?? [], [list.data]);
 
   const create = useCreateTransaction(budgetId);
+  const schedule = useScheduledMutations(budgetId);
   const update = useUpdateTransaction(budgetId);
   const remove = useDeleteTransaction(budgetId);
   const approve = useApproveTransactions(budgetId);
@@ -116,12 +120,30 @@ export function RegisterPage() {
   const fail = (message: string) => setProblem(message);
   const submitNew = (input: TransactionInput) => {
     setProblem(null);
-    create.mutate(input, {
-      onError: () => {
-        fail(t("transactions.saveFailed"));
-        setRestore({ nonce: Date.now(), input });
-      },
-    });
+    const onError = () => {
+      fail(t("transactions.saveFailed"));
+      setRestore({ nonce: Date.now(), input });
+    };
+    // A repetition, or a date in the future, makes a schedule (ADR 0013); the server enters the
+    // first occurrence right away when it is already due.
+    if (input.repeat || input.date > todayIso()) {
+      schedule.create.mutate(
+        {
+          accountId: input.accountId,
+          date: input.date,
+          frequency: input.repeat ?? { unit: "once", interval: 1 },
+          amount: input.amount,
+          categoryId: input.categoryId,
+          memo: input.memo,
+          ...(input.transferAccountId
+            ? { transferAccountId: input.transferAccountId }
+            : input.payeeName && { payeeName: input.payeeName }),
+        },
+        { onError },
+      );
+      return;
+    }
+    create.mutate(input, { onError });
   };
   const submitEdit = (row: TransactionRow, input: TransactionInput) => {
     setProblem(null);
@@ -261,6 +283,15 @@ export function RegisterPage() {
         <Alert color="red" withCloseButton onClose={() => setProblem(null)}>
           {problem}
         </Alert>
+      )}
+
+      {!search && !review && (
+        <UpcomingScheduled
+          budgetId={budgetId}
+          currency={currency}
+          accountId={accountId}
+          canEdit={canEdit}
+        />
       )}
 
       <Group gap="md" align="flex-end">
@@ -444,6 +475,13 @@ function TransactionLine({
         <Badge size="xs" variant="dot" color="blue" mr={6}>
           {t("approval.new")}
         </Badge>
+      )}
+      {row.fromSchedule && (
+        <Tooltip label={t("transactions.fromSchedule")}>
+          <Text span c="dimmed" mr={6} style={{ lineHeight: 1 }}>
+            <IconRepeat size={14} aria-label={t("transactions.fromSchedule")} />
+          </Text>
+        </Tooltip>
       )}
       {row.imported && <BankDetails budgetId={budgetId} transactionId={row.id} />}
     </>

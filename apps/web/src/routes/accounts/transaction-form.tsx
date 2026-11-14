@@ -10,6 +10,7 @@ import {
   Autocomplete,
   Button,
   Flex,
+  NumberInput,
   Select,
   Text,
   TextInput,
@@ -19,6 +20,15 @@ import { IconTrash } from "@tabler/icons-react";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
+import {
+  CUSTOM_UNITS,
+  type CustomUnit,
+  frequencyOf,
+  PRESETS,
+  type Preset,
+  presetOf,
+} from "../scheduled/frequency.ts";
+import { useFrequencyLabel } from "../scheduled/labels.ts";
 import type { Account, CategoryList, Payee, TransactionInput, TransactionRow } from "./queries.ts";
 
 export const todayIso = () => {
@@ -64,13 +74,18 @@ interface Fields {
   memo: string;
   outflow: string;
   inflow: string;
+  /** Repetition of a new entry (a schedule); "never" = a plain transaction. */
+  preset: Preset;
+  customInterval: string;
+  customUnit: CustomUnit;
 }
 
 type Errors = Partial<Record<"date" | "account" | "amount", string>>;
 
 export function TransactionForm(props: Props) {
   const { t } = useTranslation();
-  const { parseMoney } = useFormat();
+  const { parseMoney, calendarDate } = useFormat();
+  const frequencyLabel = useFrequencyLabel();
   const { mode, currency, accounts, transferAccounts, categories, payees, initial, restore } =
     props;
   const transferLabel = (name: string) => t("transactions.transferOption", { account: name });
@@ -85,6 +100,9 @@ export function TransactionForm(props: Props) {
     memo: "",
     outflow: "",
     inflow: "",
+    preset: "never",
+    customInterval: "1",
+    customUnit: "month",
   });
   const fromRow = (row: TransactionRow): Fields => ({
     date: row.date,
@@ -94,6 +112,9 @@ export function TransactionForm(props: Props) {
     memo: row.memo,
     outflow: row.amount < 0 ? plain(-row.amount, currency) : "",
     inflow: row.amount >= 0 ? plain(row.amount, currency) : "",
+    preset: "never",
+    customInterval: "1",
+    customUnit: "month",
   });
 
   const [fields, setFields] = useState<Fields>(() => (initial ? fromRow(initial) : blank()));
@@ -128,6 +149,13 @@ export function TransactionForm(props: Props) {
       memo: input.memo,
       outflow: input.amount < 0 ? plain(-input.amount, currency) : "",
       inflow: input.amount >= 0 ? plain(input.amount, currency) : "",
+      ...(input.repeat
+        ? (({ preset, custom }) => ({
+            preset,
+            customInterval: custom.interval,
+            customUnit: custom.unit,
+          }))(presetOf(input.repeat))
+        : { preset: "never" as const, customInterval: "1", customUnit: "month" as const }),
     });
     setCategoryTouched(true);
   }, [restoreNonce]);
@@ -225,6 +253,12 @@ export function TransactionForm(props: Props) {
       transferAccountId: transferTarget?.id ?? null,
       categoryId: categoryAllowed ? fields.categoryId : null,
       memo: fields.memo.trim(),
+      ...(mode === "new" && {
+        repeat: frequencyOf(fields.preset, {
+          interval: fields.customInterval,
+          unit: fields.customUnit,
+        }),
+      }),
     });
     if (mode === "new") reset();
   };
@@ -357,6 +391,48 @@ export function TransactionForm(props: Props) {
             set({ inflow: value, ...(value.trim() !== "" && { outflow: "" }) });
           }}
         />
+        {mode === "new" && (
+          <>
+            <Select
+              label={t("transactions.repeat")}
+              style={{ flex: "0 1 170px", minWidth: 130 }}
+              allowDeselect={false}
+              data={PRESETS.map((p) => ({
+                value: p,
+                label:
+                  p === "never"
+                    ? t("transactions.repeatNever")
+                    : p === "custom"
+                      ? t("transactions.repeatCustom")
+                      : frequencyLabel(frequencyOf(p, { interval: "1", unit: "month" })),
+              }))}
+              value={fields.preset}
+              onChange={(value) => value && set({ preset: value as Preset })}
+            />
+            {fields.preset === "custom" && (
+              <>
+                <NumberInput
+                  label={t("scheduled.every")}
+                  style={{ flex: "0 0 80px" }}
+                  min={1}
+                  max={1000}
+                  allowDecimal={false}
+                  allowNegative={false}
+                  value={fields.customInterval}
+                  onChange={(value) => set({ customInterval: String(value) })}
+                />
+                <Select
+                  label={t("scheduled.unit")}
+                  style={{ flex: "0 0 110px" }}
+                  allowDeselect={false}
+                  data={CUSTOM_UNITS.map((u) => ({ value: u, label: t(`scheduled.units.${u}`) }))}
+                  value={fields.customUnit}
+                  onChange={(value) => value && set({ customUnit: value as CustomUnit })}
+                />
+              </>
+            )}
+          </>
+        )}
         <Flex gap="xs" align="flex-end" style={{ alignSelf: "stretch" }}>
           <Button type="submit" style={{ alignSelf: "flex-end" }}>
             {mode === "new" ? t("transactions.add") : t("transactions.save")}
@@ -384,6 +460,11 @@ export function TransactionForm(props: Props) {
           )}
         </Flex>
       </Flex>
+      {mode === "new" && fields.preset === "never" && fields.date > todayIso() && (
+        <Text size="xs" c="blue" mt={6}>
+          {t("transactions.futureHint", { date: calendarDate(fields.date) })}
+        </Text>
+      )}
       {mode === "new" && (
         <Text size="xs" c="dimmed" mt={6} visibleFrom="sm">
           {t("transactions.hint")}

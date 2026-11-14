@@ -127,6 +127,7 @@ export function transactionRoutes({
     transferAccountId: counterpart.accountId,
     transferAccountName: counterpartAccount.name,
     approved: transactions.approved,
+    fromSchedule: transactions.fromSchedule,
     imported: sql<boolean>`${transactions.importId} is not null`,
   };
   const present = <T extends { memo: string | null }>({ memo, ...row }: T) => ({

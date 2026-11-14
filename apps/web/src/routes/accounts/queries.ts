@@ -15,6 +15,7 @@ import {
 import type { InferResponseType } from "hono/client";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
+import type { Repeat } from "../scheduled/frequency.ts";
 
 export type AccountList = InferResponseType<
   (typeof api.budgets)[":budgetId"]["accounts"]["$get"],
@@ -178,6 +179,8 @@ export interface TransactionInput {
   transferAccountId: string | null;
   categoryId: string | null;
   memo: string;
+  /** New entries only: repeat as a schedule (ADR 0013). A future date alone makes a one-off schedule. */
+  repeat?: Repeat | null | undefined;
 }
 
 function useRefreshAfter(budgetId: string) {
@@ -259,6 +262,7 @@ export function useCreateTransaction(budgetId: string) {
         transferAccountId: input.transferAccountId,
         transferAccountName: transferAccount?.name ?? null,
         approved: true,
+        fromSchedule: false,
         imported: false,
       };
       return editCaches(client, budgetId, (pages, filters) => {
@@ -284,7 +288,7 @@ export function useUpdateTransaction(budgetId: string) {
       id: string;
       patch: Partial<TransactionInput> & { cleared?: boolean };
     }) => {
-      const { payeeName, ...rest } = patch;
+      const { payeeName, repeat: _repeat, ...rest } = patch;
       return (
         await check(
           await api.budgets[":budgetId"].transactions[":transactionId"].$patch({
