@@ -120,7 +120,11 @@ the budget.
 - `category_id` null means uncategorized (to be reviewed).
 - `transfer_transaction_id` links the two halves of a transfer between own accounts.
 - `import_id` + `account_id` is unique: the importer's de-duplication key.
-- `import_data` keeps the raw bank payload for rules ("payee contains …") and debugging.
+- `import_data` keeps the raw bank payload for the bank details popover and debugging.
+- `memo` of an imported transaction is the readable purpose parsed from the bank's remittance
+  text (mandate reference, creditor ID etc. removed;
+  [details](../integrations/enable-banking.md#readable-bank-texts)); the user may edit it like any
+  memo. The register shows memos on one line, truncated, with the full text as a tooltip.
 - `approved` is false for imported (and import-matched) transactions until the user confirms
   them ([ADR 0011](../adr/0011-imported-transactions.md)); entered by hand = approved.
 - `ignored_imports` remembers imported transactions the user deleted, so a sync doesn't
@@ -135,6 +139,8 @@ API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
   `limit` (default 100, max 500). Paging is keyset-based (`cursor` from `nextCursor`), so rows
   entered while scrolling neither repeat nor get skipped.
   Every row carries `approved` and `imported` (`import_id` is set).
+- `GET …/:id/bank-details` (viewer): for imported transactions the parsed bank texts (purpose,
+  references, counterparty name/IBAN, original text); 404 for manual or foreign transactions.
 - `POST` / `PATCH …/:id` / `DELETE …/:id`: date, signed amount, payee, category, memo, cleared.
   **Any PATCH approves** the transaction. Deleting a transaction with an `import_id` also inserts
   `(account_id, import_id)` into `ignored_imports` (same DB transaction).
@@ -166,7 +172,9 @@ save fails. Lists load page by page without virtualization.
 
 - condition: the bank's payee name or the remittance text (memo) `contains`, `equals` or
   `starts_with` a value — case-insensitive, whitespace collapsed — optionally only for an exact
-  signed amount;
+  signed amount. For imported transactions the **memo condition matches the bank's full
+  remittance text** (including mandate reference and creditor ID), not the shortened memo
+  that is displayed;
 - actions: set the payee (e.g. "REWE SAGT DANKE 4711" → "REWE"), set the category.
 
 Rules are checked in `sort_order`; for each action the first matching rule that has it wins. A

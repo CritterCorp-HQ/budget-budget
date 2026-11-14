@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { type MinorUnits, parseDecimal } from "@budget-budget/core";
 import type { Balance, Transaction } from "../integrations/enable-banking/types.ts";
+import { parseRemittance, remittanceText } from "./remittance.ts";
 
 export interface MappedTransaction {
   importId: string;
@@ -14,7 +15,10 @@ export interface MappedTransaction {
   amount: MinorUnits;
   /** The counterparty as the bank names it; null when the bank sends none. */
   payee: string | null;
+  /** The readable purpose (Verwendungszweck) parsed from the remittance text; shown in the register. */
   memo: string | null;
+  /** The full remittance text as the bank sent it (what the memo used to be): rules match this. */
+  remittance: string | null;
   /** The transaction exactly as received, stored as `import_data`. */
   raw: Transaction;
 }
@@ -52,9 +56,18 @@ export function counterparty(tx: Transaction): string | null {
   return clean(party?.name);
 }
 
-function memoOf(tx: Transaction): string | null {
-  const remittance = clean((tx.remittance_information ?? []).join(" "));
-  return remittance ?? clean(tx.note);
+/**
+ * What the memo of an imported transaction was before readable bank texts: the whole remittance
+ * text. Still needed for import ids (they hash it), for rules, and to recognize rows whose memo
+ * the user has not edited (backfill).
+ */
+export function legacyMemo(tx: Transaction): string | null {
+  return remittanceText(tx);
+}
+
+/** The readable memo: the purpose parsed out of the remittance text. */
+export function readableMemo(tx: Transaction): string | null {
+  return parseRemittance(tx).purpose;
 }
 
 /**
@@ -98,16 +111,19 @@ export function mapTransactions(feed: readonly Transaction[]): MappingResult {
     }
     const amount = signedAmount(tx);
     const payee = counterparty(tx);
-    const memo = memoOf(tx);
-    const key = JSON.stringify([date, amount, payee, memo]);
+    // Import ids hash the full remittance text, never the readable memo: changing that would
+    // change every hash-based id and duplicate transactions on the next sync.
+    const remittance = legacyMemo(tx);
+    const key = JSON.stringify([date, amount, payee, remittance]);
     const occurrence = seen.get(key) ?? 0;
     seen.set(key, occurrence + 1);
     mapped.push({
-      importId: importIdOf(tx, date, amount, payee, memo, occurrence),
+      importId: importIdOf(tx, date, amount, payee, remittance, occurrence),
       date,
       amount,
       payee,
-      memo,
+      memo: readableMemo(tx),
+      remittance,
       raw: tx,
     });
   }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { Balance, Transaction } from "../integrations/enable-banking/types.ts";
 import { chooseBalance, mapTransactions } from "./mapping.ts";
@@ -41,6 +42,7 @@ describe("mapTransactions", () => {
       tx({ entry_reference: "b", remittance_information: null, note: "Miete" }),
     );
     expect(mapped.map((m) => m.memo)).toEqual(["Einkauf Karte 1234", "Miete"]);
+    expect(mapped.map((m) => m.remittance)).toEqual(["Einkauf Karte 1234", "Miete"]);
   });
 
   it("has no payee or memo when the bank sends none", () => {
@@ -87,6 +89,22 @@ describe("mapTransactions", () => {
     ).not.toBe(a);
     expect(map(bare({ creditor: { name: "Aldi" } })).mapped[0]?.importId).not.toBe(a);
     expect(map(bare({ remittance_information: ["x"] })).mapped[0]?.importId).not.toBe(a);
+  });
+
+  it("keeps hash-based import ids of long remittance texts unchanged", () => {
+    const lines = [
+      "EREF+ 4711-ABC MREF+ M-2023-001",
+      "CRED+ DE98ZZZ09999999999 SVWZ+ Beitrag November",
+    ];
+    const oldMemo = lines.join(" ");
+    // What the importer produced before readable bank texts: the hash over the full text.
+    const legacyId = `h:${createHash("sha256")
+      .update(JSON.stringify(["2026-03-10", -1250, "REWE Markt", oldMemo, 0]))
+      .digest("hex")
+      .slice(0, 32)}`;
+    const [m] = map(tx({ entry_reference: null, remittance_information: lines })).mapped;
+    expect(m?.importId).toBe(legacyId);
+    expect(m).toMatchObject({ memo: "Beitrag November", remittance: oldMemo });
   });
 
   it("gives identical transactions of one feed different hashes", () => {

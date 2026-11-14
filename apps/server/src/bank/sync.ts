@@ -385,7 +385,12 @@ async function importTransactions(
       continue;
     }
 
-    const outcome = applyRules(rules, { payee: item.payee, memo: item.memo, amount: item.amount });
+    const outcome = applyRules(rules, {
+      payee: item.payee,
+      // Rules were written against the full bank text, not the readable purpose.
+      memo: item.remittance,
+      amount: item.amount,
+    });
     const payeeId =
       outcome.payeeId ??
       (item.payee ? ((await payeeByName(tx, budgetId, item.payee)) ?? null) : null);
