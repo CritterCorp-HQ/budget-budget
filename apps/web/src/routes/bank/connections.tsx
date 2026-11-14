@@ -1,4 +1,608 @@
-/** Bank connections: link, map accounts, re-authorize, schedule, Healthchecks. Placeholder until built. */
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Group,
+  Loader,
+  Modal,
+  ScrollArea,
+  Select,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Title,
+  UnstyledButton,
+} from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../api.ts";
+import { useFormat } from "../../i18n/format.ts";
+import { accountsQuery } from "../accounts/queries.ts";
+import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import {
+  aspspsQuery,
+  type BankAccountRow,
+  type BankConnection,
+  bankRoot,
+  useBankConnections,
+  useBankCredentials,
+  useReauthorize,
+} from "./queries.ts";
+
+const COUNTRIES = ["DE", "AT", "CH", "NL", "FR", "ES", "IT", "BE", "LU", "IE", "PL", "DK", "SE"];
+const SCHEDULES = ["off", "daily", "twice_daily", "four_times_daily"] as const;
+const ACCOUNT_TYPES = [
+  "checking",
+  "savings",
+  "credit_card",
+  "cash",
+  "loan",
+  "investment",
+  "other",
+] as const;
+const STATUSES = ["active", "pending_authorization", "expired", "revoked", "error"] as const;
+const statusKey = (s: string) => STATUSES.find((x) => x === s) ?? "error";
+const NEW_ACCOUNT = "__new__";
+const IGNORE = "__ignore__";
+
+/** What the browser returns with after the bank redirect (`?connection=…&bankError=…`). */
+function readCallbackParams() {
+  const params = new URLSearchParams(window.location.search);
+  return { connection: params.get("connection"), error: params.get("bankError") };
+}
+
+const canEdit = (role: string | undefined) => role === "owner" || role === "editor";
+
+/** Bank connections of the budget: link, map accounts, renew access, schedule, Healthchecks. */
 export function ConnectionsSection() {
-  return null;
+  const { t } = useTranslation();
+  const budgetId = useBudgetId();
+  const budget = useCurrentBudget();
+  const credentials = useBankCredentials(budgetId);
+  const ready = Boolean(credentials.data?.credentials);
+  const connections = useBankConnections(budgetId, ready);
+  const [linkOpen, link] = useDisclosure(false);
+  const [callback, setCallback] = useState(readCallbackParams);
+  const editable = canEdit(budget?.role);
+
+  const loaded = connections.isSuccess;
+  useEffect(() => {
+    if (!callback.connection && !callback.error) return;
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [callback]);
+  useEffect(() => {
+    if (!loaded || !callback.connection) return;
+    document
+      .getElementById(`bank-connection-${callback.connection}`)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [loaded, callback.connection]);
+
+  if (credentials.isPending) return null;
+  if (!ready) {
+    return (
+      <Stack gap="xs">
+        <Title order={3}>{t("bankConnections.title")}</Title>
+        <Text c="dimmed">{t("bankConnections.needCredentials")}</Text>
+      </Stack>
+    );
+  }
+
+  return (
+    <Stack gap="md">
+      <Group justify="space-between">
+        <Title order={3}>{t("bankConnections.title")}</Title>
+        {editable && <Button onClick={link.open}>{t("bankConnections.link")}</Button>}
+      </Group>
+      {callback.error && (
+        <Alert
+          color="red"
+          withCloseButton
+          onClose={() => setCallback({ ...callback, error: null })}
+        >
+          {t("bankConnections.callbackError", {
+            reason: t(`bankConnections.callbackReasons.${callback.error}`, {
+              defaultValue: callback.error,
+            }),
+          })}
+        </Alert>
+      )}
+      {callback.connection && !callback.error && (
+        <Alert
+          color="green"
+          withCloseButton
+          onClose={() => setCallback({ ...callback, connection: null })}
+        >
+          {t("bankConnections.callbackOk")}
+        </Alert>
+      )}
+      {connections.isPending && <Loader size="sm" />}
+      {connections.isError && <Alert color="red">{t("bankConnections.loadFailed")}</Alert>}
+      {connections.data?.connections.length === 0 && (
+        <Text c="dimmed">{t("bankConnections.empty")}</Text>
+      )}
+      {connections.data?.connections.map((connection) => (
+        <ConnectionCard
+          key={connection.id}
+          connection={connection}
+          all={connections.data.connections}
+          editable={editable}
+          highlighted={callback.connection === connection.id}
+        />
+      ))}
+      <LinkModal opened={linkOpen} onClose={link.close} />
+    </Stack>
+  );
+}
+
+function LinkModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  const budgetId = useBudgetId();
+  const [country, setCountry] = useState("DE");
+  const [search, setSearch] = useState("");
+  const banks = useQuery({ ...aspspsQuery(budgetId, country), enabled: opened });
+
+  const start = useMutation({
+    mutationFn: async (bank: { name: string; country: string }) => {
+      const res = await api.budgets[":budgetId"].bank.connections.$post({
+        param: { budgetId },
+        json: { aspspName: bank.name, aspspCountry: bank.country },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      window.location.assign((await res.json()).url);
+    },
+  });
+
+  const needle = search.trim().toLowerCase();
+  const shown = (banks.data ?? []).filter((b) => b.name.toLowerCase().includes(needle));
+
+  return (
+    <Modal opened={opened} onClose={onClose} title={t("bankConnections.linkTitle")} size="lg">
+      <Stack>
+        <Select
+          label={t("bankConnections.country")}
+          data={COUNTRIES.map((c) => ({ value: c, label: c }))}
+          value={country}
+          onChange={(value) => value && setCountry(value)}
+          allowDeselect={false}
+        />
+        <TextInput
+          label={t("bankConnections.searchBank")}
+          value={search}
+          onChange={(e) => setSearch(e.currentTarget.value)}
+        />
+        {banks.isPending && <Loader size="sm" />}
+        {banks.isError && <Alert color="red">{t("bankConnections.banksFailed")}</Alert>}
+        {start.isError && <Alert color="red">{t("bankConnections.linkFailed")}</Alert>}
+        <ScrollArea.Autosize mah={360}>
+          <Stack gap={4}>
+            {shown.map((bank) => (
+              <UnstyledButton
+                key={`${bank.country}-${bank.name}`}
+                disabled={start.isPending}
+                onClick={() => start.mutate(bank)}
+                p="xs"
+              >
+                <Group wrap="nowrap">
+                  <Avatar src={bank.logo} size="sm" radius="sm">
+                    {bank.name.slice(0, 1)}
+                  </Avatar>
+                  <Text size="sm">{bank.name}</Text>
+                </Group>
+              </UnstyledButton>
+            ))}
+            {banks.isSuccess && shown.length === 0 && (
+              <Text c="dimmed" size="sm">
+                {t("bankConnections.noBanks")}
+              </Text>
+            )}
+          </Stack>
+        </ScrollArea.Autosize>
+      </Stack>
+    </Modal>
+  );
+}
+
+const statusColor: Record<string, string> = {
+  active: "green",
+  pending_authorization: "yellow",
+  expired: "red",
+  revoked: "red",
+  error: "red",
+};
+
+function ConnectionCard({
+  connection,
+  all,
+  editable,
+  highlighted,
+}: {
+  connection: BankConnection;
+  all: BankConnection[];
+  editable: boolean;
+  highlighted: boolean;
+}) {
+  const { t } = useTranslation();
+  const { date, dateTime } = useFormat();
+  const budgetId = useBudgetId();
+  const reauthorize = useReauthorize(budgetId);
+  const [confirming, confirm] = useDisclosure(false);
+  const queryClient = useQueryClient();
+
+  const remove = useMutation({
+    mutationFn: async () => {
+      const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].$delete({
+        param: { budgetId, connectionId: connection.id },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    },
+    onSuccess: async () => {
+      confirm.close();
+      await queryClient.invalidateQueries({ queryKey: bankRoot(budgetId) });
+    },
+  });
+
+  return (
+    <Card withBorder id={`bank-connection-${connection.id}`} shadow={highlighted ? "md" : "xs"}>
+      <Stack gap="md">
+        <Group justify="space-between" align="flex-start">
+          <Group>
+            <Title order={4}>{connection.aspspName}</Title>
+            <Badge color={statusColor[connection.status] ?? "gray"}>
+              {t(`bankConnections.status.${statusKey(connection.status)}`)}
+            </Badge>
+          </Group>
+          {editable && (
+            <Group>
+              {connection.status !== "pending_authorization" && (
+                <Button
+                  variant="light"
+                  loading={reauthorize.isPending}
+                  onClick={() => reauthorize.mutate(connection.id)}
+                >
+                  {t("bankConnections.renew")}
+                </Button>
+              )}
+              <Button variant="subtle" color="red" onClick={confirm.open}>
+                {t("bankConnections.remove")}
+              </Button>
+            </Group>
+          )}
+        </Group>
+        {reauthorize.isError && <Alert color="red">{t("bankConnections.linkFailed")}</Alert>}
+
+        {connection.validUntil && (
+          <Text size="sm" c={connection.status === "active" ? "dimmed" : "red"}>
+            {connection.status === "active"
+              ? t("bankConnections.validUntil", {
+                  date: date(connection.validUntil),
+                  count: connection.daysRemaining ?? 0,
+                })
+              : t("bankConnections.expiredOn", { date: date(connection.validUntil) })}
+          </Text>
+        )}
+        {connection.lastSyncedAt && (
+          <Text size="sm" c="dimmed">
+            {t("bankConnections.lastSynced", { date: dateTime(connection.lastSyncedAt) })}
+          </Text>
+        )}
+        {connection.lastError && <Alert color="red">{connection.lastError}</Alert>}
+
+        <MappingTable connection={connection} all={all} editable={editable} />
+        <SettingsForm connection={connection} editable={editable} />
+        {/* TODO(m2-sync): render <SyncNowButton /> and <ImportHistory /> for this connection. */}
+      </Stack>
+
+      <Modal opened={confirming} onClose={confirm.close} title={t("bankConnections.removeTitle")}>
+        <Stack>
+          <Text>{t("bankConnections.removeBody", { bank: connection.aspspName })}</Text>
+          {remove.isError && <Alert color="red">{t("bankConnections.failed")}</Alert>}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={confirm.close}>
+              {t("bankConnections.cancel")}
+            </Button>
+            <Button color="red" loading={remove.isPending} onClick={() => remove.mutate()}>
+              {t("bankConnections.remove")}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </Card>
+  );
+}
+
+function MappingTable({
+  connection,
+  all,
+  editable,
+}: {
+  connection: BankConnection;
+  all: BankConnection[];
+  editable: boolean;
+}) {
+  const { t } = useTranslation();
+  if (connection.bankAccounts.length === 0) return null;
+  return (
+    <Stack gap="xs">
+      <Text fw={500}>{t("bankConnections.accounts")}</Text>
+      <ScrollArea>
+        <Table verticalSpacing="xs" miw={640}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t("bankConnections.bankAccount")}</Table.Th>
+              <Table.Th>{t("bankConnections.mapTo")}</Table.Th>
+              <Table.Th>{t("bankConnections.importFrom")}</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {connection.bankAccounts.map((bankAccount) => (
+              <MappingRow
+                key={bankAccount.id}
+                connection={connection}
+                bankAccount={bankAccount}
+                mappedElsewhere={
+                  new Set(
+                    all
+                      .flatMap((c) => c.bankAccounts)
+                      .filter((b) => b.id !== bankAccount.id && b.accountId)
+                      .map((b) => b.accountId),
+                  )
+                }
+                editable={editable}
+              />
+            ))}
+          </Table.Tbody>
+        </Table>
+      </ScrollArea>
+    </Stack>
+  );
+}
+
+type MapBody =
+  | { accountId: string | null; importFrom?: string | null }
+  | { create: { name: string; type: string }; importFrom?: string | null };
+
+function MappingRow({
+  connection,
+  bankAccount,
+  mappedElsewhere,
+  editable,
+}: {
+  connection: BankConnection;
+  bankAccount: BankAccountRow;
+  mappedElsewhere: Set<string | null>;
+  editable: boolean;
+}) {
+  const { t } = useTranslation();
+  const { calendarDate } = useFormat();
+  const budgetId = useBudgetId();
+  const queryClient = useQueryClient();
+  const accounts = useQuery(accountsQuery(budgetId));
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState(bankAccount.name ?? bankAccount.iban ?? "");
+  const [newType, setNewType] = useState("checking");
+  const [importFrom, setImportFrom] = useState(bankAccount.importFrom ?? "");
+
+  const save = useMutation({
+    mutationFn: async (json: MapBody) => {
+      const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].accounts[
+        ":bankAccountId"
+      ].$put({
+        param: { budgetId, connectionId: connection.id, bankAccountId: bankAccount.id },
+        // The server validates the body; the type here is the union of both shapes.
+        json: json as never,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    },
+    onSuccess: async (_data, variables) => {
+      setCreating(false);
+      await queryClient.invalidateQueries({ queryKey: bankRoot(budgetId) });
+      if ("create" in variables) {
+        await queryClient.invalidateQueries({ queryKey: ["budgets", budgetId, "accounts"] });
+      }
+    },
+  });
+
+  // Reflect the server's default (suggestion) after mapping.
+  useEffect(() => setImportFrom(bankAccount.importFrom ?? ""), [bankAccount.importFrom]);
+
+  const options = [
+    { value: IGNORE, label: t("bankConnections.ignore") },
+    { value: NEW_ACCOUNT, label: t("bankConnections.createNew") },
+    ...(accounts.data?.accounts ?? [])
+      .filter((a) => a.id === bankAccount.accountId || !mappedElsewhere.has(a.id))
+      .map((a) => ({ value: a.id, label: a.name })),
+  ];
+
+  const onSelect = (value: string | null) => {
+    if (value === NEW_ACCOUNT) setCreating(true);
+    else if (value === IGNORE) save.mutate({ accountId: null });
+    else if (value) save.mutate({ accountId: value });
+  };
+
+  return (
+    <Table.Tr opacity={bankAccount.vanishedAt ? 0.6 : 1}>
+      <Table.Td>
+        <Text size="sm">{bankAccount.name ?? bankAccount.iban}</Text>
+        <Text size="xs" c="dimmed" ff="monospace">
+          {bankAccount.iban}
+        </Text>
+        {bankAccount.vanishedAt && (
+          <Badge color="orange" size="xs">
+            {t("bankConnections.vanished")}
+          </Badge>
+        )}
+      </Table.Td>
+      <Table.Td>
+        <Stack gap="xs">
+          <Select
+            aria-label={t("bankConnections.mapTo")}
+            data={options}
+            value={creating ? NEW_ACCOUNT : (bankAccount.accountId ?? IGNORE)}
+            onChange={onSelect}
+            disabled={!editable || save.isPending}
+            allowDeselect={false}
+            searchable
+          />
+          {creating && (
+            <Stack gap="xs">
+              <TextInput
+                aria-label={t("bankConnections.newName")}
+                value={newName}
+                onChange={(e) => setNewName(e.currentTarget.value)}
+              />
+              <Select
+                aria-label={t("bankConnections.newType")}
+                data={ACCOUNT_TYPES.map((value) => ({
+                  value,
+                  label: t(`accounts.types.${value}`),
+                }))}
+                value={newType}
+                onChange={(v) => v && setNewType(v)}
+                allowDeselect={false}
+              />
+              <Group>
+                <Button
+                  size="xs"
+                  disabled={!newName.trim()}
+                  loading={save.isPending}
+                  onClick={() => save.mutate({ create: { name: newName.trim(), type: newType } })}
+                >
+                  {t("bankConnections.create")}
+                </Button>
+                <Button size="xs" variant="default" onClick={() => setCreating(false)}>
+                  {t("bankConnections.cancel")}
+                </Button>
+              </Group>
+            </Stack>
+          )}
+          {save.isError && (
+            <Text size="xs" c="red">
+              {t("bankConnections.mapFailed")}
+            </Text>
+          )}
+        </Stack>
+      </Table.Td>
+      <Table.Td>
+        {bankAccount.accountId ? (
+          <Stack gap={2}>
+            <TextInput
+              type="date"
+              aria-label={t("bankConnections.importFrom")}
+              value={importFrom}
+              disabled={!editable}
+              onChange={(e) => setImportFrom(e.currentTarget.value)}
+              onBlur={() => {
+                if (importFrom !== (bankAccount.importFrom ?? "") && bankAccount.accountId) {
+                  save.mutate({
+                    accountId: bankAccount.accountId,
+                    importFrom: importFrom || null,
+                  });
+                }
+              }}
+            />
+            <Text size="xs" c="dimmed">
+              {bankAccount.suggestedImportFrom
+                ? t("bankConnections.suggestion", {
+                    date: calendarDate(bankAccount.suggestedImportFrom),
+                  })
+                : t("bankConnections.fromBeginning")}
+            </Text>
+          </Stack>
+        ) : (
+          <Text size="sm" c="dimmed">
+            –
+          </Text>
+        )}
+      </Table.Td>
+    </Table.Tr>
+  );
+}
+
+function SettingsForm({ connection, editable }: { connection: BankConnection; editable: boolean }) {
+  const { t } = useTranslation();
+  const budgetId = useBudgetId();
+  const queryClient = useQueryClient();
+  const [url, setUrl] = useState(connection.healthcheckUrl ?? "");
+  const [pingResult, setPingResult] = useState<"ok" | "failed" | null>(null);
+
+  const patch = useMutation({
+    mutationFn: async (json: {
+      syncSchedule?: (typeof SCHEDULES)[number];
+      healthcheckUrl?: string | null;
+    }) => {
+      const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].$patch({
+        param: { budgetId, connectionId: connection.id },
+        json,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: bankRoot(budgetId) }),
+  });
+
+  const ping = useMutation({
+    mutationFn: async () => {
+      const res = await api.budgets[":budgetId"].bank.connections[":connectionId"][
+        "test-ping"
+      ].$post({ param: { budgetId, connectionId: connection.id } });
+      setPingResult(res.ok ? "ok" : "failed");
+    },
+  });
+
+  const saved = (connection.healthcheckUrl ?? "") === url.trim();
+
+  return (
+    <Stack gap="sm">
+      <Select
+        label={t("bankConnections.schedule")}
+        description={t("bankConnections.scheduleHint")}
+        data={SCHEDULES.map((value) => ({ value, label: t(`bankConnections.schedules.${value}`) }))}
+        value={connection.syncSchedule}
+        disabled={!editable || patch.isPending}
+        allowDeselect={false}
+        onChange={(value) =>
+          value && patch.mutate({ syncSchedule: value as (typeof SCHEDULES)[number] })
+        }
+        maw={320}
+      />
+      <TextInput
+        label={t("bankConnections.healthcheck")}
+        description={t("bankConnections.healthcheckHint")}
+        placeholder="https://hc-ping.com/…"
+        value={url}
+        disabled={!editable}
+        onChange={(e) => {
+          setUrl(e.currentTarget.value);
+          setPingResult(null);
+        }}
+      />
+      {editable && (
+        <Group>
+          <Button
+            variant="default"
+            disabled={saved}
+            loading={patch.isPending}
+            onClick={() => patch.mutate({ healthcheckUrl: url.trim() || null })}
+          >
+            {t("bankConnections.save")}
+          </Button>
+          <Button
+            variant="light"
+            disabled={!saved || !connection.healthcheckUrl}
+            loading={ping.isPending}
+            onClick={() => ping.mutate()}
+          >
+            {t("bankConnections.testPing")}
+          </Button>
+          {pingResult === "ok" && <Text c="green">{t("bankConnections.pingOk")}</Text>}
+          {pingResult === "failed" && <Text c="red">{t("bankConnections.pingFailed")}</Text>}
+        </Group>
+      )}
+      {patch.isError && <Alert color="red">{t("bankConnections.failed")}</Alert>}
+    </Stack>
+  );
 }

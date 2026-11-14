@@ -16,7 +16,10 @@ Per bank connection, an optional **ping URL**, e.g.
 - `https://hc-ping.com/<ping-key>/<slug>`
 - `https://healthchecks.example.com/ping/<uuid>` (self-hosted)
 
-The UI offers a **Send test ping** button. Set the check's period in Healthchecks to match the
+The URL (http/https) is stored on the connection (`PATCH /api/budgets/:budgetId/bank/connections/:id`,
+`healthcheckUrl`). The UI offers a **Send test ping** button
+(`POST …/connections/:id/test-ping`): it sends a success ping with an explanatory body and shows
+whether Healthchecks answered, so a wrong URL is noticed right away. Set the check's period in Healthchecks to match the
 connection's sync schedule, with some grace time.
 
 ## What gets reported
