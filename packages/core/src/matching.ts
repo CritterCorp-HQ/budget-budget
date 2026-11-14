@@ -2,7 +2,7 @@
  * Matching an imported bank transaction to one the user entered by hand (ADR 0011).
  *
  * The caller passes only eligible candidates (same account, no import id yet, not a starting
- * balance, not a transfer); this decides whether exactly one of them is "the same" transaction.
+ * balance); this decides whether exactly one of them is "the same" transaction.
  */
 
 /** How far apart (in days) the entered and the booked date of one transaction may be. */

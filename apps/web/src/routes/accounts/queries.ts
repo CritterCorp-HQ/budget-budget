@@ -174,6 +174,8 @@ export interface TransactionInput {
   /** Signed minor units: negative = outflow. */
   amount: number;
   payeeName: string | null;
+  /** The other account of a transfer (instead of a payee), or null. */
+  transferAccountId: string | null;
   categoryId: string | null;
   memo: string;
 }
@@ -227,7 +229,9 @@ export function useCreateTransaction(budgetId: string) {
               cleared: false,
               categoryId: input.categoryId,
               memo: input.memo,
-              ...(input.payeeName && { payeeName: input.payeeName }),
+              ...(input.transferAccountId
+                ? { transferAccountId: input.transferAccountId }
+                : input.payeeName && { payeeName: input.payeeName }),
             },
           }),
         )
@@ -235,7 +239,10 @@ export function useCreateTransaction(budgetId: string) {
     onMutate: async (input) => {
       await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
       const account = accountInfo(client, budgetId, input.accountId);
-      const payee = findPayee(client, budgetId, input.payeeName);
+      const transferAccount = input.transferAccountId
+        ? accountInfo(client, budgetId, input.transferAccountId)
+        : undefined;
+      const payee = input.transferAccountId ? null : findPayee(client, budgetId, input.payeeName);
       const row: TransactionRow = {
         id: `pending-${crypto.randomUUID()}`,
         accountId: input.accountId,
@@ -243,11 +250,14 @@ export function useCreateTransaction(budgetId: string) {
         date: input.date,
         amount: input.amount,
         payeeId: payee?.id ?? null,
-        payeeName: payee?.name ?? input.payeeName,
+        payeeName: input.transferAccountId ? null : (payee?.name ?? input.payeeName),
         categoryId: input.categoryId,
         memo: input.memo,
         cleared: "uncleared",
-        isTransfer: false,
+        isTransfer: Boolean(input.transferAccountId),
+        transferTransactionId: null,
+        transferAccountId: input.transferAccountId,
+        transferAccountName: transferAccount?.name ?? null,
         approved: true,
         imported: false,
       };
@@ -301,8 +311,16 @@ export function useUpdateTransaction(budgetId: string) {
           const account = patch.accountId
             ? accountInfo(client, budgetId, patch.accountId)
             : undefined;
+          const transferAccount = patch.transferAccountId
+            ? accountInfo(client, budgetId, patch.transferAccountId)
+            : undefined;
           return {
             ...row,
+            ...(patch.transferAccountId !== undefined && {
+              isTransfer: patch.transferAccountId !== null,
+              transferAccountId: patch.transferAccountId,
+              transferAccountName: transferAccount?.name ?? null,
+            }),
             approved: true, // any edit confirms the row
             ...(patch.date !== undefined && { date: patch.date }),
             ...(patch.amount !== undefined && { amount: patch.amount }),
@@ -316,6 +334,7 @@ export function useUpdateTransaction(budgetId: string) {
               payeeId: payee?.id ?? null,
               payeeName: payee?.name ?? patch.payeeName,
             }),
+            ...(patch.transferAccountId && { payeeId: null, payeeName: null }),
             ...(patch.cleared !== undefined &&
               row.cleared !== "reconciled" && {
                 cleared: patch.cleared ? ("cleared" as const) : ("uncleared" as const),
@@ -326,6 +345,7 @@ export function useUpdateTransaction(budgetId: string) {
     },
     onError: (_error, _input, snapshot) => restore(client, snapshot),
     onSettled: (_data, _error, { patch }) =>
+      // A transfer also changes the other account's register and both balances (refresh covers it).
       refresh(patch.payeeName !== undefined || patch.categoryId !== undefined),
   });
 }

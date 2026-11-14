@@ -166,7 +166,8 @@ Runs as a scheduled job per connection (see [ADR 0006](../adr/0006-single-proces
      date + amount + counterparty + the full remittance text. (Firefly found `transaction_id` often empty.)
    - only `status = BOOK` for now. Pending transactions are a later feature (they change id when
      booked, so they need matching).
-5. Skip import ids in `ignored_imports`; match against hand-entered transactions; apply
+5. Skip import ids in `ignored_imports`; match against hand-entered transactions (transfer halves
+   included, [ADR 0012](../adr/0012-transfers.md)); apply
    payee/category rules, then the payee's remembered category; insert unapproved with
    `ON CONFLICT (account_id, import_id) DO NOTHING`
    ([ADR 0011](../adr/0011-imported-transactions.md)).

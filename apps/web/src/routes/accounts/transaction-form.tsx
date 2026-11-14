@@ -3,6 +3,8 @@
  * and for editing an existing transaction in place. Keyboard-first: Enter saves, Tab walks the
  * fields, Escape clears (or cancels an edit), +/− move the date.
  */
+
+import { transferCategoryAllowed } from "@budget-budget/core";
 import {
   ActionIcon,
   Autocomplete,
@@ -37,6 +39,8 @@ interface Props {
   currency: string;
   /** Accounts that can be chosen. */
   accounts: Account[];
+  /** All accounts of the budget (closed ones included): the possible targets of a transfer. */
+  transferAccounts: Account[];
   categories: CategoryList | undefined;
   payees: Payee[];
   /** Account preselected for a new entry. */
@@ -67,7 +71,9 @@ type Errors = Partial<Record<"date" | "account" | "amount", string>>;
 export function TransactionForm(props: Props) {
   const { t } = useTranslation();
   const { parseMoney } = useFormat();
-  const { mode, currency, accounts, categories, payees, initial, restore } = props;
+  const { mode, currency, accounts, transferAccounts, categories, payees, initial, restore } =
+    props;
+  const transferLabel = (name: string) => t("transactions.transferOption", { account: name });
   const payeeRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
 
@@ -83,7 +89,7 @@ export function TransactionForm(props: Props) {
   const fromRow = (row: TransactionRow): Fields => ({
     date: row.date,
     accountId: row.accountId,
-    payee: row.payeeName ?? "",
+    payee: row.isTransfer ? transferLabel(row.transferAccountName ?? "") : (row.payeeName ?? ""),
     categoryId: row.categoryId,
     memo: row.memo,
     outflow: row.amount < 0 ? plain(-row.amount, currency) : "",
@@ -111,7 +117,13 @@ export function TransactionForm(props: Props) {
     setFields({
       date: input.date,
       accountId: input.accountId,
-      payee: input.payeeName ?? "",
+      payee:
+        input.payeeName ??
+        (input.transferAccountId
+          ? transferLabel(
+              transferAccounts.find((a) => a.id === input.transferAccountId)?.name ?? "",
+            )
+          : ""),
       categoryId: input.categoryId,
       memo: input.memo,
       outflow: input.amount < 0 ? plain(-input.amount, currency) : "",
@@ -122,6 +134,25 @@ export function TransactionForm(props: Props) {
 
   const account = accounts.find((a) => a.id === fields.accountId);
   const onBudget = account?.onBudget ?? true;
+
+  // Transfer targets are offered as "Umbuchung: <account>" next to the payees; typing or picking
+  // exactly such an entry makes the transaction a transfer.
+  const transferOptions = useMemo(
+    () =>
+      transferAccounts
+        .filter(
+          (a) => a.id !== fields.accountId && (!a.closedAt || a.id === initial?.transferAccountId),
+        )
+        .map((a) => ({
+          account: a,
+          label: t("transactions.transferOption", { account: a.name }),
+        })),
+    [transferAccounts, fields.accountId, initial?.transferAccountId, t],
+  );
+  const transferTarget = transferOptions.find((o) => o.label === fields.payee)?.account;
+  const categoryAllowed = transferTarget
+    ? transferCategoryAllowed(onBudget, transferTarget.onBudget)
+    : onBudget;
 
   const categoryData = useMemo(() => {
     if (!categories) return [];
@@ -140,7 +171,15 @@ export function TransactionForm(props: Props) {
     ];
   }, [categories, fields.categoryId, t]);
 
-  const payeeNames = useMemo(() => payees.map((p) => p.name), [payees]);
+  const payeeData = useMemo(() => {
+    const names = payees.map((p) => p.name);
+    return transferOptions.length === 0
+      ? names
+      : [
+          { group: t("transactions.transfersGroup"), items: transferOptions.map((o) => o.label) },
+          { group: t("transactions.payeesGroup"), items: names },
+        ];
+  }, [payees, transferOptions, t]);
 
   const changePayee = (value: string) => {
     const known = payees.find((p) => p.name.toLowerCase() === value.trim().toLowerCase());
@@ -182,8 +221,9 @@ export function TransactionForm(props: Props) {
       accountId: fields.accountId,
       date: fields.date,
       amount: amount === 0 ? 0 : amount, // no "-0"
-      payeeName: fields.payee.trim() || null,
-      categoryId: onBudget ? fields.categoryId : null,
+      payeeName: transferTarget ? null : fields.payee.trim() || null,
+      transferAccountId: transferTarget?.id ?? null,
+      categoryId: categoryAllowed ? fields.categoryId : null,
       memo: fields.memo.trim(),
     });
     if (mode === "new") reset();
@@ -246,6 +286,8 @@ export function TransactionForm(props: Props) {
               set({
                 accountId: value ?? "",
                 ...(target && !target.onBudget && { categoryId: null }),
+                // Picking the transfer's own target as the account dissolves the transfer entry.
+                ...(transferTarget && transferTarget.id === value && { payee: "" }),
               });
             }}
           />
@@ -254,8 +296,8 @@ export function TransactionForm(props: Props) {
           ref={payeeRef}
           label={t("transactions.payee")}
           style={grow(160)}
-          data={payeeNames}
-          limit={8}
+          data={payeeData}
+          limit={10}
           autoComplete="off"
           value={fields.payee}
           onChange={changePayee}
@@ -268,11 +310,15 @@ export function TransactionForm(props: Props) {
           autoSelectOnBlur
           nothingFoundMessage={t("transactions.emptyFiltered")}
           placeholder={
-            onBudget ? t("transactions.uncategorized") : t("transactions.noCategoryNeeded")
+            categoryAllowed
+              ? t("transactions.uncategorized")
+              : onBudget
+                ? t("transactions.noCategoryForTransfer")
+                : t("transactions.noCategoryNeeded")
           }
-          disabled={!onBudget}
+          disabled={!categoryAllowed}
           data={categoryData}
-          value={onBudget ? fields.categoryId : null}
+          value={categoryAllowed ? fields.categoryId : null}
           onChange={(value) => {
             setCategoryTouched(true);
             set({ categoryId: value });

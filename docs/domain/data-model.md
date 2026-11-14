@@ -118,7 +118,10 @@ the budget.
 ## Transactions
 
 - `category_id` null means uncategorized (to be reviewed).
-- `transfer_transaction_id` links the two halves of a transfer between own accounts.
+- `transfer_transaction_id` links the two halves of a transfer between own accounts (FK to
+  `transactions.id`, `ON DELETE SET NULL`, indexed). A transfer is two transactions with opposite
+  amounts, same date and no payee ([ADR 0012](../adr/0012-transfers.md)); only the on-budget half
+  of a transfer to a tracking account carries a category.
 - `import_id` + `account_id` is unique: the importer's de-duplication key.
 - `import_data` keeps the raw bank payload for the bank details popover and debugging.
 - `memo` of an imported transaction is the readable purpose parsed from the bank's remittance
@@ -138,7 +141,8 @@ API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
   `accountId`, `review=true` ("to review"), `q` (payee or memo, case-insensitive) and
   `limit` (default 100, max 500). Paging is keyset-based (`cursor` from `nextCursor`), so rows
   entered while scrolling neither repeat nor get skipped.
-  Every row carries `approved` and `imported` (`import_id` is set).
+  Every row carries `approved` and `imported` (`import_id` is set), `isTransfer` and, for transfer
+  halves, `transferTransactionId`, `transferAccountId` and `transferAccountName` (the other half).
 - `GET …/:id/bank-details` (viewer): for imported transactions the parsed bank texts (purpose,
   references, counterparty name/IBAN, original text); 404 for manual or foreign transactions.
 - `POST` / `PATCH …/:id` / `DELETE …/:id`: date, signed amount, payee, category, memo, cleared.
@@ -148,8 +152,20 @@ API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
   rejects the whole request (400 `invalid_reference`). Answers `{ approved: n }`.
   Cleared toggles between `uncleared` and `cleared`; `reconciled` (M3) is never changed here.
   A tracking account takes no category (400 `category_not_allowed`).
-- `GET …/review-count`: transactions waiting for review, i.e. in an on-budget account, not a
-  transfer, and without category **or** not approved ([ADR 0011](../adr/0011-imported-transactions.md)).
+- **Transfers** ([ADR 0012](../adr/0012-transfers.md)): `POST` with `transferAccountId` (instead of
+  a payee) creates both halves; `PATCH` with `transferAccountId` converts a transaction or
+  retargets the transfer, with `null` it turns back into a normal transaction (the counterpart is
+  deleted if it was created by the transfer, i.e. has no `import_id`, else it stays unlinked and
+  unapproved). Date and negated amount edits are mirrored to the other half; memo, cleared,
+  approval stay per side. An existing transaction of the target account with the opposite amount
+  within ±10 days (exactly one, not a transfer, not a starting balance) is linked instead of
+  creating a counterpart. Deleting one half deletes both. Errors: 400 `same_account`,
+  `category_not_allowed` (category on an on-budget↔on-budget transfer or on the tracking half),
+  `payee_not_allowed`, `transfer_not_allowed` (starting balance), `invalid_reference` (target
+  not in the budget), 409 `account_closed` (target closed).
+- `GET …/review-count`: transactions waiting for review, i.e. in an on-budget account and not
+  approved, or without a category unless it's a transfer half whose other account is on budget
+  ([ADR 0011](../adr/0011-imported-transactions.md), [ADR 0012](../adr/0012-transfers.md)).
 - **Every id in a request is looked up within the budget.** An account, category, payee or
   transaction of another budget is rejected (400 `invalid_reference` for ids in the body, 404 for
   ids in the path).

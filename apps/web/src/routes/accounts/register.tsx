@@ -1,4 +1,6 @@
 /** The account register (`/accounts/$accountId`) and the all-accounts view (`/accounts`). */
+
+import { needsReview as needsReviewRow } from "@budget-budget/core";
 import {
   ActionIcon,
   Alert,
@@ -19,6 +21,7 @@ import {
 } from "@mantine/core";
 import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
 import {
+  IconArrowsExchange,
   IconBuildingBank,
   IconCheck,
   IconCircleCheck,
@@ -152,10 +155,14 @@ export function RegisterPage() {
 
   const renderRow = (row: TransactionRow) => {
     const rowAccount = accountById.get(row.accountId);
-    const needsReview =
-      (row.categoryId === null || !row.approved) &&
-      !row.isTransfer &&
-      (rowAccount?.onBudget ?? true);
+    const needsReview = needsReviewRow({
+      onBudget: rowAccount?.onBudget ?? true,
+      approved: row.approved,
+      categoryId: row.categoryId,
+      transfer: row.isTransfer
+        ? { otherOnBudget: accountById.get(row.transferAccountId ?? "")?.onBudget ?? true }
+        : null,
+    });
     if (editingId === row.id) {
       return (
         <Paper key={row.id} withBorder p="sm" radius="sm">
@@ -164,6 +171,7 @@ export function RegisterPage() {
             autoFocus
             currency={currency}
             accounts={rowAccount ? uniqueAccounts(selectable, rowAccount) : selectable}
+            transferAccounts={accounts.data?.accounts ?? []}
             categories={categories.data}
             payees={payees.data?.payees ?? []}
             defaultAccountId={undefined}
@@ -238,6 +246,7 @@ export function RegisterPage() {
             mode="new"
             currency={currency}
             accounts={formAccounts}
+            transferAccounts={accounts.data?.accounts ?? []}
             categories={categories.data}
             payees={payees.data?.payees ?? []}
             defaultAccountId={accountId ?? selectable[0]?.id}
@@ -439,6 +448,21 @@ function TransactionLine({
       {row.imported && <BankDetails budgetId={budgetId} transactionId={row.id} />}
     </>
   );
+  // A transfer shows its direction and the other account instead of a payee.
+  const payeeText = row.isTransfer ? (
+    <>
+      <IconArrowsExchange
+        size={14}
+        aria-hidden
+        style={{ verticalAlign: "middle", marginRight: 4 }}
+      />
+      {t(row.amount < 0 ? "transactions.transferOut" : "transactions.transferIn", {
+        account: row.transferAccountName ?? "",
+      })}
+    </>
+  ) : (
+    row.payeeName
+  );
   const category = row.categoryId ? (
     categoryName
   ) : needsReview && uncategorized ? (
@@ -460,8 +484,13 @@ function TransactionLine({
         <Table.Td {...(!row.approved && { fw: 600 })}>
           <Group gap={0} wrap="nowrap" maw={260}>
             {markers}
-            <Text span truncate inherit title={row.payeeName ?? undefined}>
-              {row.payeeName}
+            <Text
+              span
+              truncate
+              inherit
+              title={row.isTransfer ? undefined : (row.payeeName ?? undefined)}
+            >
+              {payeeText}
             </Text>
           </Group>
         </Table.Td>
@@ -496,14 +525,14 @@ function TransactionLine({
         <Box style={{ minWidth: 0 }}>
           <Text fw={row.approved ? 500 : 700} truncate>
             {markers}
-            {row.payeeName || row.memo || "–"}
+            {payeeText || row.memo || "–"}
           </Text>
           <Text size="xs" c="dimmed">
             {dateLabel}
             {showAccount && ` · ${row.accountName}`}
           </Text>
           {category && <Text size="sm">{category}</Text>}
-          {row.payeeName && row.memo && (
+          {payeeText && row.memo && (
             <Text size="xs" c="dimmed" truncate title={row.memo}>
               {row.memo}
             </Text>

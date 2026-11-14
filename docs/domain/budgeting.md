@@ -47,8 +47,10 @@ ready_to_assign(m) = Σ income up to and including m
   are categorized. The UI lists them as "to review", together with unapproved (imported) ones.
 
 Transfers between two on-budget accounts are not income or spending and carry no category.
-Transfers between an on-budget and a tracking account need a category (they leave or enter the
-budget).
+Transfers between an on-budget and a tracking account are spending (or income): the on-budget half
+takes a category (optional at entry; without one it is "to review"), the tracking half none. The
+activity query needs no special case: it sums categorized transactions of on-budget accounts, so
+only that half counts ([ADR 0012](../adr/0012-transfers.md)).
 
 The engine is `summarizeMonth` in [`packages/core/src/budget.ts`](../../packages/core/src/budget.ts).
 It takes per-month sums (the server aggregates transactions in SQL; the income category's sums
@@ -125,7 +127,7 @@ unknown id (404, or 400 `invalid_reference` for ids in a body).
 
 Month summaries aggregate in SQL (grouped, a handful of queries per request): assigned from
 `category_months`, activity from transactions in **on-budget accounts only** (tracking accounts
-are ignored). "To review" counts on-budget transactions that are not transfers and either have no category or are not approved yet (ADR 0011); `uncategorized` above only covers the money without a category, the budget screen takes the review count from `GET transactions/review-count`.
+are ignored). "To review" counts on-budget transactions that are not approved yet or have no category (ADR 0011); a transfer half needs no category unless the other account is a tracking account (ADR 0012). `uncategorized` above only covers the money without a category (same transfer exception), the budget screen takes the review count from `GET transactions/review-count`.
 
 Writes to months answer with the new month summary, writes to categories with the new category
 listing, so the UI updates without a second request. Other months' summaries become stale after
