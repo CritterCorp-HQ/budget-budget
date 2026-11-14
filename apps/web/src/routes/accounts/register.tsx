@@ -457,8 +457,8 @@ function TransactionLine({
       >
         <Table.Td>{dateLabel}</Table.Td>
         {showAccount && <Table.Td>{row.accountName}</Table.Td>}
-        <Table.Td maw={260} {...(!row.approved && { fw: 600 })}>
-          <Group gap={0} wrap="nowrap">
+        <Table.Td {...(!row.approved && { fw: 600 })}>
+          <Group gap={0} wrap="nowrap" maw={260}>
             {markers}
             <Text span truncate inherit title={row.payeeName ?? undefined}>
               {row.payeeName}
@@ -466,8 +466,8 @@ function TransactionLine({
           </Group>
         </Table.Td>
         <Table.Td>{category}</Table.Td>
-        <Table.Td c="dimmed" maw={320}>
-          <Text truncate inherit title={row.memo || undefined}>
+        <Table.Td c="dimmed">
+          <Text truncate inherit maw={320} title={row.memo || undefined}>
             {row.memo}
           </Text>
         </Table.Td>
