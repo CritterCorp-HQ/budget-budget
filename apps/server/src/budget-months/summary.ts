@@ -7,6 +7,7 @@ import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/client.ts";
 import { accounts, categories, categoryMonths, transactions } from "../db/schema.ts";
+import { withTargets } from "../targets/summary.ts";
 
 type Reader = Pick<Database, "select">;
 
@@ -88,7 +89,12 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
   }));
 
   return {
-    ...summarizeMonth({ assigned, activity, income }, month, regularIds),
+    ...(await withTargets(
+      db,
+      budgetId,
+      month,
+      summarizeMonth({ assigned, activity, income }, month, regularIds),
+    )),
     /** On-budget transactions without a category (except transfers between on-budget accounts): still to review. */
     uncategorized: { count: uncategorized?.count ?? 0, sum: uncategorized?.sum ?? 0 },
   };

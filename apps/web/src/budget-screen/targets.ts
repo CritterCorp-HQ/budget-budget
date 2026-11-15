@@ -1,0 +1,60 @@
+/** Write actions for category targets (docs/domain/budgeting.md#targets). */
+import type { MonthKey } from "@budget-budget/core";
+import { notifications } from "@mantine/notifications";
+import { useQueryClient } from "@tanstack/react-query";
+import type { InferRequestType } from "hono/client";
+import { useTranslation } from "react-i18next";
+import { api } from "../api.ts";
+import { type MonthData, monthKey, monthsKey } from "./data.ts";
+
+const budgetApi = api.budgets[":budgetId"];
+
+export type TargetView = NonNullable<MonthData["categories"][string]["target"]>;
+export type TargetInput = InferRequestType<
+  (typeof budgetApi.categories)[":categoryId"]["target"]["$put"]
+>["json"];
+
+export function useTargetActions(budgetId: string, month: MonthKey) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const reloadMonths = () => queryClient.invalidateQueries({ queryKey: monthsKey(budgetId) });
+  const failed = () => {
+    notifications.show({ color: "red", message: t("budgetScreen.actionFailed") });
+    void reloadMonths();
+  };
+
+  return {
+    /** Resolves to true on success. */
+    saveTarget: async (categoryId: string, json: TargetInput): Promise<boolean> => {
+      const res = await budgetApi.categories[":categoryId"].target.$put({
+        param: { budgetId, categoryId },
+        json,
+      });
+      if (!res.ok) return false;
+      await reloadMonths();
+      return true;
+    },
+    removeTarget: async (categoryId: string): Promise<boolean> => {
+      const res = await budgetApi.categories[":categoryId"].target.$delete({
+        param: { budgetId, categoryId },
+      });
+      // 404: already gone.
+      if (!res.ok && res.status !== 404) return false;
+      await reloadMonths();
+      return true;
+    },
+    /** Assigns what's needed to the given categories, or to all with a target. */
+    assignNeeded: async (categoryIds?: string[]) => {
+      const res = await budgetApi.months[":month"]["assign-needed"].$post({
+        param: { budgetId, month },
+        json: categoryIds ? { categoryIds } : {},
+      });
+      if (!res.ok) return failed();
+      queryClient.setQueryData(monthKey(budgetId, month), (await res.json()) as MonthData);
+      void queryClient.invalidateQueries({
+        queryKey: monthsKey(budgetId),
+        predicate: (q) => q.queryKey[3] !== month,
+      });
+    },
+  };
+}

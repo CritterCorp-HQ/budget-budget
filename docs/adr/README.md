@@ -18,3 +18,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0011](0011-imported-transactions.md)                     | Imported transactions: match, apply rules, then approve     | Accepted |
 | [0012](0012-transfers.md)                                 | Transfers: two linked transactions                          | Accepted |
 | [0013](0013-scheduled-transactions.md)                    | Scheduled transactions: entered when due, matched by import | Accepted |
+| [0015](0015-category-targets.md)                          | Category targets: one current definition per category       | Accepted |

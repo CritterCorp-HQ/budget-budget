@@ -77,7 +77,7 @@ describe("month summary", () => {
     await assign("2026-11", ids.Miete, 90000);
 
     const oct = await month("2026-10");
-    expect(oct.categories[ids.Essen]).toEqual({
+    expect(oct.categories[ids.Essen]).toMatchObject({
       assigned: 10000,
       activity: -8000,
       available: 2000,
@@ -87,13 +87,21 @@ describe("month summary", () => {
     expect(oct.readyToAssign).toBe(200000 - 105000);
 
     const nov = await month("2026-11");
-    expect(nov.categories[ids.Essen]).toEqual({
+    expect(nov.categories[ids.Essen]).toMatchObject({
       assigned: 5000,
       activity: -13000,
       available: -6000,
     });
-    expect(nov.categories[ids.Tanken]).toEqual({ assigned: 0, activity: -4000, available: -4000 });
-    expect(nov.categories[ids.Miete]).toEqual({ assigned: 90000, activity: 0, available: 90000 });
+    expect(nov.categories[ids.Tanken]).toMatchObject({
+      assigned: 0,
+      activity: -4000,
+      available: -4000,
+    });
+    expect(nov.categories[ids.Miete]).toMatchObject({
+      assigned: 90000,
+      activity: 0,
+      available: 90000,
+    });
     expect(nov.income).toBe(250000);
     expect(nov.readyToAssign).toBe(450000 - 105000);
     expect(nov.overspent).toBe(-10000);
@@ -101,7 +109,7 @@ describe("month summary", () => {
 
     // Overspending carries over negative, not deducted from RTA.
     const dec = await month("2026-12");
-    expect(dec.categories[ids.Essen]).toEqual({ assigned: 0, activity: 0, available: -6000 });
+    expect(dec.categories[ids.Essen]).toMatchObject({ assigned: 0, activity: 0, available: -6000 });
     expect(dec.readyToAssign).toBe(450000 - 105000);
   });
 
@@ -112,7 +120,11 @@ describe("month summary", () => {
     await assign("2027-02", ids.Miete, 30000);
     expect((await month("2026-11")).readyToAssign).toBe(70000);
     const feb = await month("2027-02");
-    expect(feb.categories[ids.Miete]).toEqual({ assigned: 30000, activity: 0, available: 30000 });
+    expect(feb.categories[ids.Miete]).toMatchObject({
+      assigned: 30000,
+      activity: 0,
+      available: 30000,
+    });
     // Future-dated income only counts from its month on.
     await tx(giro, "2027-05-01", 50000, ids.income);
     expect((await month("2026-11")).readyToAssign).toBe(70000);

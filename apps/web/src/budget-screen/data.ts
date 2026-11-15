@@ -20,8 +20,9 @@ export const READY_TO_ASSIGN = "ready_to_assign";
 
 const base = (budgetId: string) => ["budgets", budgetId] as const;
 const categoriesKey = (budgetId: string) => [...base(budgetId), "categories"] as const;
-const monthsKey = (budgetId: string) => [...base(budgetId), "months"] as const;
-const monthKey = (budgetId: string, month: MonthKey) => [...monthsKey(budgetId), month] as const;
+export const monthsKey = (budgetId: string) => [...base(budgetId), "months"] as const;
+export const monthKey = (budgetId: string, month: MonthKey) =>
+  [...monthsKey(budgetId), month] as const;
 
 type Success<T> = Exclude<T, { error: string }>;
 

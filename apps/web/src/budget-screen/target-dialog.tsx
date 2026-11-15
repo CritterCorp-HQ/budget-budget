@@ -1,0 +1,230 @@
+import { addMonths, isMonthKey } from "@budget-budget/core";
+import { Alert, Button, Group, Modal, NumberInput, Select, Stack, TextInput } from "@mantine/core";
+import { type FormEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useFormat } from "../i18n/format.ts";
+import { currentMonth, plainAmount } from "./data.ts";
+import type { TargetInput, TargetView } from "./targets.ts";
+
+type Type = TargetInput["type"];
+type Unit = "weeks" | "months" | "years";
+const TYPES: Type[] = ["balance", "balance_by_date", "set_aside", "refill"];
+const UNITS: Unit[] = ["weeks", "months", "years"];
+
+/** The "Ziel" editor of a category: type, amount and the fields of the type. */
+export function TargetDialog({
+  category,
+  target,
+  currency,
+  onSave,
+  onRemove,
+  onClose,
+}: {
+  category: { id: string; name: string } | null;
+  target: TargetView | null;
+  currency: string;
+  onSave: (categoryId: string, input: TargetInput) => Promise<boolean>;
+  onRemove: (categoryId: string) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Modal
+      opened={category !== null}
+      onClose={onClose}
+      title={t("targets.title", { name: category?.name ?? "" })}
+    >
+      {category && (
+        <TargetForm
+          key={category.id}
+          categoryId={category.id}
+          target={target}
+          currency={currency}
+          onSave={onSave}
+          onRemove={onRemove}
+          onClose={onClose}
+        />
+      )}
+    </Modal>
+  );
+}
+
+function TargetForm({
+  categoryId,
+  target,
+  currency,
+  onSave,
+  onRemove,
+  onClose,
+}: {
+  categoryId: string;
+  target: TargetView | null;
+  currency: string;
+  onSave: (categoryId: string, input: TargetInput) => Promise<boolean>;
+  onRemove: (categoryId: string) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const today = new Date();
+  const todayIso = `${currentMonth(today)}-${String(today.getDate()).padStart(2, "0")}`;
+
+  const [type, setType] = useState<Type>(target?.type ?? "refill");
+  const [amount, setAmount] = useState(
+    target ? plainAmount(target.amount, currency, format.locale) : "",
+  );
+  const [month, setMonth] = useState(
+    target?.type === "balance_by_date" ? target.month : addMonths(currentMonth(), 12),
+  );
+  const [unit, setUnit] = useState<Unit>(target?.type === "set_aside" ? target.unit : "months");
+  const [count, setCount] = useState<number | string>(
+    target?.type === "set_aside" || target?.type === "refill" ? target.count : 1,
+  );
+  const [due, setDue] = useState(target?.type === "set_aside" ? target.due : todayIso);
+  const [periodStart, setPeriodStart] = useState(
+    target?.type === "refill" ? target.due.slice(0, 7) : currentMonth(),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const build = (): TargetInput | string => {
+    let minor: number;
+    try {
+      minor = format.parseMoney(amount, currency);
+    } catch {
+      return t("budgetScreen.invalidAmount");
+    }
+    if (minor <= 0) return t("budgetScreen.invalidAmount");
+    const n = typeof count === "number" ? count : Number(count);
+    const needsCount = type === "set_aside" || type === "refill";
+    if (needsCount && !(Number.isInteger(n) && n >= 1)) return t("targets.invalidCount");
+    switch (type) {
+      case "balance":
+        return { type, amount: minor };
+      case "balance_by_date":
+        return isMonthKey(month) ? { type, amount: minor, month } : t("targets.invalidDate");
+      case "set_aside":
+        return /^\d{4}-\d{2}-\d{2}$/.test(due)
+          ? { type, amount: minor, unit, count: n, due }
+          : t("targets.invalidDate");
+      case "refill":
+        return isMonthKey(periodStart)
+          ? { type, amount: minor, count: n, due: `${periodStart}-01` }
+          : t("targets.invalidDate");
+    }
+  };
+
+  const run = async (action: () => Promise<boolean>) => {
+    setBusy(true);
+    const ok = await action();
+    setBusy(false);
+    if (ok) onClose();
+    else setError(t("budgetScreen.actionFailed"));
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const input = build();
+    if (typeof input === "string") return setError(input);
+    setError(null);
+    void run(() => onSave(categoryId, input));
+  };
+
+  const periodFields = (units: readonly Unit[]) => (
+    <Group gap="xs" align="flex-end" wrap="nowrap">
+      <NumberInput
+        label={t("targets.every")}
+        min={1}
+        max={520}
+        allowDecimal={false}
+        allowNegative={false}
+        value={count}
+        onChange={setCount}
+        w={90}
+      />
+      <Select
+        aria-label={t("targets.unit")}
+        allowDeselect={false}
+        data={units.map((u) => ({ value: u, label: t(`targets.units.${u}`) }))}
+        value={unit}
+        onChange={(v) => v && setUnit(v as Unit)}
+        disabled={units.length === 1}
+        style={{ flex: 1 }}
+      />
+    </Group>
+  );
+
+  return (
+    <form onSubmit={submit}>
+      <Stack gap="sm">
+        <Select
+          label={t("targets.type")}
+          allowDeselect={false}
+          data={TYPES.map((v) => ({ value: v, label: t(`targets.types.${v}`) }))}
+          value={type}
+          onChange={(v) => v && setType(v as Type)}
+        />
+        <TextInput
+          autoFocus
+          inputMode="decimal"
+          label={t("targets.amount")}
+          value={amount}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setAmount(e.currentTarget.value)}
+        />
+        {type === "balance_by_date" && (
+          <TextInput
+            type="month"
+            label={t("targets.byMonth")}
+            value={month}
+            onChange={(e) => setMonth(e.currentTarget.value as typeof month)}
+          />
+        )}
+        {type === "set_aside" && (
+          <>
+            {periodFields(UNITS)}
+            <TextInput
+              type="date"
+              label={t("targets.nextDue")}
+              value={due}
+              onChange={(e) => setDue(e.currentTarget.value)}
+            />
+          </>
+        )}
+        {type === "refill" && (
+          <>
+            {periodFields(["months"])}
+            <TextInput
+              type="month"
+              label={t("targets.periodStart")}
+              value={periodStart}
+              onChange={(e) => setPeriodStart(e.currentTarget.value)}
+            />
+          </>
+        )}
+        {error && <Alert color="red">{error}</Alert>}
+        <Group justify="space-between">
+          {target ? (
+            <Button
+              variant="subtle"
+              color="red"
+              disabled={busy}
+              onClick={() => void run(() => onRemove(categoryId))}
+            >
+              {t("targets.remove")}
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Group gap="xs">
+            <Button variant="default" onClick={onClose}>
+              {t("categories.cancel")}
+            </Button>
+            <Button type="submit" loading={busy}>
+              {t("targets.save")}
+            </Button>
+          </Group>
+        </Group>
+      </Stack>
+    </form>
+  );
+}

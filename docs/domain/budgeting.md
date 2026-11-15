@@ -106,8 +106,30 @@ For all types:
 - `needed` is reduced by what's already assigned in month `m` and is never negative.
 - Divisions round **up** to the minor unit, so following the targets never ends a cent short.
 
-Targets land with M3 ([roadmap](../roadmap.md)); storage (`category_targets`) is designed then.
-The rules above are the contract it has to fulfil.
+Details the rules leave open ([ADR 0015](../adr/0015-category-targets.md)):
+
+- "Weekly and monthly" means every weekly target (every N weeks) and a set-aside every 1 month.
+  Every N > 1 months and every yearly set-aside spread the rest over the months up to D.
+- "Assigned since the last due date" counts the months after the previous due date's month up to
+  the month before `m`. Until the first due date the first period applies.
+- The last month of balance-by-date is D itself; for months after D the whole difference is needed
+  at once. Balance targets have no monthly need; they are _funded_ when the balance is reached.
+- A refill period starts in the month of the stored date and repeats every N months (also backwards).
+
+**Storage.** `category_targets` holds one current definition per category, no history: changing a
+target recomputes `needed` for past months too (advisory only, nothing moves). Computation is
+`packages/core/src/targets.ts`; the month summary contains per category `target` (the definition
+plus `needed`, `progress` 0..1 or null, `funded`) or `null`, and `neededTotal` for the month.
+
+| Route                                  | What it does                                                                                                                                                                                                                                         |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT categories/:categoryId/target`    | Editor. Sets the target: `{ type: "balance", amount }`, `{ type: "balance_by_date", amount, month }`, `{ type: "set_aside", amount, unit: "weeks"\|"months"\|"years", count, due }`, `{ type: "refill", amount, count, due }`; income category → 404 |
+| `DELETE categories/:categoryId/target` | Editor. Removes it (204; 404 if there is none)                                                                                                                                                                                                       |
+| `POST months/:month/assign-needed`     | Editor. `{ categoryIds? }` (all with a target if omitted): adds `needed` to the month's assigned, one transaction, answers with the new summary; foreign ids → 400 `invalid_reference`                                                               |
+
+On the budget screen each category with a target shows a thin progress bar and "benötigt: X"; the
+category menu has "Ziel festlegen/ändern" and "Benötigtes zuweisen", the month header "Alles
+Benötigte zuweisen (X)".
 
 ## Budget screen and API
 

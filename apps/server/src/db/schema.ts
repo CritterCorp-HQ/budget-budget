@@ -273,6 +273,51 @@ export const categoryMonths = pgTable(
   (t) => [primaryKey({ columns: [t.categoryId, t.month] })],
 );
 
+export const targetType = pgEnum("target_type", [
+  "balance",
+  "balance_by_date",
+  "set_aside",
+  "refill",
+]);
+export const targetPeriodUnit = pgEnum("target_period_unit", ["weeks", "months", "years"]);
+
+/**
+ * The current target of a category (docs/domain/budgeting.md#targets, ADR 0015): at most one per
+ * category, no history. Which columns are set depends on `type` (enforced by the check below).
+ */
+export const categoryTargets = pgTable(
+  "category_targets",
+  {
+    categoryId: uuid()
+      .primaryKey()
+      .references(() => categories.id, { onDelete: "cascade" }),
+    type: targetType().notNull(),
+    /** Minor units, > 0: the balance to have, the amount to set aside, or the level to refill to. */
+    amount: money().notNull(),
+    /** `balance_by_date`: first day of the month by whose end the balance is wanted. */
+    targetMonth: date(),
+    /** `set_aside`: weeks, months or years; `refill`: always months. */
+    periodUnit: targetPeriodUnit(),
+    periodCount: integer(),
+    /** `set_aside`: next due date; `refill`: a date in the first month of a period. */
+    dueDate: date(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("category_targets_amount_positive", sql`${t.amount} > 0`),
+    check(
+      "category_targets_fields_match_type",
+      sql`(
+        (${t.type} = 'balance' and ${t.targetMonth} is null and ${t.periodUnit} is null and ${t.periodCount} is null and ${t.dueDate} is null)
+        or (${t.type} = 'balance_by_date' and ${t.targetMonth} is not null and ${t.periodUnit} is null and ${t.periodCount} is null and ${t.dueDate} is null)
+        or (${t.type} = 'set_aside' and ${t.targetMonth} is null and ${t.periodUnit} is not null and ${t.periodCount} >= 1 and ${t.dueDate} is not null)
+        or (${t.type} = 'refill' and ${t.targetMonth} is null and ${t.periodUnit} = 'months' and ${t.periodCount} >= 1 and ${t.dueDate} is not null)
+      )`,
+    ),
+  ],
+);
+
 // --- Transactions ------------------------------------------------------------
 
 export const payees = pgTable(
