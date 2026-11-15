@@ -4,7 +4,7 @@
  * Viewers may only dry-run, editors apply.
  */
 import { applyRules, outcomeOfRule, type Rule } from "@budget-budget/core";
-import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type authMiddleware, hasRole, type SessionEnv } from "../auth/middleware.ts";
@@ -13,6 +13,7 @@ import type { Database } from "../db/client.ts";
 import { accounts, categories, payeeRules, payees, transactions } from "../db/schema.ts";
 import type { Transaction } from "../integrations/enable-banking/types.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { hasSplits } from "../transactions/splits.ts";
 
 const body = z.object({
   scope: z.enum(["unreviewed", "all"]).default("unreviewed"),
@@ -35,7 +36,7 @@ export function ruleApplyRoutes({
 }) {
   /**
    * The same outcome an import would produce today, restricted to `ruleId` when given. Approval
-   * and the payee's remembered category are left alone; transfers, starting balances and
+   * and the payee's remembered category are left alone; transfers, splits, starting balances and
    * hand-entered transactions are not candidates; tracking accounts get no category.
    */
   async function apply(
@@ -79,6 +80,8 @@ export function ruleApplyRoutes({
             isNotNull(transactions.importData),
             isNull(transactions.transferTransactionId),
             eq(transactions.startingBalance, false),
+            // Rules never split or recategorize a split (ADR 0014).
+            sql`not ${hasSplits}`,
             scope === "unreviewed"
               ? or(
                   eq(transactions.approved, false),
