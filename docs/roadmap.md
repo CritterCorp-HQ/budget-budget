@@ -56,7 +56,7 @@ Further:
 - [ ] Splits, reconciliation
 - [ ] Credit card payment categories (deferred, rarely used)
 - [ ] Targets: balance, balance by date, set aside, refill ([budgeting.md](domain/budgeting.md#targets))
-- [ ] Reports (spending, net worth)
+- [x] Reports (spending, income vs. expense, net worth; [reports](domain/reports.md))
 - [ ] YNAB import (migrate existing budget)
 - [ ] Published Docker image (GHCR), versioned releases
 

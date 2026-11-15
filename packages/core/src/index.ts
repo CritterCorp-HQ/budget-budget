@@ -3,6 +3,8 @@ export * from "./matching.ts";
 export * from "./money.ts";
 export * from "./month.ts";
 export * from "./recurrence.ts";
+export * from "./report-presets.ts";
+export * from "./reports.ts";
 export * from "./rules.ts";
 export * from "./splits.ts";
 export * from "./targets.ts";
