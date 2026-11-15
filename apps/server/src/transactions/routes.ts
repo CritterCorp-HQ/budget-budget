@@ -5,17 +5,25 @@
  * Every id that arrives in a request (account, category, payee, transaction) is looked up
  * *within the budget* — an id of another budget is indistinguishable from one that doesn't exist.
  */
-import { transferCategoryAllowed } from "@budget-budget/core";
+import { transferCategoryAllowed, validateSplit } from "@budget-budget/core";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { accounts, categories, payees, transactions } from "../db/schema.ts";
+import { accounts, categories, payees, transactionSplits, transactions } from "../db/schema.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
 import { payeeByName, type Tx } from "./payees.ts";
+import {
+  hasSplits,
+  hasUncategorizedSplit,
+  loadSplits,
+  type ResolvedSplitLine,
+  replaceSplits,
+  resolveSplitLines,
+} from "./splits.ts";
 import {
   createTransfer,
   deleteTransaction,
@@ -28,9 +36,22 @@ import {
 
 const PAGE_SIZE = 100;
 const MAX_PAGE_SIZE = 500;
+const MAX_SPLIT_LINES = 50;
 
 const payeeName = z.string().trim().min(1).max(200);
 const memo = z.string().trim().max(1000);
+
+/** One line of a split (ADR 0014). */
+const splitLine = z
+  .object({
+    amount: minorUnits,
+    categoryId: z.uuid().nullish(),
+    memo: memo.nullish(),
+    payeeId: z.uuid().nullish(),
+    payeeName: payeeName.nullish(),
+  })
+  .refine((l) => !(l.payeeId && l.payeeName), "payeeId and payeeName are mutually exclusive");
+const splitLines = z.array(splitLine).max(MAX_SPLIT_LINES);
 
 const createTransaction = z
   .object({
@@ -43,6 +64,8 @@ const createTransaction = z
     /** The other account of a transfer (ADR 0012); excludes a payee. */
     transferAccountId: z.uuid().nullish(),
     categoryId: z.uuid().nullish(),
+    /** Several categories for one payment (ADR 0014); excludes `categoryId` and transfers. */
+    splits: splitLines.nullish(),
     memo: memo.nullish(),
     cleared: z.boolean().default(false),
   })
@@ -59,6 +82,8 @@ const updateTransaction = z
     /** A uuid makes (or retargets) a transfer, null turns a transfer back into a transaction. */
     transferAccountId: z.uuid().nullable(),
     categoryId: z.uuid().nullable(),
+    /** Lines make or replace a split, null or [] turns it back into a normal transaction. */
+    splits: splitLines.nullable(),
     memo: memo.nullable(),
     /** `true` / `false` toggle cleared; the strings are explicit (the only way to unreconcile). */
     cleared: z.union([z.boolean(), z.enum(["uncleared", "cleared"])]),
@@ -137,6 +162,17 @@ export function transactionRoutes({
     ...row,
     memo: memo ?? "",
   });
+  /** Rows with their split lines (empty for a normal transaction), fetched in one query. */
+  async function withSplits<T extends { id: string; memo: string | null }>(
+    client: Database | Tx,
+    rows: T[],
+  ) {
+    const lines = await loadSplits(
+      client,
+      rows.map((row) => row.id),
+    );
+    return rows.map((row) => ({ ...present(row), splits: lines.get(row.id) ?? [] }));
+  }
 
   const selectTransactions = (client: Database | Tx = db) =>
     client
@@ -158,7 +194,9 @@ export function transactionRoutes({
   async function mustGet(client: Database | Tx, budgetId: string, id: string) {
     const row = await getTransaction(client, budgetId, id);
     if (!row) throw new Error(`transaction ${id} vanished`);
-    return present(row);
+    const [presented] = await withSplits(client, [row]);
+    if (!presented) throw new Error(`transaction ${id} vanished`);
+    return presented;
   }
 
   /** Reference checks shared by create and update. Returns the field that doesn't belong. */
@@ -232,7 +270,13 @@ export function transactionRoutes({
       if (review === "true") conditions.push(needsReview);
       if (q) {
         const pattern = `%${escapeLike(q)}%`;
-        conditions.push(or(ilike(payees.name, pattern), ilike(transactions.memo, pattern)));
+        conditions.push(
+          or(
+            ilike(payees.name, pattern),
+            ilike(transactions.memo, pattern),
+            sql`exists (select 1 from ${transactionSplits} where ${transactionSplits.transactionId} = ${transactions.id} and ${transactionSplits.memo} ilike ${pattern})`,
+          ),
+        );
       }
       if (cursor) {
         const parsed = decodeCursor(cursor);
@@ -256,7 +300,10 @@ export function transactionRoutes({
       const page = rows.slice(0, limit);
       const last = rows.length > limit ? page.at(-1) : undefined;
       return c.json({
-        transactions: page.map(({ createdAtKey: _key, ...row }) => present(row)),
+        transactions: await withSplits(
+          db,
+          page.map(({ createdAtKey: _key, ...row }) => row),
+        ),
         nextCursor: last ? encodeCursor([last.date, last.createdAtKey, last.id]) : null,
       });
     })
@@ -269,7 +316,11 @@ export function transactionRoutes({
         const input = c.req.valid("json");
         const result = await db
           .transaction(async (tx) => {
+            const splitInput = input.splits ?? [];
             if (input.transferAccountId) {
+              if (splitInput.length > 0) {
+                return { failure: { error: "split_not_allowed" as const }, status: 400 as const };
+              }
               const { id } = await createTransfer(tx, budgetId, {
                 accountId: input.accountId,
                 targetAccountId: input.transferAccountId,
@@ -294,6 +345,19 @@ export function transactionRoutes({
             if (input.categoryId && !checked.accountOnBudget) {
               return { failure: { error: "category_not_allowed" as const }, status: 400 as const };
             }
+            let lines: ResolvedSplitLine[] = [];
+            if (splitInput.length > 0) {
+              if (input.categoryId || !checked.accountOnBudget) {
+                return { failure: { error: "split_not_allowed" as const }, status: 400 as const };
+              }
+              if (validateSplit(input.amount, splitInput) !== null) {
+                return { failure: { error: "splits_mismatch" as const }, status: 400 as const };
+              }
+              const resolved = await resolveSplitLines(tx, budgetId, splitInput);
+              if (!resolved.ok)
+                return { failure: invalidReference(resolved.field), status: 400 as const };
+              lines = resolved.lines;
+            }
             const payeeId = input.payeeName
               ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
               : (input.payeeId ?? null);
@@ -310,6 +374,7 @@ export function transactionRoutes({
               })
               .returning({ id: transactions.id });
             if (!created) throw new Error("transaction insert returned nothing");
+            await replaceSplits(tx, created.id, lines);
             await rememberCategory(tx, payeeId, input.categoryId ?? null);
             return { transaction: await mustGet(tx, budgetId, created.id) };
           })
@@ -379,6 +444,31 @@ export function transactionRoutes({
                   : existing.payeeId;
             let categoryId =
               input.categoryId !== undefined ? input.categoryId : existing.categoryId;
+            // Split lines (ADR 0014): undefined keeps them, null or [] removes them.
+            const wasSplit = (await loadSplits(tx, [existing.id])).has(existing.id);
+            const newLines = input.splits === undefined ? undefined : (input.splits ?? []);
+            const staysSplit = newLines === undefined ? wasSplit : newLines.length > 0;
+            const amount = input.amount ?? existing.amount;
+            let resolvedLines: ResolvedSplitLine[] | undefined;
+            if (staysSplit) {
+              if (isTransfer || input.categoryId) {
+                return { failure: { error: "split_not_allowed" as const }, status: 400 as const };
+              }
+              // New amount, old lines: the lines would no longer add up.
+              if (newLines === undefined && amount !== existing.amount) {
+                return { failure: { error: "splits_mismatch" as const }, status: 400 as const };
+              }
+              if (newLines !== undefined) {
+                if (validateSplit(amount, newLines) !== null) {
+                  return { failure: { error: "splits_mismatch" as const }, status: 400 as const };
+                }
+                const resolved = await resolveSplitLines(tx, budgetId, newLines);
+                if (!resolved.ok)
+                  return { failure: invalidReference(resolved.field), status: 400 as const };
+                resolvedLines = resolved.lines;
+              }
+              categoryId = null;
+            }
             const checked = await checkReferences(tx, budgetId, { accountId, categoryId, payeeId });
             if (!checked.ok)
               return { failure: invalidReference(checked.field), status: 400 as const };
@@ -415,6 +505,9 @@ export function transactionRoutes({
             } else if (categoryId && !checked.accountOnBudget) {
               return { failure: { error: "category_not_allowed" as const }, status: 400 as const };
             }
+            if (staysSplit && !checked.accountOnBudget) {
+              return { failure: { error: "split_not_allowed" as const }, status: 400 as const };
+            }
 
             if (wasTransfer && !keepsLink && existing.transferTransactionId) {
               await unlinkTransfer(tx, {
@@ -437,6 +530,8 @@ export function transactionRoutes({
                 ...(newCleared !== undefined && { cleared: newCleared }),
               })
               .where(eq(transactions.id, existing.id));
+            if (resolvedLines) await replaceSplits(tx, existing.id, resolvedLines);
+            else if (wasSplit && !staysSplit) await replaceSplits(tx, existing.id, []);
             if (keepsLink && existing.transferTransactionId) {
               // Both halves change together: date and (negated) amount; memo stays per side.
               await tx
@@ -454,7 +549,7 @@ export function transactionRoutes({
             } else if (isTransfer && target) {
               await linkTransfer(tx, budgetId, existing.id, target);
             }
-            if (!isTransfer) await rememberCategory(tx, payeeId, categoryId);
+            if (!isTransfer && !staysSplit) await rememberCategory(tx, payeeId, categoryId);
             return { transaction: await mustGet(tx, budgetId, existing.id) };
           })
           .catch(rejected);
@@ -508,14 +603,17 @@ export function transactionRoutes({
 /**
  * "To review" (ADR 0011, 0012): on-budget, and not yet approved or without a category. A transfer
  * half needs no category unless the other account is a tracking account. Needs the
- * `counterpart` joins. Mirrors `needsReview` in packages/core.
+ * `counterpart` joins. A split (ADR 0014) has no category of its own: it needs review while a
+ * line has none. Mirrors `needsReview` in packages/core.
  */
 const needsReview = and(
   eq(accounts.onBudget, true),
   or(
     eq(transactions.approved, false),
+    hasUncategorizedSplit,
     and(
       isNull(transactions.categoryId),
+      sql`not ${hasSplits}`,
       or(isNull(transactions.transferTransactionId), eq(counterpartAccount.onBudget, false)),
     ),
   ),

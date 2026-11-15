@@ -6,8 +6,15 @@ import { type MonthKey, summarizeMonth } from "@budget-budget/core";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/client.ts";
-import { accounts, categories, categoryMonths, transactions } from "../db/schema.ts";
+import {
+  accounts,
+  categories,
+  categoryMonths,
+  transactionSplits,
+  transactions,
+} from "../db/schema.ts";
 import { withTargets } from "../targets/summary.ts";
+import { hasSplits } from "../transactions/splits.ts";
 
 type Reader = Pick<Database, "select">;
 
@@ -20,7 +27,14 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
   const assignedMonth = monthOf(categoryMonths.month);
   const activityMonth = monthOf(transactions.date);
 
-  const [categoryRows, assignedRows, activityRows, [uncategorized]] = await Promise.all([
+  const [
+    categoryRows,
+    assignedRows,
+    activityRows,
+    splitRows,
+    [uncategorized],
+    [uncategorizedSplits],
+  ] = await Promise.all([
     db
       .select({ id: categories.id, kind: categories.kind })
       .from(categories)
@@ -51,6 +65,24 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
         ),
       )
       .groupBy(transactions.categoryId, activityMonth),
+    // A split's activity comes from its lines (ADR 0014); the parent has no category.
+    db
+      .select({
+        categoryId: transactionSplits.categoryId,
+        month: activityMonth,
+        amount: sql<number>`sum(${transactionSplits.amount})`.mapWith(Number),
+      })
+      .from(transactionSplits)
+      .innerJoin(transactions, eq(transactions.id, transactionSplits.transactionId))
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .where(
+        and(
+          eq(accounts.budgetId, budgetId),
+          eq(accounts.onBudget, true),
+          sql`${transactionSplits.categoryId} is not null`,
+        ),
+      )
+      .groupBy(transactionSplits.categoryId, activityMonth),
     // Transfer halves between on-budget accounts carry no category by design (ADR 0012); a
     // transfer to a tracking account is spending or income and wants one.
     db
@@ -67,7 +99,24 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
           eq(accounts.budgetId, budgetId),
           eq(accounts.onBudget, true),
           isNull(transactions.categoryId),
+          sql`not ${hasSplits}`,
           or(isNull(transactions.transferTransactionId), eq(counterpartAccount.onBudget, false)),
+        ),
+      ),
+    // Lines of a split without a category: the split counts once, with the sum of those lines.
+    db
+      .select({
+        count: sql<number>`count(distinct ${transactions.id})::int`,
+        sum: sql<number>`coalesce(sum(${transactionSplits.amount}), 0)`.mapWith(Number),
+      })
+      .from(transactionSplits)
+      .innerJoin(transactions, eq(transactions.id, transactionSplits.transactionId))
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .where(
+        and(
+          eq(accounts.budgetId, budgetId),
+          eq(accounts.onBudget, true),
+          isNull(transactionSplits.categoryId),
         ),
       ),
   ]);
@@ -77,7 +126,7 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
 
   const activity = [];
   const income = [];
-  for (const row of activityRows) {
+  for (const row of [...activityRows, ...splitRows]) {
     if (row.categoryId === null) continue;
     if (row.categoryId === incomeId) income.push({ month: row.month, amount: row.amount });
     else activity.push({ categoryId: row.categoryId, month: row.month, amount: row.amount });
@@ -96,6 +145,9 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
       summarizeMonth({ assigned, activity, income }, month, regularIds),
     )),
     /** On-budget transactions without a category (except transfers between on-budget accounts): still to review. */
-    uncategorized: { count: uncategorized?.count ?? 0, sum: uncategorized?.sum ?? 0 },
+    uncategorized: {
+      count: (uncategorized?.count ?? 0) + (uncategorizedSplits?.count ?? 0),
+      sum: (uncategorized?.sum ?? 0) + (uncategorizedSplits?.sum ?? 0),
+    },
   };
 }

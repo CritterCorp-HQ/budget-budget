@@ -1,0 +1,120 @@
+/**
+ * Split transactions (docs/adr/0014-split-transactions.md): the lines of a split live in
+ * `transaction_splits`; the parent's own category stays null.
+ */
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type { Database } from "../db/client.ts";
+import { categories, payees, transactionSplits } from "../db/schema.ts";
+import { payeeByName, type Tx } from "./payees.ts";
+
+/** Needs the `transactions` table in the outer query. */
+export const hasSplits = sql`exists (select 1 from ${transactionSplits} where ${transactionSplits.transactionId} = "transactions"."id")`;
+/** A split with at least one line without a category. Needs the `transactions` table. */
+export const hasUncategorizedSplit = sql`exists (select 1 from ${transactionSplits} where ${transactionSplits.transactionId} = "transactions"."id" and ${transactionSplits.categoryId} is null)`;
+
+export interface SplitLineInput {
+  amount: number;
+  categoryId?: string | null | undefined;
+  memo?: string | null | undefined;
+  payeeId?: string | null | undefined;
+  payeeName?: string | null | undefined;
+}
+
+export interface ResolvedSplitLine {
+  amount: number;
+  categoryId: string | null;
+  memo: string | null;
+  payeeId: string | null;
+}
+
+/**
+ * Looks up every category and payee of the lines within the budget (a payee name is matched or
+ * created). Returns the field that doesn't belong, if any.
+ */
+export async function resolveSplitLines(
+  tx: Tx,
+  budgetId: string,
+  lines: readonly SplitLineInput[],
+): Promise<
+  { ok: true; lines: ResolvedSplitLine[] } | { ok: false; field: "categoryId" | "payeeId" }
+> {
+  const categoryIds = [...new Set(lines.flatMap((l) => (l.categoryId ? [l.categoryId] : [])))];
+  if (categoryIds.length > 0) {
+    const found = await tx
+      .select({ id: categories.id })
+      .from(categories)
+      .where(and(eq(categories.budgetId, budgetId), inArray(categories.id, categoryIds)));
+    if (found.length !== categoryIds.length) return { ok: false, field: "categoryId" };
+  }
+  const payeeIds = [...new Set(lines.flatMap((l) => (l.payeeId ? [l.payeeId] : [])))];
+  if (payeeIds.length > 0) {
+    const found = await tx
+      .select({ id: payees.id })
+      .from(payees)
+      .where(and(eq(payees.budgetId, budgetId), inArray(payees.id, payeeIds)));
+    if (found.length !== payeeIds.length) return { ok: false, field: "payeeId" };
+  }
+  const resolved: ResolvedSplitLine[] = [];
+  for (const line of lines) {
+    resolved.push({
+      amount: line.amount,
+      categoryId: line.categoryId ?? null,
+      memo: line.memo || null,
+      payeeId: line.payeeName
+        ? ((await payeeByName(tx, budgetId, line.payeeName)) ?? null)
+        : (line.payeeId ?? null),
+    });
+  }
+  return { ok: true, lines: resolved };
+}
+
+/** Replaces the lines of a transaction (none = it is no split). */
+export async function replaceSplits(
+  tx: Tx,
+  transactionId: string,
+  lines: readonly ResolvedSplitLine[],
+) {
+  await tx.delete(transactionSplits).where(eq(transactionSplits.transactionId, transactionId));
+  if (lines.length === 0) return;
+  await tx
+    .insert(transactionSplits)
+    .values(lines.map((line, sortOrder) => ({ ...line, transactionId, sortOrder })));
+}
+
+export interface SplitLineRow {
+  id: string;
+  amount: number;
+  categoryId: string | null;
+  memo: string;
+  payeeId: string | null;
+  payeeName: string | null;
+}
+
+/** The lines of all given transactions in one query, in order; absent = not a split. */
+export async function loadSplits(
+  client: Pick<Database, "select">,
+  transactionIds: readonly string[],
+): Promise<Map<string, SplitLineRow[]>> {
+  const byTransaction = new Map<string, SplitLineRow[]>();
+  if (transactionIds.length === 0) return byTransaction;
+  const rows = await client
+    .select({
+      transactionId: transactionSplits.transactionId,
+      id: transactionSplits.id,
+      amount: transactionSplits.amount,
+      categoryId: transactionSplits.categoryId,
+      memo: transactionSplits.memo,
+      payeeId: transactionSplits.payeeId,
+      payeeName: payees.name,
+    })
+    .from(transactionSplits)
+    .leftJoin(payees, eq(payees.id, transactionSplits.payeeId))
+    .where(inArray(transactionSplits.transactionId, [...transactionIds]))
+    .orderBy(asc(transactionSplits.sortOrder), asc(transactionSplits.id));
+  for (const { transactionId, memo, ...line } of rows) {
+    const lines = byTransaction.get(transactionId) ?? [];
+    lines.push({ ...line, memo: memo ?? "" });
+    byTransaction.set(transactionId, lines);
+  }
+  return byTransaction;
+}

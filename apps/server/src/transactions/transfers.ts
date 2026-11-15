@@ -14,8 +14,15 @@ import {
   transferCategoryAllowed,
 } from "@budget-budget/core";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { accounts, categories, ignoredImports, transactions } from "../db/schema.ts";
+import {
+  accounts,
+  categories,
+  ignoredImports,
+  transactionSplits,
+  transactions,
+} from "../db/schema.ts";
 import type { Tx } from "./payees.ts";
+import { hasSplits } from "./splits.ts";
 
 export type TransferFailure =
   | { error: "invalid_reference"; field: "accountId" | "transferAccountId" | "categoryId" }
@@ -82,6 +89,8 @@ async function pair(tx: Tx, own: Half, ownAccount: AccountInfo, target: AccountI
         eq(transactions.startingBalance, false),
         // A reconciled transaction is settled; linking would edit it behind the user's back.
         ne(transactions.cleared, "reconciled"),
+        // A split has several categories; as a transfer half it would have none (ADR 0014).
+        sql`not ${hasSplits}`,
         sql`${transactions.date} between ${addDays(own.date, -MATCH_WINDOW_DAYS)} and ${addDays(own.date, MATCH_WINDOW_DAYS)}`,
       ),
     );
@@ -226,6 +235,12 @@ export async function linkTransfer(
   if (own.startingBalance || own.transferTransactionId) {
     return reject({ error: "transfer_not_allowed" });
   }
+  const [split] = await tx
+    .select({ id: transactionSplits.id })
+    .from(transactionSplits)
+    .where(eq(transactionSplits.transactionId, transactionId))
+    .limit(1);
+  if (split) return reject({ error: "transfer_not_allowed" });
   const account = await loadAccount(tx, budgetId, own.accountId);
   if (!account) throw new Error(`account ${own.accountId} vanished`);
   const target = await transferTarget(tx, budgetId, own.accountId, targetAccountId);

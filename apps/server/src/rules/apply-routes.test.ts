@@ -1,6 +1,12 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { categories, categoryGroups, payees, transactions } from "../db/schema.ts";
+import {
+  categories,
+  categoryGroups,
+  payees,
+  transactionSplits,
+  transactions,
+} from "../db/schema.ts";
 import type { Transaction } from "../integrations/enable-banking/types.ts";
 import { createTestDatabase } from "../test/harness.ts";
 import { createWorld, json, type World } from "../test/world.ts";
@@ -219,6 +225,28 @@ describe("applying rules to existing transactions", () => {
     const t = await rowOf(onTracking);
     expect(t?.categoryId).toBeNull();
     expect(t?.payeeId).not.toBeNull();
+  });
+
+  it("leaves splits alone (ADR 0014)", async () => {
+    const { w, giro, food, fun } = await setup();
+    const raw = bank("REWE SAGT DANKE", "Einkauf");
+    const split = await importedRow(giro, raw);
+    await database.db.insert(transactionSplits).values([
+      { transactionId: split, amount: -1000, categoryId: fun, sortOrder: 0 },
+      { transactionId: split, amount: -234, sortOrder: 1 },
+    ]);
+    await rule(w, {
+      field: "payee",
+      operator: "contains",
+      value: "rewe",
+      setPayeeName: "REWE",
+      setCategoryId: food,
+    });
+    const res = await json<Result>(await applyTo(w, "/apply", { scope: "all" }));
+    expect(res).toMatchObject({ matched: 0, changed: 0 });
+    expect(await rowOf(split)).toMatchObject({ payeeId: null, categoryId: null });
+    const lines = await database.db.select().from(transactionSplits);
+    expect(lines.map((l) => l.categoryId).sort()).toEqual([fun, null].sort());
   });
 
   it("scopes to the budget, and viewers may only dry-run", async () => {

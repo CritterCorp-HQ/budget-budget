@@ -13,6 +13,7 @@ import {
   payeeRules,
   payees,
   scheduledTransactions,
+  transactionSplits,
   transactions,
 } from "../db/schema.ts";
 import type { Balance, Transaction } from "../integrations/enable-banking/types.ts";
@@ -322,6 +323,23 @@ describe("matching hand-entered transactions", () => {
     bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-10")]];
     await sync(bank, connection.id);
     expect((await txRows(account.id))[0]?.cleared).toBe("reconciled");
+  });
+
+  it("keeps a matched split a split (ADR 0014)", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const split = await entered(account.id, "2026-03-10", -1250);
+    await database.db.insert(transactionSplits).values([
+      { transactionId: split.id, amount: -1000, sortOrder: 0 },
+      { transactionId: split.id, amount: -250, sortOrder: 1 },
+    ]);
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-10")]];
+    await sync(bank, connection.id);
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: split.id, importId: "a", categoryId: null });
+    expect(await database.db.select().from(transactionSplits)).toHaveLength(2);
   });
 
   it("creates a new row when two candidates fit", async () => {

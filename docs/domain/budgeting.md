@@ -32,6 +32,7 @@ For a category `c` and month `m` (all amounts in minor units):
 ```
 assigned(c, m)   = category_months.assigned
 activity(c, m)   = Σ amount of transactions in on-budget accounts with category c, dated in m
+                   + Σ amount of split lines with category c of such transactions dated in m
 available(c, m)  = available(c, m - 1) + assigned(c, m) + activity(c, m)
                  = Σ over all months k ≤ m of (assigned(c, k) + activity(c, k))
 ```
@@ -50,6 +51,10 @@ ready_to_assign(m) = Σ income up to and including m
   prominently; it's fixed by assigning less or receiving more.
 - **Uncategorized** transactions in on-budget accounts are neither income nor activity until they
   are categorized. The UI lists them as "to review", together with unapproved (imported) ones.
+
+A **split** transaction ([ADR 0014](../adr/0014-split-transactions.md)) has no category of its
+own; each of its lines counts like a transaction of that line's category (including the income
+category, and the uncategorized count/sum for lines without one).
 
 Transfers between two on-budget accounts are not income or spending and carry no category.
 Transfers between an on-budget and a tracking account are spending (or income): the on-budget half
@@ -153,7 +158,7 @@ unknown id (404, or 400 `invalid_reference` for ids in a body).
 | `POST categories/starter`                     | `{ language: "de" \| "en" }`: starter groups and categories; 409 `not_empty` if groups exist |
 
 Month summaries aggregate in SQL (grouped, a handful of queries per request): assigned from
-`category_months`, activity from transactions in **on-budget accounts only** (tracking accounts
+`category_months`, activity from transactions and split lines in **on-budget accounts only** (tracking accounts
 are ignored). "To review" counts on-budget transactions that are not approved yet or have no category (ADR 0011); a transfer half needs no category unless the other account is a tracking account (ADR 0012). `uncategorized` above only covers the money without a category (same transfer exception), the budget screen takes the review count from `GET transactions/review-count`.
 
 Writes to months answer with the new month summary, writes to categories with the new category

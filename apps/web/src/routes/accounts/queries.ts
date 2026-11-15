@@ -178,6 +178,8 @@ export interface TransactionInput {
   /** The other account of a transfer (instead of a payee), or null. */
   transferAccountId: string | null;
   categoryId: string | null;
+  /** Lines of a split (ADR 0014). On an edit, null dissolves the split. */
+  splits?: { amount: number; categoryId: string | null; memo: string }[] | null | undefined;
   memo: string;
   /** New entries only: repeat as a schedule (ADR 0013). A future date alone makes a one-off schedule. */
   repeat?: Repeat | null | undefined;
@@ -232,6 +234,7 @@ export function useCreateTransaction(budgetId: string) {
               cleared: false,
               categoryId: input.categoryId,
               memo: input.memo,
+              ...(input.splits?.length && { splits: input.splits }),
               ...(input.transferAccountId
                 ? { transferAccountId: input.transferAccountId }
                 : input.payeeName && { payeeName: input.payeeName }),
@@ -255,6 +258,12 @@ export function useCreateTransaction(budgetId: string) {
         payeeId: payee?.id ?? null,
         payeeName: input.transferAccountId ? null : (payee?.name ?? input.payeeName),
         categoryId: input.categoryId,
+        splits: (input.splits ?? []).map((line, index) => ({
+          id: `pending-${index}`,
+          ...line,
+          payeeId: null,
+          payeeName: null,
+        })),
         memo: input.memo,
         cleared: "uncleared",
         isTransfer: Boolean(input.transferAccountId),
@@ -335,6 +344,15 @@ export function useUpdateTransaction(budgetId: string) {
             ...(patch.amount !== undefined && { amount: patch.amount }),
             ...(patch.memo !== undefined && { memo: patch.memo }),
             ...(patch.categoryId !== undefined && { categoryId: patch.categoryId }),
+            ...(patch.splits !== undefined && {
+              splits: (patch.splits ?? []).map((line, index) => ({
+                id: `pending-${index}`,
+                ...line,
+                payeeId: null,
+                payeeName: null,
+              })),
+              ...(patch.splits?.length && { categoryId: null }),
+            }),
             ...(patch.accountId !== undefined && {
               accountId: patch.accountId,
               accountName: account?.name ?? row.accountName,

@@ -21,16 +21,19 @@ export interface ReviewSubject {
   categoryId: string | null;
   /** Null when the transaction is not a transfer half. */
   transfer: { otherOnBudget: boolean } | null;
+  /** The categories of the lines of a split (ADR 0014); absent or empty for a normal transaction. */
+  splits?: readonly { categoryId: string | null }[];
 }
 
 /**
  * Does the transaction wait for the user's review (ADR 0011, 0012)? On-budget, and not yet
  * approved or without a category - except that a transfer half needs no category unless the
- * other account is a tracking account.
+ * other account is a tracking account. A split needs review if any of its lines has no category.
  */
 export function needsReview(t: ReviewSubject): boolean {
   if (!t.onBudget) return false;
   if (!t.approved) return true;
+  if (t.splits && t.splits.length > 0) return t.splits.some((line) => line.categoryId === null);
   if (t.categoryId !== null) return false;
   return t.transfer === null || !t.transfer.otherOnBudget;
 }
