@@ -36,6 +36,7 @@ import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { RuleFromTransaction } from "../rules/from-transaction.tsx";
 import { useScheduledMutations } from "../scheduled/queries.ts";
 import { UpcomingScheduled } from "../scheduled/upcoming.tsx";
 import { AccountDialog } from "./account-dialog.tsx";
@@ -484,6 +485,9 @@ function TransactionLine({
         </Tooltip>
       )}
       {row.imported && <BankDetails budgetId={budgetId} transactionId={row.id} />}
+      {canEdit && !pending && !row.isTransfer && (
+        <RuleFromTransaction budgetId={budgetId} row={row} />
+      )}
     </>
   );
   // A transfer shows its direction and the other account instead of a payee.

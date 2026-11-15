@@ -2,6 +2,7 @@ import {
   Alert,
   Autocomplete,
   Button,
+  Checkbox,
   Group,
   Modal,
   SegmentedControl,
@@ -21,41 +22,63 @@ import {
   type Payee,
   payeesQuery,
 } from "../accounts/queries.ts";
+import { ApplyPanel } from "./apply-panel.tsx";
 import { type RuleRow, useRuleMutations } from "./queries.ts";
 
 export const RULE_FIELDS = ["payee", "memo"] as const;
 export const RULE_OPERATORS = ["contains", "equals", "starts_with"] as const;
+
+/** Values the dialog starts with when a rule is created from a transaction. */
+export interface RuleDraft {
+  field: (typeof RULE_FIELDS)[number];
+  operator: (typeof RULE_OPERATORS)[number];
+  value: string;
+  payee: string;
+  categoryId: string | null;
+  /** The transaction's amount: offered as an optional condition. */
+  amount: number;
+  /** Shown above the form, e.g. that the rule only affects future imports. */
+  hint?: string | undefined;
+}
 
 /** Creates a rule, or edits `rule`. Mounted fresh per use (keyed by the caller), so state starts clean. */
 export function RuleDialog({
   budgetId,
   currency,
   rule,
+  draft,
   onClose,
 }: {
   budgetId: string;
   currency: string;
   rule?: RuleRow | undefined;
+  draft?: RuleDraft | undefined;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { parseMoney, locale } = useFormat();
+  const { parseMoney, locale, money } = useFormat();
   const mutations = useRuleMutations(budgetId);
   const categories: CategoryList | undefined = useQuery(entryCategoriesQuery(budgetId)).data;
   const payees: Payee[] | undefined = useQuery(payeesQuery(budgetId)).data?.payees;
 
-  const [field, setField] = useState<(typeof RULE_FIELDS)[number]>(rule?.field ?? "payee");
-  const [operator, setOperator] = useState<(typeof RULE_OPERATORS)[number]>(
-    rule?.operator ?? "contains",
+  const [field, setField] = useState<(typeof RULE_FIELDS)[number]>(
+    rule?.field ?? draft?.field ?? "payee",
   );
-  const [value, setValue] = useState(rule?.value ?? "");
+  const [operator, setOperator] = useState<(typeof RULE_OPERATORS)[number]>(
+    rule?.operator ?? draft?.operator ?? "contains",
+  );
+  const [value, setValue] = useState(rule?.value ?? draft?.value ?? "");
   const [amount, setAmount] = useState(
     rule?.amount != null ? plainAmount(rule.amount, currency, locale) : "",
   );
-  const [payee, setPayee] = useState(rule?.setPayeeName ?? "");
-  const [categoryId, setCategoryId] = useState<string | null>(rule?.setCategoryId ?? null);
+  const [payee, setPayee] = useState(rule?.setPayeeName ?? draft?.payee ?? "");
+  const [categoryId, setCategoryId] = useState<string | null>(
+    rule?.setCategoryId ?? draft?.categoryId ?? null,
+  );
   const [errors, setErrors] = useState<{ value?: string; amount?: string; action?: string }>({});
   const [failed, setFailed] = useState(false);
+  // Set once saved: the dialog then offers to apply the rule to existing transactions.
+  const [savedId, setSavedId] = useState<string | null>(null);
   const pending = mutations.create.isPending || mutations.update.isPending;
 
   const payeeNames = useMemo(() => (payees ?? []).map((p) => p.name), [payees]);
@@ -103,8 +126,9 @@ export function RuleDialog({
           ...(trimmedPayee === "" ? { setPayeeId: null } : { setPayeeName: trimmedPayee }),
           setCategoryId: categoryId,
         });
+        setSavedId(rule.id);
       } else {
-        await mutations.create.mutateAsync({
+        const created = await mutations.create.mutateAsync({
           field,
           operator,
           value: trimmedValue,
@@ -112,8 +136,8 @@ export function RuleDialog({
           ...(trimmedPayee !== "" && { setPayeeName: trimmedPayee }),
           ...(categoryId !== null && { setCategoryId: categoryId }),
         });
+        setSavedId(created.id);
       }
-      onClose();
     } catch (e) {
       if (e instanceof ApiError && e.code === "no_action") {
         setErrors({ action: t("payeeRules.errors.noAction") });
@@ -127,74 +151,101 @@ export function RuleDialog({
     <Modal
       opened
       onClose={onClose}
-      title={rule ? t("payeeRules.editTitle") : t("payeeRules.addTitle")}
+      title={
+        savedId
+          ? t("payeeRules.saved")
+          : rule
+            ? t("payeeRules.editTitle")
+            : t("payeeRules.addTitle")
+      }
       size="lg"
     >
-      <form onSubmit={submit}>
-        <Stack>
-          <Select
-            label={t("payeeRules.conditionField")}
-            allowDeselect={false}
-            data={RULE_FIELDS.map((f) => ({ value: f, label: t(`payeeRules.fields.${f}`) }))}
-            value={field}
-            onChange={(v) => v && setField(v as typeof field)}
-          />
-          <SegmentedControl
-            fullWidth
-            aria-label={t("payeeRules.conditionOperator")}
-            data={RULE_OPERATORS.map((o) => ({ value: o, label: t(`payeeRules.operators.${o}`) }))}
-            value={operator}
-            onChange={(v) => setOperator(v as typeof operator)}
-          />
-          <TextInput
-            label={t("payeeRules.value")}
-            description={t("payeeRules.valueHint")}
-            autoComplete="off"
-            data-autofocus
-            value={value}
-            error={errors.value}
-            maxLength={200}
-            onChange={(e) => setValue(e.currentTarget.value)}
-          />
-          <TextInput
-            label={t("payeeRules.amount")}
-            description={t("payeeRules.amountHint")}
-            inputMode="decimal"
-            autoComplete="off"
-            value={amount}
-            error={errors.amount}
-            onChange={(e) => setAmount(e.currentTarget.value)}
-          />
-          <Autocomplete
-            label={t("payeeRules.setPayee")}
-            description={t("payeeRules.setPayeeHint")}
-            data={payeeNames}
-            limit={8}
-            autoComplete="off"
-            value={payee}
-            error={errors.action}
-            onChange={setPayee}
-          />
-          <Select
-            label={t("payeeRules.setCategory")}
-            searchable
-            clearable
-            nothingFoundMessage={t("payeeRules.nothingFound")}
-            data={categoryData}
-            value={categoryId}
-            onChange={setCategoryId}
-          />
-          {failed && <Alert color="red">{t("payeeRules.failed")}</Alert>}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
-              {t("payeeRules.cancel")}
-            </Button>
-            <Button type="submit" loading={pending}>
-              {t("payeeRules.save")}
-            </Button>
-          </Group>
-        </Stack>
-      </form>
+      {savedId ? (
+        <ApplyPanel budgetId={budgetId} currency={currency} ruleId={savedId} onClose={onClose} />
+      ) : (
+        <form onSubmit={submit}>
+          <Stack>
+            {draft?.hint && <Alert color="blue">{draft.hint}</Alert>}
+            <Select
+              label={t("payeeRules.conditionField")}
+              allowDeselect={false}
+              data={RULE_FIELDS.map((f) => ({ value: f, label: t(`payeeRules.fields.${f}`) }))}
+              value={field}
+              onChange={(v) => v && setField(v as typeof field)}
+            />
+            <SegmentedControl
+              fullWidth
+              aria-label={t("payeeRules.conditionOperator")}
+              data={RULE_OPERATORS.map((o) => ({
+                value: o,
+                label: t(`payeeRules.operators.${o}`),
+              }))}
+              value={operator}
+              onChange={(v) => setOperator(v as typeof operator)}
+            />
+            <TextInput
+              label={t("payeeRules.value")}
+              description={t("payeeRules.valueHint")}
+              autoComplete="off"
+              data-autofocus
+              value={value}
+              error={errors.value}
+              maxLength={200}
+              onChange={(e) => setValue(e.currentTarget.value)}
+            />
+            <TextInput
+              label={t("payeeRules.amount")}
+              description={t("payeeRules.amountHint")}
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              error={errors.amount}
+              onChange={(e) => setAmount(e.currentTarget.value)}
+            />
+            {draft && (
+              <Checkbox
+                label={t("payeeRules.useAmount", { amount: money(draft.amount, currency) })}
+                checked={
+                  amount.trim() !== "" && amount === plainAmount(draft.amount, currency, locale)
+                }
+                onChange={(e) =>
+                  setAmount(
+                    e.currentTarget.checked ? plainAmount(draft.amount, currency, locale) : "",
+                  )
+                }
+              />
+            )}
+            <Autocomplete
+              label={t("payeeRules.setPayee")}
+              description={t("payeeRules.setPayeeHint")}
+              data={payeeNames}
+              limit={8}
+              autoComplete="off"
+              value={payee}
+              error={errors.action}
+              onChange={setPayee}
+            />
+            <Select
+              label={t("payeeRules.setCategory")}
+              searchable
+              clearable
+              nothingFoundMessage={t("payeeRules.nothingFound")}
+              data={categoryData}
+              value={categoryId}
+              onChange={setCategoryId}
+            />
+            {failed && <Alert color="red">{t("payeeRules.failed")}</Alert>}
+            <Group justify="flex-end">
+              <Button variant="default" onClick={onClose}>
+                {t("payeeRules.cancel")}
+              </Button>
+              <Button type="submit" loading={pending}>
+                {t("payeeRules.save")}
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      )}
     </Modal>
   );
 }

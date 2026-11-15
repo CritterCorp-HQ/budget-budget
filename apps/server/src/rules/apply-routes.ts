@@ -1,0 +1,192 @@
+/**
+ * Applying rules to transactions that were imported already (docs/domain/data-model.md#rules):
+ * `POST /api/budgets/:budgetId/rules/apply` (all rules) and `…/rules/:ruleId/apply` (one rule).
+ * Viewers may only dry-run, editors apply.
+ */
+import { applyRules, outcomeOfRule, type Rule } from "@budget-budget/core";
+import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import { type authMiddleware, hasRole, type SessionEnv } from "../auth/middleware.ts";
+import { ruleSubject } from "../bank/mapping.ts";
+import type { Database } from "../db/client.ts";
+import { accounts, categories, payeeRules, payees, transactions } from "../db/schema.ts";
+import type { Transaction } from "../integrations/enable-banking/types.ts";
+import { jsonBody } from "../lib/validate.ts";
+
+const body = z.object({
+  scope: z.enum(["unreviewed", "all"]).default("unreviewed"),
+  dryRun: z.boolean().default(false),
+});
+
+const PREVIEW_LIMIT = 50;
+
+interface Side {
+  payeeName: string | null;
+  categoryName: string | null;
+}
+
+export function ruleApplyRoutes({
+  db,
+  mw: { requireSession, requireBudgetRole },
+}: {
+  db: Database;
+  mw: ReturnType<typeof authMiddleware>;
+}) {
+  /**
+   * The same outcome an import would produce today, restricted to `ruleId` when given. Approval
+   * and the payee's remembered category are left alone; transfers, starting balances and
+   * hand-entered transactions are not candidates; tracking accounts get no category.
+   */
+  async function apply(
+    budgetId: string,
+    ruleId: string | null,
+    scope: "unreviewed" | "all",
+    dryRun: boolean,
+  ) {
+    return db.transaction(async (tx) => {
+      const rules: Rule[] = await tx
+        .select({
+          id: payeeRules.id,
+          field: payeeRules.field,
+          operator: payeeRules.operator,
+          value: payeeRules.value,
+          amount: payeeRules.amount,
+          setPayeeId: payeeRules.setPayeeId,
+          setCategoryId: payeeRules.setCategoryId,
+        })
+        .from(payeeRules)
+        .where(eq(payeeRules.budgetId, budgetId))
+        .orderBy(asc(payeeRules.sortOrder), asc(payeeRules.createdAt), asc(payeeRules.id));
+      if (ruleId !== null && !rules.some((r) => r.id === ruleId)) return null;
+
+      const rows = await tx
+        .select({
+          id: transactions.id,
+          date: transactions.date,
+          amount: transactions.amount,
+          payeeId: transactions.payeeId,
+          categoryId: transactions.categoryId,
+          importData: transactions.importData,
+          accountName: accounts.name,
+          onBudget: accounts.onBudget,
+        })
+        .from(transactions)
+        .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+        .where(
+          and(
+            eq(accounts.budgetId, budgetId),
+            isNotNull(transactions.importData),
+            isNull(transactions.transferTransactionId),
+            eq(transactions.startingBalance, false),
+            scope === "unreviewed"
+              ? or(
+                  eq(transactions.approved, false),
+                  and(eq(accounts.onBudget, true), isNull(transactions.categoryId)),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(asc(transactions.date), asc(transactions.id));
+
+      const changes: {
+        id: string;
+        payeeId: string | null;
+        categoryId: string | null;
+        row: (typeof rows)[number];
+      }[] = [];
+      let matched = 0;
+      for (const row of rows) {
+        const subject = ruleSubject(row.importData as Transaction, row.amount);
+        const outcome =
+          ruleId === null ? applyRules(rules, subject) : outcomeOfRule(rules, subject, ruleId);
+        if (outcome.payeeId === null && outcome.categoryId === null) continue;
+        matched++;
+        const payeeId = outcome.payeeId ?? row.payeeId;
+        const categoryId = row.onBudget ? (outcome.categoryId ?? row.categoryId) : row.categoryId;
+        if (payeeId === row.payeeId && categoryId === row.categoryId) continue;
+        changes.push({ id: row.id, payeeId, categoryId, row });
+      }
+
+      if (!dryRun) {
+        for (const change of changes) {
+          await tx
+            .update(transactions)
+            .set({ payeeId: change.payeeId, categoryId: change.categoryId, updatedAt: new Date() })
+            .where(eq(transactions.id, change.id));
+        }
+      }
+
+      const shown = changes.slice(0, PREVIEW_LIMIT);
+      const unique = (values: (string | null)[]) => [
+        ...new Set(values.filter((v): v is string => v !== null)),
+      ];
+      const payeeIds = unique(shown.flatMap((c) => [c.payeeId, c.row.payeeId]));
+      const categoryIds = unique(shown.flatMap((c) => [c.categoryId, c.row.categoryId]));
+      const payeeNames = new Map(
+        payeeIds.length === 0
+          ? []
+          : (
+              await tx
+                .select({ id: payees.id, name: payees.name })
+                .from(payees)
+                .where(inArray(payees.id, payeeIds))
+            ).map((p) => [p.id, p.name] as const),
+      );
+      const categoryNames = new Map(
+        categoryIds.length === 0
+          ? []
+          : (
+              await tx
+                .select({ id: categories.id, name: categories.name })
+                .from(categories)
+                .where(inArray(categories.id, categoryIds))
+            ).map((p) => [p.id, p.name] as const),
+      );
+      const side = (payeeId: string | null, categoryId: string | null): Side => ({
+        payeeName: payeeId ? (payeeNames.get(payeeId) ?? null) : null,
+        categoryName: categoryId ? (categoryNames.get(categoryId) ?? null) : null,
+      });
+      return {
+        matched,
+        changed: changes.length,
+        transactions: shown.map((c) => ({
+          id: c.id,
+          date: c.row.date,
+          amount: c.row.amount,
+          accountName: c.row.accountName,
+          before: side(c.row.payeeId, c.row.categoryId),
+          after: side(c.payeeId, c.categoryId),
+        })),
+      };
+    });
+  }
+
+  const notFound = { error: "not_found" as const };
+  const forbidden = { error: "forbidden" as const };
+  const uuid = z.uuid();
+
+  return new Hono<SessionEnv>()
+    .use("*", requireSession)
+    .post("/:budgetId/rules/apply", requireBudgetRole("viewer"), jsonBody(body), async (c) => {
+      const { scope, dryRun } = c.req.valid("json");
+      if (!dryRun && !hasRole(c.get("role"), "editor")) return c.json(forbidden, 403);
+      const result = await apply(c.get("budget").id, null, scope, dryRun);
+      if (!result) return c.json(notFound, 404);
+      return c.json(result);
+    })
+    .post(
+      "/:budgetId/rules/:ruleId/apply",
+      requireBudgetRole("viewer"),
+      jsonBody(body),
+      async (c) => {
+        const { scope, dryRun } = c.req.valid("json");
+        if (!dryRun && !hasRole(c.get("role"), "editor")) return c.json(forbidden, 403);
+        const ruleId = c.req.param("ruleId");
+        if (!uuid.safeParse(ruleId).success) return c.json(notFound, 404);
+        const result = await apply(c.get("budget").id, ruleId, scope, dryRun);
+        if (!result) return c.json(notFound, 404);
+        return c.json(result);
+      },
+    );
+}

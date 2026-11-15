@@ -21,7 +21,9 @@ transaction before trusting it — like YNAB's approval workflow.
   ([ADR 0013](0013-scheduled-transactions.md)).
 - **Categorization order** for new imported rows: payee/category rules
   ([data-model.md](../domain/data-model.md#rules)), then the payee's remembered category
-  (`payees.last_category_id`), else uncategorized.
+  (`payees.last_category_id`), else uncategorized. Rules can also be applied to existing imported
+  rows afterwards (same outcome, approval untouched, remembered category not used or written;
+  see data-model.md#rules).
 - **Approval.** `transactions.approved` is false for imported rows and for matched hand-entered
   rows, and true for everything entered by hand or by a schedule. "To review" = on-budget and unapproved **or** uncategorized (a transfer half
   needs no category unless the other account is a tracking account, [ADR 0012](0012-transfers.md)). Approving is one click per row or for all visible rows; editing a row approves it.

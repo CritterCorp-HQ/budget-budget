@@ -234,7 +234,7 @@ creating/editing); see the ADR.
 Rules are checked in `sort_order`; for each action the first matching rule that has it wins. A
 rule that sets no category leaves categorization to the payee's remembered category.
 
-API (`/api/budgets/:budgetId/rules`, viewers read, editors write; the importer applies the rules):
+API (`/api/budgets/:budgetId/rules`, viewers read, editors write; the importer applies the rules, existing transactions via the apply endpoints below):
 
 - `GET` lists the rules in checking order, each with `setPayeeName` and `setCategoryName`.
 - `POST`: `field` (`payee`|`memo`), `operator` (`contains`|`equals`|`starts_with`), `value`
@@ -252,8 +252,36 @@ API (`/api/budgets/:budgetId/rules`, viewers read, editors write; the importer a
   transaction and returns `payeeId`, `payeeName`, `categoryId`, `categoryName` and
   `appliedRuleIds`; it powers the "Testen" box on the rules page.
 
+### Applying rules to existing transactions
+
+`POST /api/budgets/:budgetId/rules/:ruleId/apply` (one rule) and `POST …/rules/apply` (all rules),
+body `{ scope: "unreviewed" | "all", dryRun?: boolean }` (`unreviewed` is the default). Editors
+apply; viewers may only dry-run (403 otherwise); a rule id of another budget is 404. Everything
+runs in one database transaction. The answer is `{ matched, changed, transactions }`: how many
+transactions the rules match, how many of them would actually change, and the first 50 changed
+ones with `before`/`after` `{ payeeName, categoryName }`. A dry run changes nothing.
+
+The outcome is the one an import would produce today (`applyRules` with the budget's full ordered
+rule set on the same subject, built by `ruleSubject` in `bank/mapping.ts` for both): the bank's
+counterparty name, the full remittance text and the amount. For a single rule only the actions
+that this rule supplies are used (`outcomeOfRule` in core), so an earlier rule that sets the
+category keeps winning. An action replaces the current value; no action leaves it alone.
+
+- Candidates: transactions with `import_data` (hand-entered ones are not touched, rules are
+  import rules), not transfer halves, not starting balances. Scope `unreviewed` = the same
+  "to review" idea as the register (not approved, or uncategorized in an on-budget account);
+  `all` = every imported transaction.
+- Tracking accounts never get a category from a rule (the payee may be set).
+- `approved` is not changed; `payees.last_category_id` is not read or written.
+
+The register's "create rule from this transaction" action opens the rule dialog prefilled by
+`suggestRule` (core): `payee equals <bank payee>`, else `memo contains <creditor ID | purpose |
+remittance>`; actions: the transaction's current payee (if it differs from the condition) and
+category; the amount condition is an opt-in checkbox. A hand-entered transaction uses its own
+payee/memo. After saving any rule the dialog offers to apply it, with a dry-run preview.
+
 The web page `/budgets/:budgetId/rules` lists the rules as sentences, reorders them by drag and
-drop, and edits them in a dialog.
+drop, and edits them in a dialog; each rule has "Jetzt anwenden", the page "Alle Regeln anwenden".
 
 ## Bank import
 

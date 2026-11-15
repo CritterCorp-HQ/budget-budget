@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { applyRules, normalizeRuleText, type Rule, ruleMatches } from "./rules.ts";
+import {
+  applyRules,
+  normalizeRuleText,
+  outcomeOfRule,
+  type Rule,
+  type RuleSuggestionInput,
+  ruleMatches,
+  suggestRule,
+} from "./rules.ts";
 
 const rule = (overrides: Partial<Rule>): Rule => ({
   id: "r",
@@ -68,5 +76,74 @@ describe("applyRules", () => {
       categoryId: null,
       appliedRuleIds: [],
     });
+  });
+});
+
+describe("outcomeOfRule", () => {
+  const rules = [
+    rule({ id: "early", setCategoryId: "early-cat" }),
+    rule({ id: "late", setPayeeId: "rewe", setCategoryId: "late-cat" }),
+    rule({ id: "miss", value: "lidl", setPayeeId: "lidl" }),
+  ];
+  it("keeps only the actions that rule supplies", () => {
+    expect(outcomeOfRule(rules, subject, "late")).toEqual({ payeeId: "rewe", categoryId: null });
+    expect(outcomeOfRule(rules, subject, "early")).toEqual({
+      payeeId: null,
+      categoryId: "early-cat",
+    });
+  });
+  it("is empty for rules that do not match or do not exist", () => {
+    expect(outcomeOfRule(rules, subject, "miss")).toEqual({ payeeId: null, categoryId: null });
+    expect(outcomeOfRule(rules, subject, "nope")).toEqual({ payeeId: null, categoryId: null });
+  });
+});
+
+describe("suggestRule", () => {
+  const base: RuleSuggestionInput = {
+    imported: true,
+    bankPayee: null,
+    creditorId: null,
+    purpose: null,
+    remittance: null,
+    payeeName: null,
+    memo: null,
+    categoryId: null,
+  };
+  it("uses the bank's payee and keeps a renamed payee and the category as actions", () => {
+    expect(
+      suggestRule({ ...base, bankPayee: "REWE SAGT  DANKE", payeeName: "REWE", categoryId: "c" }),
+    ).toEqual({
+      field: "payee",
+      operator: "equals",
+      value: "REWE SAGT DANKE",
+      setPayeeName: "REWE",
+      setCategoryId: "c",
+    });
+  });
+  it("sets no payee that the condition already names", () => {
+    expect(suggestRule({ ...base, bankPayee: "Rewe", payeeName: "REWE" }).setPayeeName).toBeNull();
+  });
+  it("falls back to the creditor ID, the purpose, then the whole text", () => {
+    const memo = (extra: Partial<RuleSuggestionInput>) => suggestRule({ ...base, ...extra });
+    expect(memo({ creditorId: "DE98ZZZ09999999999", purpose: "Beitrag" })).toMatchObject({
+      field: "memo",
+      operator: "contains",
+      value: "DE98ZZZ09999999999",
+    });
+    expect(memo({ purpose: "Beitrag", remittance: "SVWZ+ Beitrag" }).value).toBe("Beitrag");
+    expect(memo({ remittance: "SVWZ+ Beitrag" }).value).toBe("SVWZ+ Beitrag");
+    expect(memo({}).value).toBe("");
+  });
+  it("uses payee name or memo of a transaction entered by hand", () => {
+    expect(suggestRule({ ...base, imported: false, payeeName: "Bäcker", memo: "x" })).toMatchObject(
+      { field: "payee", operator: "equals", value: "Bäcker", setPayeeName: null },
+    );
+    expect(suggestRule({ ...base, imported: false, memo: "Miete März" })).toMatchObject({
+      field: "memo",
+      value: "Miete März",
+    });
+  });
+  it("clips the value to the rule limit", () => {
+    expect(suggestRule({ ...base, bankPayee: "x".repeat(300) }).value).toHaveLength(200);
   });
 });

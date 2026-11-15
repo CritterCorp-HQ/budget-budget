@@ -15,6 +15,9 @@ export type RuleChanges = InferRequestType<(typeof rulesApi)[":ruleId"]["$patch"
 export type RuleTestInput = InferRequestType<typeof rulesApi.test.$post>["json"];
 export type RuleTestResult = InferResponseType<typeof rulesApi.test.$post, 200>;
 
+export type ApplyScope = "unreviewed" | "all";
+export type ApplyResult = InferResponseType<typeof rulesApi.apply.$post, 200>;
+
 async function check<R extends Response>(res: R): Promise<R> {
   if (res.ok) return res;
   const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -41,7 +44,10 @@ export function useRuleMutations(budgetId: string) {
   return {
     create: useMutation({
       mutationFn: async (json: RuleInput) =>
-        (await check(await rulesApi.$post({ param: { budgetId }, json }))).json(),
+        // `check` throws for every non-2xx status, so only the 201 shape is left.
+        (await (
+          await check(await rulesApi.$post({ param: { budgetId }, json }))
+        ).json()) as RuleRow,
       onSuccess: done,
     }),
     update: useMutation({
@@ -92,4 +98,38 @@ function useReorderRules(
     }
     mutation.mutate({ ids, before });
   };
+}
+
+/** Applies one rule (`ruleId`) or all rules (null) to imported transactions; `dryRun` only counts. */
+async function callApply(
+  budgetId: string,
+  ruleId: string | null,
+  scope: ApplyScope,
+  dryRun: boolean,
+): Promise<ApplyResult> {
+  const json = { scope, dryRun };
+  const res =
+    ruleId === null
+      ? await rulesApi.apply.$post({ param: { budgetId }, json })
+      : await rulesApi[":ruleId"].apply.$post({ param: { budgetId, ruleId }, json });
+  return (await (await check(res)).json()) as ApplyResult;
+}
+
+/** What applying would change. Never cached: transactions change under it. */
+export const applyPreviewQuery = (budgetId: string, ruleId: string | null, scope: ApplyScope) =>
+  queryOptions({
+    queryKey: [...key(budgetId), "apply-preview", ruleId ?? "all", scope] as const,
+    queryFn: () => callApply(budgetId, ruleId, scope, true),
+    staleTime: 0,
+    gcTime: 0,
+  });
+
+export function useApplyRules(budgetId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ruleId, scope }: { ruleId: string | null; scope: ApplyScope }) =>
+      callApply(budgetId, ruleId, scope, false),
+    // Transactions, the review count, account balances and budget months all depend on them.
+    onSuccess: () => client.invalidateQueries({ queryKey: ["budgets", budgetId] }),
+  });
 }
