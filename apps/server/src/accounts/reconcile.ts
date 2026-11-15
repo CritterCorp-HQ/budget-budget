@@ -4,6 +4,7 @@
  */
 import { and, eq, sql } from "drizzle-orm";
 import { accounts, categories, reconciliations, transactions } from "../db/schema.ts";
+import { localToday } from "../lib/clock.ts";
 import type { Tx } from "../transactions/payees.ts";
 
 /**
@@ -24,7 +25,7 @@ export async function bookAdjustment(
     .insert(transactions)
     .values({
       accountId: input.accountId,
-      date: new Date().toISOString().slice(0, 10),
+      date: localToday(),
       amount: input.amount,
       categoryId: income?.id ?? null,
       memo: input.memo,
@@ -39,7 +40,9 @@ export async function bookAdjustment(
 /** Sum of cleared and reconciled transactions; the caller holds the account lock. */
 async function clearedBalanceOf(tx: Tx, accountId: string) {
   const [row] = await tx
-    .select({ cleared: sql<number>`coalesce(sum(${transactions.amount}), 0)::float8` })
+    .select({
+      cleared: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number),
+    })
     .from(transactions)
     .where(and(eq(transactions.accountId, accountId), sql`${transactions.cleared} <> 'uncleared'`));
   return row?.cleared ?? 0;
