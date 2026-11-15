@@ -60,7 +60,10 @@ const updateTransaction = z
     transferAccountId: z.uuid().nullable(),
     categoryId: z.uuid().nullable(),
     memo: memo.nullable(),
-    cleared: z.boolean(),
+    /** `true` / `false` toggle cleared; the strings are explicit (the only way to unreconcile). */
+    cleared: z.union([z.boolean(), z.enum(["uncleared", "cleared"])]),
+    /** Needed to change a reconciled transaction's amount, date, account, transfer or state. */
+    unlockReconciled: z.boolean(),
   })
   .partial()
   .refine((t) => !(t.payeeId && t.payeeName), "payeeId and payeeName are mutually exclusive")
@@ -328,6 +331,37 @@ export function transactionRoutes({
             if (!existing) return { failure: notFound, status: 404 as const };
             const accountId = input.accountId ?? existing.accountId;
             const target = input.transferAccountId;
+            // Reconciled transactions only change amount, date, account, transfer or cleared state
+            // when the user unlocked them (docs/domain/data-model.md#transactions). Unchanged
+            // values (the form sends everything) don't count, and neither does cleared: true.
+            const [other] = existing.transferTransactionId
+              ? await tx
+                  .select({ cleared: transactions.cleared })
+                  .from(transactions)
+                  .where(eq(transactions.id, existing.transferTransactionId))
+              : [];
+            const changesMoney =
+              (input.amount !== undefined && input.amount !== existing.amount) ||
+              (input.date !== undefined && input.date !== existing.date);
+            const changesLink = target !== undefined && target !== existing.transferAccountId;
+            const newCleared =
+              input.cleared === undefined
+                ? undefined
+                : input.cleared === true && existing.cleared === "reconciled"
+                  ? undefined
+                  : input.cleared === true || input.cleared === "cleared"
+                    ? ("cleared" as const)
+                    : ("uncleared" as const);
+            const touchesReconciled =
+              (existing.cleared === "reconciled" &&
+                (changesMoney ||
+                  changesLink ||
+                  (input.accountId !== undefined && input.accountId !== existing.accountId) ||
+                  newCleared !== undefined)) ||
+              (other?.cleared === "reconciled" && (changesMoney || changesLink));
+            if (touchesReconciled && !input.unlockReconciled) {
+              return { failure: { error: "reconciled" as const }, status: 409 as const };
+            }
             const wasTransfer = existing.transferTransactionId !== null;
             // Staying linked to the same other account, or becoming/unlinking/retargeting.
             const keepsLink =
@@ -399,11 +433,8 @@ export function transactionRoutes({
                 ...(input.memo !== undefined && { memo: input.memo || null }),
                 // Any edit by the user confirms an imported transaction (ADR 0011).
                 approved: true,
-                // "reconciled" is only ever set by reconciliation (M3) and is not toggled here.
-                ...(input.cleared !== undefined &&
-                  existing.cleared !== "reconciled" && {
-                    cleared: input.cleared ? "cleared" : "uncleared",
-                  }),
+                // "reconciled" is set by reconciliation; unlocked edits can take it back.
+                ...(newCleared !== undefined && { cleared: newCleared }),
               })
               .where(eq(transactions.id, existing.id));
             if (keepsLink && existing.transferTransactionId) {
@@ -459,6 +490,15 @@ export function transactionRoutes({
       const budgetId = c.get("budget").id;
       const existing = await getTransaction(db, budgetId, c.req.param("transactionId"));
       if (!existing) return c.json(notFound, 404);
+      // Reconciled transactions (either half of a transfer) need the user's explicit unlock.
+      const halves = [existing.id, existing.transferTransactionId].filter((x) => x !== null);
+      const [reconciled] = await db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(and(inArray(transactions.id, halves), eq(transactions.cleared, "reconciled")));
+      if (reconciled && c.req.query("unlockReconciled") !== "true") {
+        return c.json({ error: "reconciled" as const }, 409);
+      }
       // Both halves of a transfer go together.
       await db.transaction((tx) => deleteTransaction(tx, existing));
       return c.body(null, 204);

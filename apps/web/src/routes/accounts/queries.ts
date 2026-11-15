@@ -286,7 +286,12 @@ export function useUpdateTransaction(budgetId: string) {
       patch,
     }: {
       id: string;
-      patch: Partial<TransactionInput> & { cleared?: boolean };
+      patch: Partial<TransactionInput> & {
+        /** `true`/`false` toggle; the strings are explicit (needed to unreconcile). */
+        cleared?: boolean | "uncleared" | "cleared";
+        /** Confirmed by the user: change a reconciled transaction anyway. */
+        unlockReconciled?: boolean;
+      };
     }) => {
       const { payeeName, repeat: _repeat, ...rest } = patch;
       return (
@@ -340,8 +345,12 @@ export function useUpdateTransaction(budgetId: string) {
             }),
             ...(patch.transferAccountId && { payeeId: null, payeeName: null }),
             ...(patch.cleared !== undefined &&
-              row.cleared !== "reconciled" && {
-                cleared: patch.cleared ? ("cleared" as const) : ("uncleared" as const),
+              (row.cleared !== "reconciled" ||
+                (patch.unlockReconciled === true && patch.cleared !== true)) && {
+                cleared:
+                  patch.cleared === true || patch.cleared === "cleared"
+                    ? ("cleared" as const)
+                    : ("uncleared" as const),
               }),
           };
         }),
@@ -384,14 +393,15 @@ export function useDeleteTransaction(budgetId: string) {
   const client = useQueryClient();
   const refresh = useRefreshAfter(budgetId);
   return useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, unlockReconciled }: { id: string; unlockReconciled?: boolean }) => {
       await check(
         await api.budgets[":budgetId"].transactions[":transactionId"].$delete({
           param: { budgetId, transactionId: id },
+          ...(unlockReconciled && { query: { unlockReconciled: "true" } }),
         }),
       );
     },
-    onMutate: async (id) => {
+    onMutate: async ({ id }) => {
       await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
       return editCaches(client, budgetId, (pages) =>
         mapRows(pages, (row) => (row.id === id ? null : row)),

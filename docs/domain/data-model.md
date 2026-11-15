@@ -94,6 +94,20 @@ Behaviour (`/api/budgets/:budgetId/accounts`, viewers read, editors write):
   as a cleared, approved transaction dated today: income category in an on-budget account,
   uncategorized in a tracking account. 409 `no_difference` without bank balance or difference,
   409 `account_closed` for closed accounts.
+- **Reconcile**: `POST …/accounts/:id/reconcile` `{ balance, adjust?, memo? }` (editor). The
+  user confirms the balance the bank shows. The server compares it with the cleared balance
+  (cleared + reconciled): if they differ and `adjust` is not set → 409 `balance_mismatch`
+  `{ clearedBalance, difference }`, nothing changes. Otherwise, in one DB transaction (account row
+  locked): with `adjust` and a difference, a cleared, approved adjustment transaction dated today
+  is booked (same as the balance adjustment: income category in an on-budget account,
+  uncategorized in a tracking account; `memo`, default "Reconciliation adjustment"), then **every
+  `cleared` transaction of the account becomes `reconciled`** — including future-dated ones,
+  since they are part of the cleared balance that was confirmed. `uncleared` transactions stay.
+  A row in `reconciliations` (`account_id`, `reconciled_at`, `balance`, `reconciled_count`) is the
+  history; the latest one feeds `lastReconciledAt` / `lastReconciledBalance` in the account list.
+  Answers `{ reconciled, adjustment, reconciledAt, balance }`; 409 `account_closed`. The register
+  offers "Abgleichen" (cleared balance question, preselecting the bank balance for synced
+  accounts; otherwise enter the actual balance, see the difference, cancel or adjust).
 - **Close / reopen**: closed accounts are hidden from the list unless `?includeClosed=true`, but
   their balances stay in `totals`. No new transactions can be entered into a closed account.
 - **Delete** only when the account has no transactions besides its starting balance (409
@@ -153,8 +167,21 @@ API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
   `(account_id, import_id)` into `ignored_imports` (same DB transaction).
 - `POST …/approve` `{ ids }` (editor, 1–500 ids): approves in bulk; one id outside the budget
   rejects the whole request (400 `invalid_reference`). Answers `{ approved: n }`.
-  Cleared toggles between `uncleared` and `cleared`; `reconciled` (M3) is never changed here.
+  Cleared toggles between `uncleared` and `cleared` (`cleared` in a PATCH is a boolean, or
+  explicitly `"uncleared"` / `"cleared"`). `reconciled` is set by [reconciliation](#accounts).
   A tracking account takes no category (400 `category_not_allowed`).
+- **Reconciled transactions are protected.** Changing the amount, date, account or transfer
+  target of a `reconciled` transaction, or its cleared state (`cleared: false`, `"uncleared"`,
+  `"cleared"`; `cleared: true` is a no-op), answers 409 `reconciled` unless the PATCH body has
+  `unlockReconciled: true`; DELETE needs `?unlockReconciled=true`. Values that don't change are
+  ignored, so a full-form PATCH works. Payee, category and memo are free. An unlocked change of
+  the cleared state sets it to `cleared` / `uncleared`; other unlocked edits keep `reconciled`.
+  For transfers the rule applies to both halves: an edit that is mirrored onto (or would unlink
+  or delete) a reconciled other half needs the unlock too. A new transfer never links to an
+  existing reconciled transaction. The bank import never changes the cleared state of a
+  reconciled transaction. The register shows a lock instead of the cleared toggle, asks "Diese
+  Buchung ist abgeglichen. Trotzdem ändern?" on a 409 and resends with the flag, and can hide
+  reconciled rows (per-viewer, `localStorage`).
 - **Transfers** ([ADR 0012](../adr/0012-transfers.md)): `POST` with `transferAccountId` (instead of
   a payee) creates both halves; `PATCH` with `transferAccountId` converts a transaction or
   retargets the transfer, with `null` it turns back into a normal transaction (the counterpart is
