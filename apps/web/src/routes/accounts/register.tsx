@@ -27,6 +27,7 @@ import {
   IconCircleCheck,
   IconCircleDashed,
   IconDotsVertical,
+  IconLock,
   IconRepeat,
   IconSearch,
 } from "@tabler/icons-react";
@@ -57,11 +58,12 @@ import {
   useDeleteTransaction,
   useUpdateTransaction,
 } from "./queries.ts";
+import { ReconcileDialog, UnlockReconciled } from "./reconcile.tsx";
 import { TransactionForm, todayIso } from "./transaction-form.tsx";
 
 export function RegisterPage() {
   const { t } = useTranslation();
-  const { money, calendarDate } = useFormat();
+  const { money, calendarDate, dateTime } = useFormat();
   const budgetId = useBudgetId();
   const budget = useCurrentBudget();
   const { accountId } = useParams({ strict: false }) as { accountId?: string };
@@ -77,8 +79,15 @@ export function RegisterPage() {
   useEffect(() => {
     if (reviewRequested) setReview(true);
   }, [reviewRequested]);
+  const [reconciling, setReconciling] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // A reconciled transaction asks before it changes (the server answers 409 `reconciled`).
+  const [unlock, setUnlock] = useState<
+    | { kind: "edit"; id: string; patch: Parameters<typeof update.mutate>[0]["patch"] }
+    | { kind: "delete"; id: string }
+  >();
+  const [hideReconciled, setHideReconciled] = useHideReconciled();
   const [restore, setRestore] = useState<{ nonce: number; input: TransactionInput }>();
 
   // Closed accounts are only listed on request, but we still need the one we're looking at.
@@ -94,7 +103,11 @@ export function RegisterPage() {
     q: debouncedSearch || undefined,
   };
   const list = useInfiniteQuery(transactionsQuery(budgetId, filters));
-  const rows = useMemo(() => list.data?.pages.flatMap((p) => p.transactions) ?? [], [list.data]);
+  const allRows = useMemo(() => list.data?.pages.flatMap((p) => p.transactions) ?? [], [list.data]);
+  const rows = useMemo(
+    () => (hideReconciled ? allRows.filter((r) => r.cleared !== "reconciled") : allRows),
+    [allRows, hideReconciled],
+  );
 
   const create = useCreateTransaction(budgetId);
   const schedule = useScheduledMutations(budgetId);
@@ -149,24 +162,38 @@ export function RegisterPage() {
   const submitEdit = (row: TransactionRow, input: TransactionInput) => {
     setProblem(null);
     setEditingId(null);
-    update.mutate(
-      { id: row.id, patch: input },
-      { onError: () => fail(t("transactions.saveFailed")) },
-    );
+    saveEdit(row.id, input);
   };
-  const toggleCleared = (row: TransactionRow) =>
+  const saveEdit = (id: string, patch: Parameters<typeof update.mutate>[0]["patch"]) =>
     update.mutate(
-      { id: row.id, patch: { cleared: row.cleared === "uncleared" } },
-      { onError: () => fail(t("transactions.saveFailed")) },
+      { id, patch },
+      {
+        onError: (error) =>
+          error instanceof ApiError && error.code === "reconciled"
+            ? setUnlock({ kind: "edit", id, patch })
+            : fail(t("transactions.saveFailed")),
+      },
     );
+  const toggleCleared = (row: TransactionRow) =>
+    saveEdit(row.id, { cleared: row.cleared === "uncleared" });
   const approveRows = (ids: string[]) =>
     approve.mutate(ids, { onError: () => fail(t("approval.failed")) });
   const unapproved = rows.filter((row) => !row.approved && !row.id.startsWith("pending-"));
   const deleteRow = (row: TransactionRow) => {
     setProblem(null);
     setEditingId(null);
-    remove.mutate(row.id, { onError: () => fail(t("transactions.deleteFailed")) });
+    removeRow(row.id);
   };
+  const removeRow = (id: string, unlockReconciled?: boolean) =>
+    remove.mutate(
+      { id, ...(unlockReconciled && { unlockReconciled }) },
+      {
+        onError: (error) =>
+          error instanceof ApiError && error.code === "reconciled"
+            ? setUnlock({ kind: "delete", id })
+            : fail(t("transactions.deleteFailed")),
+      },
+    );
 
   if (accountId && accounts.isSuccess && !account) {
     return <Alert color="yellow">{t("accounts.notFound")}</Alert>;
@@ -247,9 +274,23 @@ export function RegisterPage() {
               )}
             </Group>
           )}
+          {account && (
+            <Text size="xs" c="dimmed">
+              {account.lastReconciledAt
+                ? t("reconcile.lastReconciled", { date: dateTime(account.lastReconciledAt) })
+                : t("reconcile.never")}
+            </Text>
+          )}
         </div>
         {account && canEdit && (
-          <AccountMenu budgetId={budgetId} account={account} currency={currency} />
+          <Group gap="xs" wrap="nowrap">
+            {!account.closedAt && (
+              <Button variant="light" size="xs" onClick={() => setReconciling(true)}>
+                {t("reconcile.action")}
+              </Button>
+            )}
+            <AccountMenu budgetId={budgetId} account={account} currency={currency} />
+          </Group>
         )}
       </Group>
 
@@ -315,6 +356,11 @@ export function RegisterPage() {
           </Button>
         )}
         <Switch
+          label={t("reconcile.hide")}
+          checked={hideReconciled}
+          onChange={(e) => setHideReconciled(e.currentTarget.checked)}
+        />
+        <Switch
           label={
             <Group gap={6}>
               {t("transactions.review")}
@@ -366,6 +412,29 @@ export function RegisterPage() {
         ) : (
           <Stack gap="xs">{rows.map(renderRow)}</Stack>
         ))}
+      {reconciling && account && (
+        <ReconcileDialog
+          budgetId={budgetId}
+          account={account}
+          currency={currency}
+          onClose={() => setReconciling(false)}
+        />
+      )}
+      {unlock && (
+        <UnlockReconciled
+          kind={unlock.kind}
+          onCancel={() => setUnlock(undefined)}
+          onConfirm={() => {
+            const pending = unlock;
+            setUnlock(undefined);
+            if (pending.kind === "edit") {
+              saveEdit(pending.id, { ...pending.patch, unlockReconciled: true });
+            } else {
+              removeRow(pending.id, true);
+            }
+          }}
+        />
+      )}
       {list.hasNextPage && (
         <Group justify="center">
           <Button
@@ -436,23 +505,36 @@ function TransactionLine({
     }
   };
 
-  const clearedButton = (
-    <Tooltip label={cleared ? t("transactions.markUncleared") : t("transactions.markCleared")}>
-      <ActionIcon
-        variant="subtle"
-        color={cleared ? "teal" : "gray"}
-        disabled={!canEdit || pending || row.cleared === "reconciled"}
-        aria-pressed={cleared}
-        aria-label={t("transactions.cleared")}
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleCleared();
-        }}
-      >
-        {cleared ? <IconCircleCheck size={18} /> : <IconCircleDashed size={18} />}
-      </ActionIcon>
-    </Tooltip>
-  );
+  const clearedButton =
+    row.cleared === "reconciled" ? (
+      <Tooltip label={t("reconcile.locked")}>
+        <ActionIcon
+          variant="subtle"
+          color="gray"
+          disabled
+          aria-label={t("reconcile.locked")}
+          data-reconciled
+        >
+          <IconLock size={18} />
+        </ActionIcon>
+      </Tooltip>
+    ) : (
+      <Tooltip label={cleared ? t("transactions.markUncleared") : t("transactions.markCleared")}>
+        <ActionIcon
+          variant="subtle"
+          color={cleared ? "teal" : "gray"}
+          disabled={!canEdit || pending}
+          aria-pressed={cleared}
+          aria-label={t("transactions.cleared")}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleCleared();
+          }}
+        >
+          {cleared ? <IconCircleCheck size={18} /> : <IconCircleDashed size={18} />}
+        </ActionIcon>
+      </Tooltip>
+    );
   const approveButton = !row.approved ? (
     <Tooltip label={t("approval.approve")}>
       <ActionIcon
@@ -773,4 +855,25 @@ function AccountMenu({
       )}
     </>
   );
+}
+
+const HIDE_KEY = "bb.hideReconciled";
+/** "Hide reconciled" is a per-viewer preference, off by default; storage may be unavailable. */
+function useHideReconciled() {
+  const [hide, setHide] = useState(() => {
+    try {
+      return localStorage.getItem(HIDE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const set = (value: boolean) => {
+    setHide(value);
+    try {
+      localStorage.setItem(HIDE_KEY, String(value));
+    } catch {
+      // Not persisted; the choice still applies until the page is closed.
+    }
+  };
+  return [hide, set] as const;
 }

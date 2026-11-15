@@ -203,6 +203,25 @@ export const accounts = pgTable(
   (t) => [index().on(t.budgetId)],
 );
 
+/**
+ * One row per reconciliation of an account (docs/domain/data-model.md#accounts): the moment the
+ * user confirmed the cleared balance, and that balance. The latest row is "last reconciled".
+ */
+export const reconciliations = pgTable(
+  "reconciliations",
+  {
+    id: id(),
+    accountId: uuid()
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    reconciledAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    balance: money().notNull(),
+    /** How many transactions went from cleared to reconciled. */
+    reconciledCount: integer().notNull(),
+  },
+  (t) => [index().on(t.accountId, t.reconciledAt)],
+);
+
 // --- Categories & monthly assignments ---------------------------------------
 
 export const categoryGroups = pgTable("category_groups", {

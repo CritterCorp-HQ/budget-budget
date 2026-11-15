@@ -268,13 +268,15 @@ describe("editing and deleting", () => {
     expect((await w.owner.patch(path, { categoryId: s.food })).status).toBe(400);
   });
 
-  it("leaves reconciled transactions' cleared state alone", async () => {
+  it("keeps reconciled transactions reconciled unless unlocked", async () => {
     const w = await createWorld(database);
     const s = await setup(w);
     const created = await add(w, s.base, { accountId: s.checking });
     await database.client.query("update transactions set cleared = 'reconciled'");
-    const res = await w.owner.patch(`${s.base}/transactions/${created.id}`, { cleared: false });
-    expect(await json(res)).toMatchObject({ cleared: "reconciled" });
+    const path = `${s.base}/transactions/${created.id}`;
+    expect((await w.owner.patch(path, { cleared: false })).status).toBe(409);
+    const res = await w.owner.patch(path, { cleared: false, unlockReconciled: true });
+    expect(await json(res)).toMatchObject({ cleared: "uncleared" });
   });
 
   it("deletes", async () => {

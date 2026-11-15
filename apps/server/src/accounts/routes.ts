@@ -7,9 +7,17 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { accounts, accountType, bankAccounts, categories, transactions } from "../db/schema.ts";
+import {
+  accounts,
+  accountType,
+  bankAccounts,
+  categories,
+  reconciliations,
+  transactions,
+} from "../db/schema.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { bookAdjustment, reconcileAccount } from "./reconcile.ts";
 
 const name = z.string().trim().min(1).max(100);
 const type = z.enum(accountType.enumValues);
@@ -30,6 +38,12 @@ const updateAccount = z.object({
   onBudget: z.boolean().optional(),
 });
 const balanceAdjustment = z.object({ memo: z.string().trim().min(1).max(200).optional() });
+const reconcile = z.object({
+  /** The balance the user confirms, in minor units. */
+  balance: minorUnits,
+  adjust: z.boolean().optional(),
+  memo: z.string().trim().min(1).max(200).optional(),
+});
 const reorderAccounts = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
 
 export function accountRoutes({
@@ -54,6 +68,12 @@ export function accountRoutes({
         clearedBalance: sql<number>`coalesce(sum(${transactions.amount}) filter (where ${transactions.cleared} <> 'uncleared'), 0)::float8`,
         bankBalance: bankAccounts.bankBalance,
         bankBalanceAt: bankAccounts.bankBalanceAt,
+        lastReconciledAt: sql<
+          string | null
+        >`(select max(${reconciliations.reconciledAt}) from ${reconciliations} where ${reconciliations.accountId} = ${accounts.id})`,
+        lastReconciledBalance: sql<
+          number | null
+        >`(select ${reconciliations.balance}::float8 from ${reconciliations} where ${reconciliations.accountId} = ${accounts.id} order by ${reconciliations.reconciledAt} desc limit 1)`,
       })
       .from(accounts)
       .leftJoin(transactions, eq(transactions.accountId, accounts.id))
@@ -63,9 +83,10 @@ export function accountRoutes({
       )
       .groupBy(accounts.id, bankAccounts.id)
       .orderBy(asc(accounts.sortOrder), asc(accounts.name), asc(accounts.createdAt));
-    return rows.map(({ closedAt, bankBalance, bankBalanceAt, ...row }) => ({
+    return rows.map(({ closedAt, bankBalance, bankBalanceAt, lastReconciledAt, ...row }) => ({
       ...row,
       closedAt: closedAt?.toISOString() ?? null,
+      lastReconciledAt: lastReconciledAt ? new Date(lastReconciledAt).toISOString() : null,
       // What the bank reported at the last sync and how far we are from it. Imported transactions
       // are booked = cleared, and transactions entered by hand but not yet at the bank stay
       // uncleared, so the comparison is against the *cleared* balance.
@@ -256,27 +277,74 @@ export function accountRoutes({
             if (!row || row.bankBalance === null) return false;
             const difference = row.bankBalance - row.cleared;
             if (difference === 0) return false;
-            // On budget, the difference is income (money to assign), like a starting balance.
-            const [income] = existing.onBudget
-              ? await tx
-                  .select({ id: categories.id })
-                  .from(categories)
-                  .where(and(eq(categories.budgetId, budgetId), eq(categories.kind, "income")))
-              : [];
-            await tx.insert(transactions).values({
+            await bookAdjustment(tx, {
+              budgetId,
               accountId: id,
-              date: new Date().toISOString().slice(0, 10),
+              onBudget: existing.onBudget,
               amount: difference,
-              categoryId: income?.id ?? null,
               memo,
-              cleared: "cleared",
-              approved: true,
             });
             return true;
           });
           if (!booked) return c.json({ error: "no_difference" as const }, 409);
           const [account] = await listAccounts(budgetId, id);
           return c.json(account, 201);
+        },
+      )
+      // Confirms the cleared balance against the bank: cleared transactions become reconciled.
+      .post(
+        "/:budgetId/accounts/:accountId/reconcile",
+        requireBudgetRole("editor"),
+        jsonBody(reconcile),
+        async (c) => {
+          const budgetId = c.get("budget").id;
+          const id = c.req.param("accountId");
+          const input = c.req.valid("json");
+          const existing = uuid.safeParse(id).success ? await ownAccount(budgetId, id) : undefined;
+          if (!existing) return c.json(notFound, 404);
+          if (existing.closedAt) return c.json({ error: "account_closed" as const }, 409);
+          const result = await db.transaction(async (tx) => {
+            const outcome = await reconcileAccount(tx, {
+              budgetId,
+              accountId: id,
+              onBudget: existing.onBudget,
+              balance: input.balance,
+              adjust: input.adjust ?? false,
+              memo: input.memo ?? "Reconciliation adjustment",
+            });
+            if (!outcome.ok) return outcome;
+            const [adjustment] = outcome.adjustmentId
+              ? await tx
+                  .select({
+                    id: transactions.id,
+                    accountId: transactions.accountId,
+                    date: transactions.date,
+                    amount: transactions.amount,
+                    categoryId: transactions.categoryId,
+                    memo: transactions.memo,
+                    cleared: transactions.cleared,
+                  })
+                  .from(transactions)
+                  .where(eq(transactions.id, outcome.adjustmentId))
+              : [];
+            return { ...outcome, adjustment: adjustment ?? null };
+          });
+          if (!result.ok) {
+            return c.json(
+              {
+                error: "balance_mismatch" as const,
+                clearedBalance: result.clearedBalance,
+                difference: result.difference,
+              },
+              409,
+            );
+          }
+          return c.json({
+            reconciled: result.reconciled,
+            adjustment: result.adjustment,
+            reconciledAt: result.reconciledAt,
+            balance: result.balance,
+          });
         },
       )
       .post("/:budgetId/accounts/:accountId/close", requireBudgetRole("editor"), (c) =>

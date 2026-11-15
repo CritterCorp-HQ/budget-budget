@@ -772,6 +772,22 @@ describe("scheduled transactions", () => {
     expect(await reviewCount(w)).toBe(1);
   });
 
+  it("never changes the cleared state of a reconciled transaction it matches", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    await database.db.insert(transactions).values({
+      accountId: account.id,
+      date: "2026-03-09",
+      amount: -1250,
+      cleared: "reconciled",
+    });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "12.50", "2026-03-10")]];
+    await syncOn(bank, connection.id, "2026-03-12");
+    const [row] = await txRows(account.id);
+    expect(row).toMatchObject({ importId: "a", cleared: "reconciled" });
+  });
+
   it("matches an occurrence the bank booked before the due date and enters it once", async () => {
     const w = await createWorld(database);
     const { connection, account } = await setup(w);

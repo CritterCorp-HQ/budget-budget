@@ -13,7 +13,7 @@ import {
   MATCH_WINDOW_DAYS,
   transferCategoryAllowed,
 } from "@budget-budget/core";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { accounts, categories, ignoredImports, transactions } from "../db/schema.ts";
 import type { Tx } from "./payees.ts";
 
@@ -80,6 +80,8 @@ async function pair(tx: Tx, own: Half, ownAccount: AccountInfo, target: AccountI
         eq(transactions.amount, -own.amount),
         isNull(transactions.transferTransactionId),
         eq(transactions.startingBalance, false),
+        // A reconciled transaction is settled; linking would edit it behind the user's back.
+        ne(transactions.cleared, "reconciled"),
         sql`${transactions.date} between ${addDays(own.date, -MATCH_WINDOW_DAYS)} and ${addDays(own.date, MATCH_WINDOW_DAYS)}`,
       ),
     );
