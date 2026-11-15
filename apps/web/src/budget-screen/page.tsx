@@ -37,6 +37,7 @@ import {
   IconGripVertical,
   IconInfoCircle,
   IconPlus,
+  IconTarget,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -68,10 +69,18 @@ import {
   moveToContainer,
   sameLayout,
 } from "./reorder.ts";
+import { TargetDialog } from "./target-dialog.tsx";
+import { TargetIndicator } from "./target-indicator.tsx";
+import { useTargetActions } from "./targets.ts";
 
 type Actions = ReturnType<typeof useBudgetActions>;
 type Editing = { kind: "group" | "category"; id: string } | null;
 type Adding = { kind: "group" } | { kind: "category"; groupId: string } | null;
+/** What a category row can do with its target (docs/domain/budgeting.md#targets). */
+type TargetHandlers = {
+  edit: (category: { id: string; name: string }) => void;
+  assignNeeded: (categoryId: string) => void;
+};
 
 /** The budget screen: the home screen of the app (docs/vision.md, principle 2). */
 export function BudgetOverviewPage() {
@@ -94,6 +103,8 @@ export function BudgetOverviewPage() {
   const data = useQuery({ ...monthQuery(budgetId, month), placeholderData: (prev) => prev });
   const reviewCount = useQuery(toReviewCountQuery(budgetId)).data?.count ?? 0;
   const actions = useBudgetActions(budgetId, month);
+  const targetActions = useTargetActions(budgetId, month);
+  const [targetFor, setTargetFor] = useState<{ id: string; name: string } | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [adding, setAdding] = useState<Adding>(null);
@@ -152,14 +163,26 @@ export function BudgetOverviewPage() {
             </Button>
           )}
         </Group>
-        {hasHidden && (
-          <Switch
-            size="sm"
-            label={t("budgetScreen.showHidden")}
-            checked={showHidden}
-            onChange={(e) => setShowHidden(e.currentTarget.checked)}
-          />
-        )}
+        <Group gap="md">
+          {canEdit && summary.neededTotal > 0 && (
+            <Button
+              variant="light"
+              size="xs"
+              leftSection={<IconTarget size={14} />}
+              onClick={() => void targetActions.assignNeeded()}
+            >
+              {t("targets.assignAll", { amount: money(summary.neededTotal) })}
+            </Button>
+          )}
+          {hasHidden && (
+            <Switch
+              size="sm"
+              label={t("budgetScreen.showHidden")}
+              checked={showHidden}
+              onChange={(e) => setShowHidden(e.currentTarget.checked)}
+            />
+          )}
+        </Group>
       </Group>
 
       <Paper withBorder p="md" radius="md" data-testid="ready-to-assign">
@@ -250,6 +273,10 @@ export function BudgetOverviewPage() {
           setAdding={setAdding}
           askDeleteCategory={setDeletingCategory}
           askDeleteGroup={setDeletingGroup}
+          targets={{
+            edit: setTargetFor,
+            assignNeeded: (id) => void targetActions.assignNeeded([id]),
+          }}
         />
       )}
 
@@ -271,6 +298,14 @@ export function BudgetOverviewPage() {
         list={list}
         onDelete={actions.deleteCategory}
         onClose={() => setDeletingCategory(null)}
+      />
+      <TargetDialog
+        category={targetFor}
+        target={(targetFor && summary.categories[targetFor.id]?.target) || null}
+        currency={currency}
+        onSave={targetActions.saveTarget}
+        onRemove={targetActions.removeTarget}
+        onClose={() => setTargetFor(null)}
       />
       <DeleteGroupDialog
         group={deletingGroup}
@@ -333,6 +368,7 @@ function GroupRows({
   setAdding,
   askDeleteCategory,
   askDeleteGroup,
+  targets,
 }: {
   group: CategoryGroup;
   groups: CategoryGroup[];
@@ -348,6 +384,7 @@ function GroupRows({
   setAdding: (a: Adding) => void;
   askDeleteCategory: (c: { id: string; name: string }) => void;
   askDeleteGroup: (g: { id: string; name: string }) => void;
+  targets: TargetHandlers;
 }) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -451,7 +488,12 @@ function GroupRows({
         strategy={verticalListSortingStrategy}
       >
         {visibleCategories.map((category) => {
-          const row = summary.categories[category.id] ?? { assigned: 0, activity: 0, available: 0 };
+          const row = summary.categories[category.id] ?? {
+            assigned: 0,
+            activity: 0,
+            available: 0,
+            target: null,
+          };
           return (
             <SortableTr
               key={category.id}
@@ -484,7 +526,12 @@ function GroupRows({
                           onCancel={() => setEditing(null)}
                         />
                       ) : (
-                        <Text size="sm">{category.name}</Text>
+                        <>
+                          <Text size="sm">{category.name}</Text>
+                          {row.target && (
+                            <TargetIndicator target={row.target} money={money(row.target.needed)} />
+                          )}
+                        </>
                       )}
                     </NameCell>
                   </Table.Td>
@@ -549,6 +596,16 @@ function GroupRows({
                         >
                           {t("categories.rename")}
                         </Menu.Item>
+                        <Menu.Item
+                          onClick={() => targets.edit({ id: category.id, name: category.name })}
+                        >
+                          {row.target ? t("targets.edit") : t("targets.set")}
+                        </Menu.Item>
+                        {row.target && row.target.needed > 0 && (
+                          <Menu.Item onClick={() => targets.assignNeeded(category.id)}>
+                            {t("targets.assignNeeded", { amount: money(row.target.needed) })}
+                          </Menu.Item>
+                        )}
                         <Menu.Item
                           onClick={() => actions.hideCategory(category.id, !category.hidden)}
                         >
@@ -669,6 +726,7 @@ function CategoryTable({
   setAdding,
   askDeleteCategory,
   askDeleteGroup,
+  targets,
 }: {
   list: CategoryList;
   summary: MonthData;
@@ -682,6 +740,7 @@ function CategoryTable({
   setAdding: (a: Adding) => void;
   askDeleteCategory: (c: { id: string; name: string }) => void;
   askDeleteGroup: (g: { id: string; name: string }) => void;
+  targets: TargetHandlers;
 }) {
   const { t } = useTranslation();
   const sensors = useDragSensors();
@@ -808,6 +867,7 @@ function CategoryTable({
                 setAdding={setAdding}
                 askDeleteCategory={askDeleteCategory}
                 askDeleteGroup={askDeleteGroup}
+                targets={targets}
               />
             ))}
           </SortableContext>

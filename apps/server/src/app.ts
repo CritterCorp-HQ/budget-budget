@@ -25,6 +25,7 @@ import { ruleApplyRoutes } from "./rules/apply-routes.ts";
 import { ruleRoutes } from "./rules/routes.ts";
 import { scheduledTransactionRoutes } from "./scheduled/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
+import { targetRoutes } from "./targets/routes.ts";
 import { transactionRoutes } from "./transactions/routes.ts";
 
 export interface AppDeps {
@@ -174,6 +175,7 @@ export function createApi({
       .route("/budgets", budgetRoutes({ db, appUrl, mw }))
       .route("/budgets", categoryRoutes({ db, mw }))
       .route("/budgets", budgetMonthRoutes({ db, mw }))
+      .route("/budgets", targetRoutes({ db, mw }))
       .route("/budgets", accountRoutes({ db, mw }))
       .route("/budgets", transactionRoutes({ db, mw }))
       .route("/budgets", scheduledTransactionRoutes({ db, mw, today }))

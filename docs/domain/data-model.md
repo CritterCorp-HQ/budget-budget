@@ -129,6 +129,11 @@ into it is income. It belongs to no group (`group_id` is null exactly for it, en
 constraint), can't be assigned to and isn't listed on the budget screen. It's created together with
 the budget.
 
+`category_targets` (primary key `category_id`, cascade) holds the category's optional **target**:
+`type`, `amount`, and depending on the type `target_month`, `period_unit` + `period_count`,
+`due_date` (a check constraint enforces which are set). One current definition, no history
+([ADR 0015](../adr/0015-category-targets.md), [budgeting.md](budgeting.md#targets)).
+
 ## Transactions
 
 - `category_id` null means uncategorized (to be reviewed).

@@ -64,6 +64,13 @@
       "when": 1794769284452,
       "tag": "0008_reconciliation",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794770590871,
+      "tag": "0009_category_targets",
+      "breakpoints": true
     }
   ]
 }
