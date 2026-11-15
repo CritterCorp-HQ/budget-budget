@@ -154,8 +154,11 @@ the budget.
   ([ADR 0013](../adr/0013-scheduled-transactions.md)).
 - `ignored_imports` remembers imported transactions the user deleted, so a sync doesn't
   re-create them.
-- **Splits** (one payment, several categories) are planned as a child table
-  `transaction_splits`; the parent's `category_id` stays null when split.
+- **Splits** (one payment, several categories, [ADR 0014](../adr/0014-split-transactions.md)):
+  child table `transaction_splits` (`transaction_id` → `transactions`, `ON DELETE CASCADE`;
+  `amount` signed, `category_id` nullable, `memo`, `payee_id` optional, `sort_order`). A transaction
+  with lines is a split, its own `category_id` is null; the lines add up exactly to its amount (at
+  least two). Only in on-budget accounts and never on transfer halves.
 
 API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
 
@@ -163,8 +166,15 @@ API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
   `accountId`, `review=true` ("to review"), `q` (payee or memo, case-insensitive) and
   `limit` (default 100, max 500). Paging is keyset-based (`cursor` from `nextCursor`), so rows
   entered while scrolling neither repeat nor get skipped.
-  Every row carries `approved`, `fromSchedule` and `imported` (`import_id` is set), `isTransfer` and, for transfer
+  Every row carries `splits` (the lines in order: `id`, `amount`, `categoryId`, `memo`, `payeeId`,
+  `payeeName`; an empty array for normal transactions) and `approved`, `fromSchedule` and `imported` (`import_id` is set), `isTransfer` and, for transfer
   halves, `transferTransactionId`, `transferAccountId` and `transferAccountName` (the other half).
+- **Splits** ([ADR 0014](../adr/0014-split-transactions.md)): `POST` / `PATCH` take
+  `splits: [{ amount, categoryId?, memo?, payeeId? | payeeName? }]`; `splits: null` or `[]` on
+  PATCH dissolves the split (the category then comes from `categoryId`). Errors: 400
+  `splits_mismatch` (fewer than two lines, lines don't add up to the amount, or a new amount
+  without new lines), `split_not_allowed` (tracking account, transfer, or a `categoryId` next to
+  the lines), `invalid_reference` (category/payee of a line). `q` also matches line memos.
 - `GET …/:id/bank-details` (viewer): for imported transactions the parsed bank texts (purpose,
   references, counterparty name/IBAN, original text); 404 for manual or foreign transactions.
 - `POST` / `PATCH …/:id` / `DELETE …/:id`: date, signed amount, payee, category, memo, cleared.
@@ -200,7 +210,8 @@ API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
   not in the budget), 409 `account_closed` (target closed).
 - `GET …/review-count`: transactions waiting for review, i.e. in an on-budget account and not
   approved, or without a category unless it's a transfer half whose other account is on budget
-  ([ADR 0011](../adr/0011-imported-transactions.md), [ADR 0012](../adr/0012-transfers.md)).
+  ([ADR 0011](../adr/0011-imported-transactions.md), [ADR 0012](../adr/0012-transfers.md)); a
+  split needs review while unapproved or while one of its lines has no category.
 - **Every id in a request is looked up within the budget.** An account, category, payee or
   transaction of another budget is rejected (400 `invalid_reference` for ids in the body, 404 for
   ids in the path).

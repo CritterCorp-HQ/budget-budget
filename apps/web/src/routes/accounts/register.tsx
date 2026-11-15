@@ -59,6 +59,7 @@ import {
   useUpdateTransaction,
 } from "./queries.ts";
 import { ReconcileDialog, UnlockReconciled } from "./reconcile.tsx";
+import { SplitLineList, SplitLineRows, SplitToggle } from "./split-lines.tsx";
 import { TransactionForm, todayIso } from "./transaction-form.tsx";
 
 export function RegisterPage() {
@@ -209,6 +210,7 @@ export function RegisterPage() {
       onBudget: rowAccount?.onBudget ?? true,
       approved: row.approved,
       categoryId: row.categoryId,
+      splits: row.splits,
       transfer: row.isTransfer
         ? { otherOnBudget: accountById.get(row.transferAccountId ?? "")?.onBudget ?? true }
         : null,
@@ -243,6 +245,7 @@ export function RegisterPage() {
         needsReview={needsReview}
         uncategorized={row.categoryId === null}
         categoryName={row.categoryId ? categoryNames.get(row.categoryId) : undefined}
+        categoryNames={categoryNames}
         canEdit={canEdit}
         dateLabel={calendarDate(row.date)}
         outflow={row.amount < 0 ? money(-row.amount, currency) : ""}
@@ -462,6 +465,7 @@ function TransactionLine({
   needsReview,
   uncategorized,
   categoryName,
+  categoryNames,
   canEdit,
   dateLabel,
   outflow,
@@ -476,6 +480,7 @@ function TransactionLine({
   needsReview: boolean;
   uncategorized: boolean;
   categoryName: string | undefined;
+  categoryNames: Map<string, string>;
   canEdit: boolean;
   dateLabel: string;
   outflow: string;
@@ -486,13 +491,18 @@ function TransactionLine({
 }) {
   const { t } = useTranslation();
   const budgetId = useBudgetId();
+  const [expanded, setExpanded] = useState(false);
+  const isSplit = row.splits.length > 0;
   const pending = row.id.startsWith("pending-");
   const cleared = row.cleared !== "uncleared";
   const highlight = needsReview ? "var(--mantine-color-yellow-light)" : undefined;
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
-    if (event.key === "Enter" && canEdit && !pending) {
+    if (isSplit && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
+      event.preventDefault();
+      setExpanded(event.key === "ArrowRight");
+    } else if (event.key === "Enter" && canEdit && !pending) {
       event.preventDefault();
       onEdit();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -587,7 +597,13 @@ function TransactionLine({
   ) : (
     row.payeeName
   );
-  const category = row.categoryId ? (
+  const category = isSplit ? (
+    <SplitToggle
+      count={row.splits.length}
+      expanded={expanded}
+      onToggle={() => setExpanded((open) => !open)}
+    />
+  ) : row.categoryId ? (
     categoryName
   ) : needsReview && uncategorized ? (
     <Text span c="orange" fs="italic" size="sm">
@@ -597,42 +613,47 @@ function TransactionLine({
 
   if (wide) {
     return (
-      <Table.Tr
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-        onDoubleClick={canEdit && !pending ? onEdit : undefined}
-        style={{ background: highlight, opacity: pending ? 0.6 : 1 }}
-      >
-        <Table.Td>{dateLabel}</Table.Td>
-        {showAccount && <Table.Td>{row.accountName}</Table.Td>}
-        <Table.Td {...(!row.approved && { fw: 600 })}>
-          <Group gap={0} wrap="nowrap" maw={260}>
-            {markers}
-            <Text
-              span
-              truncate
-              inherit
-              title={row.isTransfer ? undefined : (row.payeeName ?? undefined)}
-            >
-              {payeeText}
+      <>
+        <Table.Tr
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          onDoubleClick={canEdit && !pending ? onEdit : undefined}
+          style={{ background: highlight, opacity: pending ? 0.6 : 1 }}
+        >
+          <Table.Td>{dateLabel}</Table.Td>
+          {showAccount && <Table.Td>{row.accountName}</Table.Td>}
+          <Table.Td {...(!row.approved && { fw: 600 })}>
+            <Group gap={0} wrap="nowrap" maw={260}>
+              {markers}
+              <Text
+                span
+                truncate
+                inherit
+                title={row.isTransfer ? undefined : (row.payeeName ?? undefined)}
+              >
+                {payeeText}
+              </Text>
+            </Group>
+          </Table.Td>
+          <Table.Td>{category}</Table.Td>
+          <Table.Td c="dimmed">
+            <Text truncate inherit maw={320} title={row.memo || undefined}>
+              {row.memo}
             </Text>
-          </Group>
-        </Table.Td>
-        <Table.Td>{category}</Table.Td>
-        <Table.Td c="dimmed">
-          <Text truncate inherit maw={320} title={row.memo || undefined}>
-            {row.memo}
-          </Text>
-        </Table.Td>
-        <Table.Td ta="right">{outflow}</Table.Td>
-        <Table.Td ta="right">{inflow}</Table.Td>
-        <Table.Td>
-          <Group gap={2} wrap="nowrap">
-            {approveButton}
-            {clearedButton}
-          </Group>
-        </Table.Td>
-      </Table.Tr>
+          </Table.Td>
+          <Table.Td ta="right">{outflow}</Table.Td>
+          <Table.Td ta="right">{inflow}</Table.Td>
+          <Table.Td>
+            <Group gap={2} wrap="nowrap">
+              {approveButton}
+              {clearedButton}
+            </Group>
+          </Table.Td>
+        </Table.Tr>
+        {isSplit && expanded && (
+          <SplitLineRows row={row} categoryNames={categoryNames} showAccount={showAccount} />
+        )}
+      </>
     );
   }
   return (
@@ -656,6 +677,7 @@ function TransactionLine({
             {showAccount && ` · ${row.accountName}`}
           </Text>
           {category && <Text size="sm">{category}</Text>}
+          {isSplit && expanded && <SplitLineList row={row} categoryNames={categoryNames} />}
           {payeeText && row.memo && (
             <Text size="xs" c="dimmed" truncate title={row.memo}>
               {row.memo}

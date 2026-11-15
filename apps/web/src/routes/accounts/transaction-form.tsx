@@ -8,6 +8,7 @@ import { transferCategoryAllowed } from "@budget-budget/core";
 import {
   ActionIcon,
   Autocomplete,
+  Box,
   Button,
   Flex,
   NumberInput,
@@ -16,7 +17,7 @@ import {
   TextInput,
   Tooltip,
 } from "@mantine/core";
-import { IconTrash } from "@tabler/icons-react";
+import { IconArrowsSplit, IconTrash } from "@tabler/icons-react";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
@@ -29,7 +30,16 @@ import {
   presetOf,
 } from "../scheduled/frequency.ts";
 import { useFrequencyLabel } from "../scheduled/labels.ts";
+import { plain } from "./plain-amount.ts";
 import type { Account, CategoryList, Payee, TransactionInput, TransactionRow } from "./queries.ts";
+import {
+  draftsFromInput,
+  draftsFromRow,
+  evaluateSplit,
+  type SplitDraft,
+  SplitEditor,
+  startDrafts,
+} from "./split-editor.tsx";
 
 export const todayIso = () => {
   const now = new Date();
@@ -71,6 +81,8 @@ interface Fields {
   accountId: string;
   payee: string;
   categoryId: string | null;
+  /** The lines of a split (ADR 0014) while the category field is replaced by the editor. */
+  splits: SplitDraft[] | null;
   memo: string;
   outflow: string;
   inflow: string;
@@ -97,6 +109,7 @@ export function TransactionForm(props: Props) {
     accountId: props.defaultAccountId ?? accounts[0]?.id ?? "",
     payee: "",
     categoryId: null,
+    splits: null,
     memo: "",
     outflow: "",
     inflow: "",
@@ -109,6 +122,7 @@ export function TransactionForm(props: Props) {
     accountId: row.accountId,
     payee: row.isTransfer ? transferLabel(row.transferAccountName ?? "") : (row.payeeName ?? ""),
     categoryId: row.categoryId,
+    splits: row.splits.length > 0 ? draftsFromRow(row, currency) : null,
     memo: row.memo,
     outflow: row.amount < 0 ? plain(-row.amount, currency) : "",
     inflow: row.amount >= 0 ? plain(row.amount, currency) : "",
@@ -146,6 +160,7 @@ export function TransactionForm(props: Props) {
             )
           : ""),
       categoryId: input.categoryId,
+      splits: input.splits?.length ? draftsFromInput(input.splits, currency) : null,
       memo: input.memo,
       outflow: input.amount < 0 ? plain(-input.amount, currency) : "",
       inflow: input.amount >= 0 ? plain(input.amount, currency) : "",
@@ -162,6 +177,21 @@ export function TransactionForm(props: Props) {
 
   const account = accounts.find((a) => a.id === fields.accountId);
   const onBudget = account?.onBudget ?? true;
+
+  // A split (ADR 0014) needs an on-budget account and no transfer; schedules don't take splits.
+  const isOutflow = fields.outflow.trim() !== "";
+  const direction = isOutflow ? -1 : 1;
+  const total = (() => {
+    const text = isOutflow ? fields.outflow : fields.inflow;
+    if (text.trim() === "") return null;
+    try {
+      const parsed = parseMoney(text, currency);
+      return parsed < 0 ? null : direction * parsed;
+    } catch {
+      return null;
+    }
+  })();
+  const scheduleBlocked = mode === "new" && (fields.preset !== "never" || fields.date > todayIso());
 
   // Transfer targets are offered as "Umbuchung: <account>" next to the payees; typing or picking
   // exactly such an entry makes the transaction a transfer.
@@ -181,6 +211,12 @@ export function TransactionForm(props: Props) {
   const categoryAllowed = transferTarget
     ? transferCategoryAllowed(onBudget, transferTarget.onBudget)
     : onBudget;
+
+  const splitActive = fields.splits !== null && categoryAllowed;
+  const splitState = splitActive
+    ? evaluateSplit(fields.splits ?? [], total, direction, (text) => parseMoney(text, currency))
+    : null;
+  const canSave = !splitActive || (splitState?.problem === null && !scheduleBlocked);
 
   const categoryData = useMemo(() => {
     if (!categories) return [];
@@ -228,7 +264,6 @@ export function TransactionForm(props: Props) {
     const next: Errors = {};
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fields.date)) next.date = t("transactions.errors.date");
     if (!account) next.account = t("transactions.errors.account");
-    const isOutflow = fields.outflow.trim() !== "";
     const raw = isOutflow ? fields.outflow : fields.inflow;
     let amount = 0;
     if (raw.trim() === "") {
@@ -244,6 +279,7 @@ export function TransactionForm(props: Props) {
     }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
+    if (!canSave) return;
 
     props.onSubmit({
       accountId: fields.accountId,
@@ -251,7 +287,13 @@ export function TransactionForm(props: Props) {
       amount: amount === 0 ? 0 : amount, // no "-0"
       payeeName: transferTarget ? null : fields.payee.trim() || null,
       transferAccountId: transferTarget?.id ?? null,
-      categoryId: categoryAllowed ? fields.categoryId : null,
+      categoryId: categoryAllowed && !splitActive ? fields.categoryId : null,
+      // A split sends its lines; an edit that dissolves one sends null (ADR 0014).
+      ...(splitState
+        ? { splits: splitState.lines }
+        : mode === "edit" && initial && initial.splits.length > 0
+          ? { splits: null }
+          : {}),
       memo: fields.memo.trim(),
       ...(mode === "new" && {
         repeat: frequencyOf(fields.preset, {
@@ -336,28 +378,56 @@ export function TransactionForm(props: Props) {
           value={fields.payee}
           onChange={changePayee}
         />
-        <Select
-          label={t("transactions.category")}
-          style={grow(180)}
-          searchable
-          clearable
-          autoSelectOnBlur
-          nothingFoundMessage={t("transactions.emptyFiltered")}
-          placeholder={
-            categoryAllowed
-              ? t("transactions.uncategorized")
-              : onBudget
-                ? t("transactions.noCategoryForTransfer")
-                : t("transactions.noCategoryNeeded")
-          }
-          disabled={!categoryAllowed}
-          data={categoryData}
-          value={categoryAllowed ? fields.categoryId : null}
-          onChange={(value) => {
-            setCategoryTouched(true);
-            set({ categoryId: value });
-          }}
-        />
+        {splitActive ? (
+          <Flex gap={4} align="flex-end" style={grow(220)}>
+            <TextInput
+              label={t("transactions.category")}
+              style={{ flex: "1 1 auto", minWidth: 0 }}
+              readOnly
+              value={t("splits.label", { count: fields.splits?.length ?? 0 })}
+            />
+            <Button type="button" variant="default" onClick={() => set({ splits: null })}>
+              {t("splits.undo")}
+            </Button>
+          </Flex>
+        ) : (
+          <Flex gap={4} align="flex-end" style={grow(220)}>
+            <Select
+              label={t("transactions.category")}
+              style={{ flex: "1 1 auto", minWidth: 0 }}
+              searchable
+              clearable
+              autoSelectOnBlur
+              nothingFoundMessage={t("transactions.emptyFiltered")}
+              placeholder={
+                categoryAllowed
+                  ? t("transactions.uncategorized")
+                  : onBudget
+                    ? t("transactions.noCategoryForTransfer")
+                    : t("transactions.noCategoryNeeded")
+              }
+              disabled={!categoryAllowed}
+              data={categoryData}
+              value={categoryAllowed ? fields.categoryId : null}
+              onChange={(value) => {
+                setCategoryTouched(true);
+                set({ categoryId: value });
+              }}
+            />
+            {categoryAllowed && !scheduleBlocked && (
+              <Tooltip label={t("splits.hint")}>
+                <Button
+                  type="button"
+                  variant="default"
+                  leftSection={<IconArrowsSplit size={16} />}
+                  onClick={() => set({ splits: startDrafts(fields.categoryId) })}
+                >
+                  {t("splits.action")}
+                </Button>
+              </Tooltip>
+            )}
+          </Flex>
+        )}
         <TextInput
           label={t("transactions.memo")}
           style={grow(140)}
@@ -434,7 +504,7 @@ export function TransactionForm(props: Props) {
           </>
         )}
         <Flex gap="xs" align="flex-end" style={{ alignSelf: "stretch" }}>
-          <Button type="submit" style={{ alignSelf: "flex-end" }}>
+          <Button type="submit" disabled={!canSave} style={{ alignSelf: "flex-end" }}>
             {mode === "new" ? t("transactions.add") : t("transactions.save")}
           </Button>
           {mode === "edit" && (
@@ -460,6 +530,23 @@ export function TransactionForm(props: Props) {
           )}
         </Flex>
       </Flex>
+      {splitActive && fields.splits && (
+        <Box mt="xs">
+          <SplitEditor
+            drafts={fields.splits}
+            onChange={(splits) => set({ splits })}
+            total={total}
+            direction={direction}
+            currency={currency}
+            categoryData={categoryData}
+          />
+          {scheduleBlocked && (
+            <Text size="xs" c="red" mt={6}>
+              {t("splits.noSchedule")}
+            </Text>
+          )}
+        </Box>
+      )}
       {mode === "new" && fields.preset === "never" && fields.date > todayIso() && (
         <Text size="xs" c="blue" mt={6}>
           {t("transactions.futureHint", { date: calendarDate(fields.date) })}
@@ -472,17 +559,4 @@ export function TransactionForm(props: Props) {
       )}
     </form>
   );
-}
-
-/** Minor units as plain editable text in the currency's precision, without grouping. */
-function plain(amount: number, currency: string) {
-  const digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-    .maximumFractionDigits as number;
-  return (amount / 10 ** digits).toFixed(digits).replace(".", decimalSeparator());
-}
-
-/** What the locale types as decimal separator; `parseMoney` reads it back. */
-function decimalSeparator() {
-  const lang = document.documentElement.lang || "de";
-  return new Intl.NumberFormat(lang).format(1.1).includes(",") ? "," : ".";
 }

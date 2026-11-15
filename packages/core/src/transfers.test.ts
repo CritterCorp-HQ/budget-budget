@@ -30,4 +30,12 @@ describe("needsReview", () => {
     expect(needsReview({ ...base, transfer })).toBe(true);
     expect(needsReview({ ...base, transfer, categoryId: "c" })).toBe(false);
   });
+  it("reviews a split only while unapproved or with an uncategorized line", () => {
+    const split = { ...base, splits: [{ categoryId: "a" }, { categoryId: "b" }] };
+    expect(needsReview(split)).toBe(false);
+    expect(needsReview({ ...split, approved: false })).toBe(true);
+    expect(needsReview({ ...split, splits: [{ categoryId: "a" }, { categoryId: null }] })).toBe(
+      true,
+    );
+  });
 });

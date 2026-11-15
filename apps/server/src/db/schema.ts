@@ -386,6 +386,30 @@ export const transactions = pgTable(
   ],
 );
 
+/**
+ * The lines of a split transaction (ADR 0014): one payment, several categories. The lines'
+ * amounts add up to the parent's amount (checked by the API), the parent's `category_id` is null.
+ * Never on a transfer half or in a tracking account.
+ */
+export const transactionSplits = pgTable(
+  "transaction_splits",
+  {
+    id: id(),
+    transactionId: uuid()
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    /** Signed like the parent. */
+    amount: money().notNull(),
+    /** Null = uncategorized: the split waits for review. */
+    categoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
+    memo: text(),
+    /** Overrides the parent's payee for this line. */
+    payeeId: uuid().references(() => payees.id, { onDelete: "set null" }),
+    sortOrder: integer().notNull().default(0),
+  },
+  (t) => [index().on(t.transactionId, t.sortOrder), index().on(t.categoryId)],
+);
+
 /** `once` = a single future-dated transaction. */
 export const scheduleUnit = pgEnum("schedule_unit", ["once", "day", "week", "month", "year"]);
 
