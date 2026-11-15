@@ -3,7 +3,7 @@
  * (docs/integrations/enable-banking.md#sync). Pure; no database, no network.
  */
 import { createHash } from "node:crypto";
-import { type MinorUnits, parseDecimal } from "@budget-budget/core";
+import { type MinorUnits, parseDecimal, type RuleSubject } from "@budget-budget/core";
 import type { Balance, Transaction } from "../integrations/enable-banking/types.ts";
 import { parseRemittance, remittanceText } from "./remittance.ts";
 
@@ -63,6 +63,15 @@ export function counterparty(tx: Transaction): string | null {
  */
 export function legacyMemo(tx: Transaction): string | null {
   return remittanceText(tx);
+}
+
+/**
+ * What rules look at for an imported transaction: the bank's counterparty name and the full
+ * remittance text, not the readable purpose. One definition for the import and for applying
+ * rules afterwards.
+ */
+export function ruleSubject(raw: Transaction, amount: MinorUnits): RuleSubject {
+  return { payee: counterparty(raw), memo: legacyMemo(raw), amount };
 }
 
 /** The readable memo: the purpose parsed out of the remittance text. */

@@ -72,3 +72,98 @@ export function applyRules<Id>(rules: readonly Rule<Id>[], subject: RuleSubject)
   }
   return outcome;
 }
+
+/**
+ * The part of `applyRules(rules, subject)` that comes from one rule: the payee and/or category
+ * that rule supplied, or null where an earlier rule won (or the rule doesn't match or doesn't
+ * have that action). Used to apply a single rule to existing transactions without letting it
+ * override what an earlier rule decides.
+ */
+export function outcomeOfRule<Id>(
+  rules: readonly Rule<Id>[],
+  subject: RuleSubject,
+  ruleId: Id,
+): { payeeId: Id | null; categoryId: Id | null } {
+  const outcome = applyRules(rules, subject);
+  const rule = outcome.appliedRuleIds.includes(ruleId) ? rules.find((r) => r.id === ruleId) : null;
+  if (!rule) return { payeeId: null, categoryId: null };
+  // A rule's action counts when it is the first matching rule with that action: it is then the
+  // value the outcome took.
+  const first = (pick: (r: Rule<Id>) => Id | null) =>
+    rules.find((r) => pick(r) !== null && ruleMatches(r, subject));
+  return {
+    payeeId: first((r) => r.setPayeeId) === rule ? rule.setPayeeId : null,
+    categoryId: first((r) => r.setCategoryId) === rule ? rule.setCategoryId : null,
+  };
+}
+
+/** What is known about a transaction when the user asks for a rule that would match it. */
+export interface RuleSuggestionInput {
+  imported: boolean;
+  /** The payee as the bank sent it (imported only). */
+  bankPayee: string | null;
+  /** The creditor ID parsed from the remittance text, if any (imported only). */
+  creditorId: string | null;
+  /** The readable purpose parsed from the remittance text (imported only). */
+  purpose: string | null;
+  /** The full remittance text (imported only). */
+  remittance: string | null;
+  /** The transaction as it is now. */
+  payeeName: string | null;
+  memo: string | null;
+  categoryId: string | null;
+}
+
+export interface RuleSuggestion {
+  field: RuleField;
+  operator: RuleOperator;
+  /** Empty when nothing usable is known; the user has to type one. */
+  value: string;
+  setPayeeName: string | null;
+  setCategoryId: string | null;
+}
+
+const MAX_RULE_VALUE = 200;
+const clip = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, MAX_RULE_VALUE).trim();
+
+/**
+ * A rule that matches the given transaction: the bank's payee name when there is one, otherwise
+ * a distinctive part of the remittance text (creditor ID, else the readable purpose, else the
+ * whole text). Actions repeat what the transaction has now: its payee (when that is not what the
+ * condition already says) and its category. For a transaction entered by hand the payee name and
+ * memo stand in for what the bank would send.
+ */
+export function suggestRule(input: RuleSuggestionInput): RuleSuggestion {
+  const payeeName = input.payeeName ? clip(input.payeeName) : "";
+  let field: RuleField = "memo";
+  let operator: RuleOperator = "contains";
+  let value: string;
+  let conditionPayee: string | null = null;
+  if (input.imported) {
+    const bankPayee = input.bankPayee ? clip(input.bankPayee) : "";
+    if (bankPayee !== "") {
+      field = "payee";
+      operator = "equals";
+      value = bankPayee;
+      conditionPayee = bankPayee;
+    } else {
+      value = clip(input.creditorId ?? input.purpose ?? input.remittance ?? "");
+    }
+  } else if (payeeName !== "") {
+    field = "payee";
+    operator = "equals";
+    value = payeeName;
+    conditionPayee = payeeName;
+  } else {
+    value = clip(input.memo ?? "");
+  }
+  const sameAsCondition =
+    conditionPayee !== null && normalizeRuleText(conditionPayee) === normalizeRuleText(payeeName);
+  return {
+    field,
+    operator,
+    value,
+    setPayeeName: payeeName !== "" && !sameAsCondition ? payeeName : null,
+    setCategoryId: input.categoryId,
+  };
+}

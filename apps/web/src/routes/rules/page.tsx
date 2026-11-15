@@ -14,13 +14,14 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconPencil, IconPlayerPlay, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../../dnd.tsx";
 import { useFormat } from "../../i18n/format.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { ApplyPanel } from "./apply-panel.tsx";
 import { type RuleRow, rulesQuery, useRuleMutations } from "./queries.ts";
 import { RuleDialog } from "./rule-dialog.tsx";
 
@@ -35,6 +36,8 @@ export function RulesPage() {
   // `null`: closed, `"new"`: adding, a rule: editing it.
   const [dialog, setDialog] = useState<RuleRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<RuleRow | null>(null);
+  // `"all"`: apply all rules, a rule: apply that one to existing transactions.
+  const [applying, setApplying] = useState<RuleRow | "all" | null>(null);
 
   const rows = rules.data?.rules ?? [];
 
@@ -48,9 +51,20 @@ export function RulesPage() {
           </Text>
         </Stack>
         {canEdit && (
-          <Button leftSection={<IconPlus size={16} />} onClick={() => setDialog("new")}>
-            {t("payeeRules.add")}
-          </Button>
+          <Group gap="xs" wrap="nowrap">
+            {rows.length > 0 && (
+              <Button
+                variant="default"
+                leftSection={<IconPlayerPlay size={16} />}
+                onClick={() => setApplying("all")}
+              >
+                {t("payeeRules.applyAll")}
+              </Button>
+            )}
+            <Button leftSection={<IconPlus size={16} />} onClick={() => setDialog("new")}>
+              {t("payeeRules.add")}
+            </Button>
+          </Group>
         )}
       </Group>
 
@@ -67,6 +81,7 @@ export function RulesPage() {
           currency={currency}
           onReorder={mutations.reorder}
           onEdit={setDialog}
+          onApply={setApplying}
           onDelete={setDeleting}
         />
       )}
@@ -82,6 +97,22 @@ export function RulesPage() {
           onClose={() => setDialog(null)}
         />
       )}
+      <Modal
+        opened={applying !== null}
+        onClose={() => setApplying(null)}
+        title={applying === "all" ? t("payeeRules.applyAll") : t("payeeRules.applyNow")}
+        size="lg"
+      >
+        {applying !== null && (
+          <ApplyPanel
+            key={applying === "all" ? "all" : applying.id}
+            budgetId={budgetId}
+            currency={currency}
+            ruleId={applying === "all" ? null : applying.id}
+            onClose={() => setApplying(null)}
+          />
+        )}
+      </Modal>
       <Modal
         opened={deleting !== null}
         onClose={() => setDeleting(null)}
@@ -146,6 +177,7 @@ function SortableRules({
   currency,
   onReorder,
   onEdit,
+  onApply,
   onDelete,
 }: {
   rows: RuleRow[];
@@ -153,6 +185,7 @@ function SortableRules({
   currency: string;
   onReorder: (ids: string[]) => void;
   onEdit: (rule: RuleRow) => void;
+  onApply: (rule: RuleRow) => void;
   onDelete: (rule: RuleRow) => void;
 }) {
   const { t } = useTranslation();
@@ -195,6 +228,15 @@ function SortableRules({
                   </Text>
                   {canEdit && (
                     <Group gap={2} wrap="nowrap">
+                      <ActionIcon
+                        variant="subtle"
+                        color="gray"
+                        aria-label={t("payeeRules.applyNow")}
+                        title={t("payeeRules.applyNow")}
+                        onClick={() => onApply(rule)}
+                      >
+                        <IconPlayerPlay size={16} />
+                      </ActionIcon>
                       <ActionIcon
                         variant="subtle"
                         color="gray"

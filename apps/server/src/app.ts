@@ -21,6 +21,7 @@ import { budgetMembers, budgets, users } from "./db/schema.ts";
 import { localToday, type Today } from "./lib/clock.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
+import { ruleApplyRoutes } from "./rules/apply-routes.ts";
 import { ruleRoutes } from "./rules/routes.ts";
 import { scheduledTransactionRoutes } from "./scheduled/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
@@ -179,6 +180,7 @@ export function createApi({
       .route("/budgets", bankDetailsRoutes({ db, mw }))
       .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
       .route("/budgets", ruleRoutes({ db, mw }))
+      .route("/budgets", ruleApplyRoutes({ db, mw }))
       // Full paths inside: /budgets/:budgetId/bank/connections… and /bank/callback.
       .route("/", bankConnectionRoutes({ db, appUrl, secrets, fetch, importer: bankImporter, mw }))
       .route("/budgets", syncRoutes({ db, importer: bankImporter, mw }))

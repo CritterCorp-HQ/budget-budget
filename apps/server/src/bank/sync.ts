@@ -37,7 +37,7 @@ import {
 } from "../scheduled/materialize.ts";
 import { payeeByName, type Tx } from "../transactions/payees.ts";
 import { type BankDeps, loadEnableBankingClient } from "./credentials.ts";
-import { chooseBalance, mapTransactions } from "./mapping.ts";
+import { chooseBalance, mapTransactions, ruleSubject } from "./mapping.ts";
 
 /**
  * How far before the last imported booking date each sync starts fetching. Banks book late and
@@ -465,12 +465,7 @@ async function importTransactions(
       // and import this one as a new transaction.
     }
 
-    const outcome = applyRules(rules, {
-      payee: item.payee,
-      // Rules were written against the full bank text, not the readable purpose.
-      memo: item.remittance,
-      amount: item.amount,
-    });
+    const outcome = applyRules(rules, ruleSubject(item.raw, item.amount));
     const payeeId =
       outcome.payeeId ??
       (item.payee ? ((await payeeByName(tx, budgetId, item.payee)) ?? null) : null);
