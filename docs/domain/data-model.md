@@ -129,6 +129,13 @@ into it is income. It belongs to no group (`group_id` is null exactly for it, en
 constraint), can't be assigned to and isn't listed on the budget screen. It's created together with
 the budget.
 
+`categories.payment_account_id` (unique, references `accounts`, cascade) marks the **payment
+category** of a credit card account ([ADR 0016](../adr/0016-credit-card-payment-categories.md)).
+Such a category is otherwise `regular` (check constraint), so the group rule above holds: it lives
+in a group ("Kreditkartenzahlungen"). The API refuses to delete it directly; disabling it in the
+account (`PATCH accounts/:id {paymentCategory: false}`) clears the link and deletes the category if
+nothing refers to it.
+
 `category_targets` (primary key `category_id`, cascade) holds the category's optional **target**:
 `type`, `amount`, and depending on the type `target_month`, `period_unit` + `period_count`,
 `due_date` (a check constraint enforces which are set). One current definition, no history

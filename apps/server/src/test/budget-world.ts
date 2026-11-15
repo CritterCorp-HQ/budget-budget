@@ -11,7 +11,13 @@ export interface CategoryList {
     name: string;
     sortOrder: number;
     hidden: boolean;
-    categories: { id: string; name: string; sortOrder: number; hidden: boolean }[];
+    categories: {
+      id: string;
+      name: string;
+      sortOrder: number;
+      hidden: boolean;
+      paymentAccountId: string | null;
+    }[];
   }[];
 }
 

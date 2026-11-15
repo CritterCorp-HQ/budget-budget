@@ -86,6 +86,11 @@ export const en: Translation = {
       onBudget: "On budget",
       onBudgetHint:
         "The money in this account gets budgeted. Turn off for accounts that are only there for an overview (loan, brokerage).",
+      paymentCategory: "Use a payment category",
+      paymentCategoryHint:
+        "Creates a category that collects the money for the card statement: every card purchase is also credited there, every payment to the card is deducted. Applies retroactively to all of the card's transactions; existing debt shows up as under-funded (negative).",
+      paymentCategoryLocked:
+        "While the payment category is active, the account type and budget membership can't be changed.",
       balance: "Balance",
       balanceHint: "Today's balance, or the balance on the chosen date.",
       balanceDate: "Balance as of",
@@ -108,6 +113,9 @@ export const en: Translation = {
     },
     balance: "Balance",
     clearedBalance: "Cleared",
+    paymentReady: "Payment ready",
+    paymentReadyHint:
+      "The amount in this card's payment category: what is set aside for the statement (card spending minus payments, plus assigned money).",
   },
   transactions: {
     title: "Transactions",
@@ -271,6 +279,9 @@ export const en: Translation = {
     cancel: "Cancel",
   },
   budgetScreen: {
+    paymentCategory: "Payment category",
+    paymentCategoryHint:
+      "Credit card payment: collects what was spent with the card. Assign money to cover the statement.",
     readyToAssign: "Ready to Assign",
     readyPositive: "Assign this money to your categories.",
     readyZero: "Everything is assigned.",

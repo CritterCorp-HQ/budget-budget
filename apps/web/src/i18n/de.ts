@@ -87,6 +87,11 @@ export const de = {
       onBudget: "Im Budget führen",
       onBudgetHint:
         "Das Geld auf diesem Konto wird verplant. Ausschalten für Konten, die nur zur Übersicht dienen (Kredit, Depot).",
+      paymentCategory: "Zahlungskategorie verwenden",
+      paymentCategoryHint:
+        "Legt eine Kategorie an, in der sich das Geld für die Kartenabrechnung sammelt: Jede Kartenausgabe wird zusätzlich dort gutgeschrieben, jede Zahlung an die Karte abgezogen. Gilt auch rückwirkend für alle bisherigen Buchungen der Karte; bestehende Schulden zeigen sich als zu wenig zurückgelegt (negativ).",
+      paymentCategoryLocked:
+        "Solange die Zahlungskategorie aktiv ist, lassen sich Kontoart und Budget-Zuordnung nicht ändern.",
       balance: "Kontostand",
       balanceHint: "Der heutige Stand, oder der Stand zum gewählten Datum.",
       balanceDate: "Stand vom",
@@ -110,6 +115,9 @@ export const de = {
     },
     balance: "Kontostand",
     clearedBalance: "Gebucht",
+    paymentReady: "Zahlung bereit",
+    paymentReadyHint:
+      "Betrag der Zahlungskategorie dieser Karte: so viel ist für die Abrechnung bereit (Ausgaben auf der Karte minus Zahlungen, plus zugewiesenes Geld).",
   },
   transactions: {
     title: "Buchungen",
@@ -274,6 +282,9 @@ export const de = {
     cancel: "Abbrechen",
   },
   budgetScreen: {
+    paymentCategory: "Zahlungskategorie",
+    paymentCategoryHint:
+      "Kreditkartenzahlung: Hier sammelt sich, was mit der Karte ausgegeben wurde. Weise Geld zu, um die Abrechnung zu decken.",
     readyToAssign: "Zu verteilen",
     readyPositive: "Weise dieses Geld deinen Kategorien zu.",
     readyZero: "Alles verteilt.",

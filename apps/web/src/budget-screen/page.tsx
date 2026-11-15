@@ -33,6 +33,7 @@ import {
   IconAlertTriangle,
   IconChevronLeft,
   IconChevronRight,
+  IconCreditCard,
   IconDots,
   IconGripVertical,
   IconInfoCircle,
@@ -528,6 +529,19 @@ function GroupRows({
                       ) : (
                         <>
                           <Text size="sm">{category.name}</Text>
+                          {category.paymentAccountId && (
+                            <Tooltip
+                              label={t("budgetScreen.paymentCategoryHint")}
+                              multiline
+                              w={260}
+                              withArrow
+                            >
+                              <IconCreditCard
+                                size={14}
+                                aria-label={t("budgetScreen.paymentCategory")}
+                              />
+                            </Tooltip>
+                          )}
                           {row.target && (
                             <TargetIndicator target={row.target} money={money(row.target.needed)} />
                           )}
@@ -628,14 +642,16 @@ function GroupRows({
                             </Menu.Sub.Dropdown>
                           </Menu.Sub>
                         )}
-                        <Menu.Item
-                          color="red"
-                          onClick={() =>
-                            askDeleteCategory({ id: category.id, name: category.name })
-                          }
-                        >
-                          {t("categories.delete")}
-                        </Menu.Item>
+                        {!category.paymentAccountId && (
+                          <Menu.Item
+                            color="red"
+                            onClick={() =>
+                              askDeleteCategory({ id: category.id, name: category.name })
+                            }
+                          >
+                            {t("categories.delete")}
+                          </Menu.Item>
+                        )}
                       </RowMenu>
                     )}
                   </Table.Td>

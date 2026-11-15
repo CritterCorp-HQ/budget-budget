@@ -41,8 +41,20 @@ describe("listing categories", () => {
           sortOrder: 0,
           hidden: false,
           categories: [
-            { id: expect.any(String), name: "Tanken", sortOrder: 0, hidden: true },
-            { id: expect.any(String), name: "Lebensmittel", sortOrder: 1, hidden: false },
+            {
+              id: expect.any(String),
+              name: "Tanken",
+              sortOrder: 0,
+              hidden: true,
+              paymentAccountId: null,
+            },
+            {
+              id: expect.any(String),
+              name: "Lebensmittel",
+              sortOrder: 1,
+              hidden: false,
+              paymentAccountId: null,
+            },
           ],
         },
         {
@@ -50,7 +62,15 @@ describe("listing categories", () => {
           name: "Fixkosten",
           sortOrder: 1,
           hidden: false,
-          categories: [{ id: expect.any(String), name: "Miete", sortOrder: 0, hidden: false }],
+          categories: [
+            {
+              id: expect.any(String),
+              name: "Miete",
+              sortOrder: 0,
+              hidden: false,
+              paymentAccountId: null,
+            },
+          ],
         },
       ],
     });

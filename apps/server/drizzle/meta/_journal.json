@@ -78,6 +78,13 @@
       "when": 1794771075376,
       "tag": "0010_transaction_splits",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794771696793,
+      "tag": "0011_credit_card_payments",
+      "breakpoints": true
     }
   ]
 }

@@ -253,9 +253,20 @@ export const categories = pgTable(
     name: text().notNull(),
     sortOrder: integer().notNull().default(0),
     hidden: boolean().notNull().default(false),
+    /**
+     * Set on the payment category of a credit card account (ADR 0016); such a category is
+     * otherwise a regular one. Disabling the card's payment category clears it or deletes the row.
+     */
+    paymentAccountId: uuid()
+      .unique()
+      .references(() => accounts.id, { onDelete: "cascade" }),
   },
   (t) => [
     check("categories_group_matches_kind", sql`(${t.kind} = 'income') = (${t.groupId} is null)`),
+    check(
+      "categories_payment_account_is_regular",
+      sql`${t.paymentAccountId} is null or ${t.kind} = 'regular'`,
+    ),
     uniqueIndex("categories_one_income_per_budget").on(t.budgetId).where(sql`${t.kind} = 'income'`),
   ],
 );

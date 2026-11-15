@@ -1,5 +1,83 @@
 import { describe, expect, it } from "vitest";
-import { type BudgetData, summarizeMonth } from "./budget.ts";
+import { type BudgetData, categoryActivities, summarizeMonth } from "./budget.ts";
+
+describe("categoryActivities (credit card payment categories)", () => {
+  const card = { paymentCategoryId: "pay", isIncome: false };
+  it("keeps the own category for accounts without a payment category", () => {
+    const none = { paymentCategoryId: null, isIncome: false };
+    expect(categoryActivities({ ...none, amount: -50, categoryId: "food" })).toEqual([
+      { categoryId: "food", amount: -50 },
+    ]);
+    expect(categoryActivities({ ...none, amount: -5, categoryId: null })).toEqual([]);
+    expect(
+      categoryActivities({ ...none, amount: 100, categoryId: null, onBudgetTransfer: true }),
+    ).toEqual([]);
+  });
+  it("moves spending and refunds into the payment category", () => {
+    expect(categoryActivities({ ...card, amount: -50, categoryId: "food" })).toEqual([
+      { categoryId: "food", amount: -50 },
+      { categoryId: "pay", amount: 50 },
+    ]);
+    expect(categoryActivities({ ...card, amount: 20, categoryId: "food" })).toEqual([
+      { categoryId: "food", amount: 20 },
+      { categoryId: "pay", amount: -20 },
+    ]);
+  });
+  it("leaves income, uncategorized lines and the payment category itself alone", () => {
+    expect(categoryActivities({ ...card, amount: 70, categoryId: "inc", isIncome: true })).toEqual([
+      { categoryId: "inc", amount: 70 },
+    ]);
+    expect(categoryActivities({ ...card, amount: -5, categoryId: null })).toEqual([]);
+    expect(categoryActivities({ ...card, amount: -5, categoryId: "pay" })).toEqual([
+      { categoryId: "pay", amount: -5 },
+    ]);
+  });
+  it("reduces the payment category by a payment to the card and restores it for the reverse", () => {
+    const transfer = { ...card, categoryId: null, onBudgetTransfer: true };
+    expect(categoryActivities({ ...transfer, amount: 100 })).toEqual([
+      { categoryId: "pay", amount: -100 },
+    ]);
+    expect(categoryActivities({ ...transfer, amount: -30 })).toEqual([
+      { categoryId: "pay", amount: 30 },
+    ]);
+    expect(categoryActivities({ ...transfer, amount: 0 })).toEqual([]);
+  });
+  it("is order independent: the payment category collects the negated spending", () => {
+    const lines = [
+      { amount: -50, categoryId: "food" },
+      { amount: -30, categoryId: "fuel" },
+      { amount: 10, categoryId: "food" },
+    ];
+    const payment = (list: typeof lines) =>
+      list
+        .flatMap((l) => categoryActivities({ ...card, ...l }))
+        .filter((a) => a.categoryId === "pay")
+        .reduce((sum, a) => sum + a.amount, 0);
+    expect(payment(lines)).toBe(70);
+    expect(payment([...lines].reverse())).toBe(70);
+  });
+  it("leaves ready to assign and the total available unchanged", () => {
+    const month = "2026-11";
+    const base: BudgetData = {
+      assigned: [{ categoryId: "food", month, amount: 400 }],
+      activity: [{ categoryId: "food", month, amount: -50 }],
+      income: [{ month, amount: 1000 }],
+    };
+    const moved: BudgetData = {
+      ...base,
+      activity: categoryActivities({ ...card, amount: -50, categoryId: "food" }).map((a) => ({
+        ...a,
+        month,
+      })),
+    };
+    const before = summarizeMonth(base, month);
+    const after = summarizeMonth(moved, month, ["pay"]);
+    expect(after.readyToAssign).toBe(before.readyToAssign);
+    expect(after.categories.pay?.available).toBe(50);
+    expect(after.categories.food).toEqual(before.categories.food);
+    expect(after.available - (after.categories.pay?.available ?? 0)).toBe(before.available);
+  });
+});
 
 const empty: BudgetData = { assigned: [], activity: [], income: [] };
 

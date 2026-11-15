@@ -2,7 +2,7 @@
  * The budget screen's numbers for one month (docs/domain/budgeting.md): aggregates assigned
  * amounts and activity in SQL (grouped, never per category) and hands them to `summarizeMonth`.
  */
-import { type MonthKey, summarizeMonth } from "@budget-budget/core";
+import { categoryActivities, type MonthKey, summarizeMonth } from "@budget-budget/core";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/client.ts";
@@ -20,6 +20,8 @@ type Reader = Pick<Database, "select">;
 
 const counterpart = alias(transactions, "counterpart");
 const counterpartAccount = alias(accounts, "counterpart_account");
+// The payment category of the card account a transaction belongs to (ADR 0016), if enabled.
+const paymentCategory = alias(categories, "payment_category");
 
 const monthOf = (column: Parameters<typeof sql>[1]) => sql<MonthKey>`to_char(${column}, 'YYYY-MM')`;
 
@@ -32,6 +34,7 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
     assignedRows,
     activityRows,
     splitRows,
+    paymentTransferRows,
     [uncategorized],
     [uncategorizedSplits],
   ] = await Promise.all([
@@ -52,11 +55,13 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
     db
       .select({
         categoryId: transactions.categoryId,
+        paymentCategoryId: paymentCategory.id,
         month: activityMonth,
         amount: sql<number>`sum(${transactions.amount})`.mapWith(Number),
       })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .leftJoin(paymentCategory, eq(paymentCategory.paymentAccountId, accounts.id))
       .where(
         and(
           eq(accounts.budgetId, budgetId),
@@ -64,17 +69,19 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
           sql`${transactions.categoryId} is not null`,
         ),
       )
-      .groupBy(transactions.categoryId, activityMonth),
+      .groupBy(transactions.categoryId, paymentCategory.id, activityMonth),
     // A split's activity comes from its lines (ADR 0014); the parent has no category.
     db
       .select({
         categoryId: transactionSplits.categoryId,
+        paymentCategoryId: paymentCategory.id,
         month: activityMonth,
         amount: sql<number>`sum(${transactionSplits.amount})`.mapWith(Number),
       })
       .from(transactionSplits)
       .innerJoin(transactions, eq(transactions.id, transactionSplits.transactionId))
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .leftJoin(paymentCategory, eq(paymentCategory.paymentAccountId, accounts.id))
       .where(
         and(
           eq(accounts.budgetId, budgetId),
@@ -82,7 +89,29 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
           sql`${transactionSplits.categoryId} is not null`,
         ),
       )
-      .groupBy(transactionSplits.categoryId, activityMonth),
+      .groupBy(transactionSplits.categoryId, paymentCategory.id, activityMonth),
+    // Payments to and from a card with a payment category: transfer halves in the card account
+    // whose other half is on budget (ADR 0012, ADR 0016).
+    db
+      .select({
+        paymentCategoryId: paymentCategory.id,
+        month: activityMonth,
+        amount: sql<number>`sum(${transactions.amount})`.mapWith(Number),
+      })
+      .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .innerJoin(paymentCategory, eq(paymentCategory.paymentAccountId, accounts.id))
+      .innerJoin(counterpart, eq(counterpart.id, transactions.transferTransactionId))
+      .innerJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId))
+      .where(
+        and(
+          eq(accounts.budgetId, budgetId),
+          eq(accounts.onBudget, true),
+          eq(counterpartAccount.onBudget, true),
+          isNull(transactions.categoryId),
+        ),
+      )
+      .groupBy(paymentCategory.id, activityMonth),
     // Transfer halves between on-budget accounts carry no category by design (ADR 0012); a
     // transfer to a tracking account is spending or income and wants one.
     db
@@ -124,12 +153,25 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
   const incomeId = categoryRows.find((row) => row.kind === "income")?.id;
   const regularIds = categoryRows.filter((row) => row.kind === "regular").map((row) => row.id);
 
+  // Sums are linear, so the groups can be mapped instead of every transaction (ADR 0016).
   const activity = [];
   const income = [];
-  for (const row of [...activityRows, ...splitRows]) {
-    if (row.categoryId === null) continue;
-    if (row.categoryId === incomeId) income.push({ month: row.month, amount: row.amount });
-    else activity.push({ categoryId: row.categoryId, month: row.month, amount: row.amount });
+  const groups = [
+    ...activityRows.map((row) => ({ ...row, onBudgetTransfer: false })),
+    ...splitRows.map((row) => ({ ...row, onBudgetTransfer: false })),
+    ...paymentTransferRows.map((row) => ({ ...row, categoryId: null, onBudgetTransfer: true })),
+  ];
+  for (const { month: m, ...row } of groups) {
+    for (const effect of categoryActivities({
+      amount: row.amount,
+      categoryId: row.categoryId,
+      isIncome: row.categoryId !== null && row.categoryId === incomeId,
+      paymentCategoryId: row.paymentCategoryId,
+      onBudgetTransfer: row.onBudgetTransfer,
+    })) {
+      if (effect.categoryId === incomeId) income.push({ month: m, amount: effect.amount });
+      else activity.push({ categoryId: effect.categoryId, month: m, amount: effect.amount });
+    }
   }
   const assigned = assignedRows.map((row) => ({
     categoryId: row.categoryId,

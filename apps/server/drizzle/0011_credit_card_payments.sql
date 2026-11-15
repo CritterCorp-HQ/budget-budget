@@ -1,0 +1,4 @@
+ALTER TABLE "categories" ADD COLUMN "payment_account_id" uuid;--> statement-breakpoint
+ALTER TABLE "categories" ADD CONSTRAINT "categories_payment_account_id_accounts_id_fk" FOREIGN KEY ("payment_account_id") REFERENCES "public"."accounts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "categories" ADD CONSTRAINT "categories_paymentAccountId_unique" UNIQUE("payment_account_id");--> statement-breakpoint
+ALTER TABLE "categories" ADD CONSTRAINT "categories_payment_account_is_regular" CHECK ("categories"."payment_account_id" is null or "categories"."kind" = 'regular');

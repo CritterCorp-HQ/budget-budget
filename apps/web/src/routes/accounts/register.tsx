@@ -35,6 +35,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { currentMonth, monthQuery } from "../../budget-screen/data.ts";
 import { useFormat } from "../../i18n/format.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
 import { RuleFromTransaction } from "../rules/from-transaction.tsx";
@@ -270,6 +271,13 @@ export function RegisterPage() {
               <Text size="sm" c="dimmed">
                 {t("accounts.clearedBalance")}: {money(account.clearedBalance, currency)}
               </Text>
+              {account.paymentCategoryId && (
+                <PaymentReady
+                  budgetId={budgetId}
+                  categoryId={account.paymentCategoryId}
+                  currency={currency}
+                />
+              )}
               {account.closedAt && (
                 <Badge variant="light" color="gray">
                   {t("accounts.closed")}
@@ -898,4 +906,28 @@ function useHideReconciled() {
     }
   };
   return [hide, set] as const;
+}
+
+/** "Payment ready": what the budget holds for paying the card off (ADR 0016), as of this month. */
+function PaymentReady({
+  budgetId,
+  categoryId,
+  currency,
+}: {
+  budgetId: string;
+  categoryId: string;
+  currency: string;
+}) {
+  const { t } = useTranslation();
+  const { money } = useFormat();
+  const month = useQuery(monthQuery(budgetId, currentMonth()));
+  const available = month.data?.categories[categoryId]?.available;
+  if (available === undefined) return null;
+  return (
+    <Tooltip label={t("accounts.paymentReadyHint")} multiline w={260} withArrow>
+      <Text size="sm" {...(available < 0 && { c: "red" })}>
+        {t("accounts.paymentReady")}: <b>{money(available, currency)}</b>
+      </Text>
+    </Tooltip>
+  );
 }
