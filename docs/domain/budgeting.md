@@ -164,8 +164,47 @@ plus `needed`, `progress` 0..1 or null, `funded`) or `null`, and `neededTotal` f
 | `POST months/:month/assign-needed`     | Editor. `{ categoryIds? }` (all with a target if omitted): adds `needed` to the month's assigned, one transaction, answers with the new summary; foreign ids → 400 `invalid_reference`                                                                                                         |
 
 On the budget screen each category with a target shows a thin progress bar and "benötigt: X"; the
-category menu has "Ziel festlegen/ändern" and "Benötigtes zuweisen", the month header "Alles
-Benötigte zuweisen (X)".
+category menu has "Ziel festlegen/ändern" and "Benötigtes zuweisen (X)", the group menu
+"Benötigtes zuweisen (X)" for the group's categories that are not hidden and have a target, the
+month header "Alles Benötigte zuweisen (X)" for the whole budget. All three call
+`assign-needed`, with the category id, the group's ids or none.
+
+### Quick budgeting by history
+
+"Schnell zuweisen" sets the assigned amount of a category, of a group's categories or of the whole
+budget to what was assigned or spent on average before the shown month (YNAB's Quick Budget).
+Four options: **average assigned** or **average spent**, each over the **last 3 months** or **all
+time**. The menu shows the resulting amount per option (the sum for a group or the budget) before
+it is clicked.
+
+- Only full months **before** the shown month count. "Last 3 months" are the three months right
+  before it; "all time" starts with the budget's **first month**, the earliest month with a
+  transaction in an on-budget account (any category, uncategorized too) or a non-zero
+  assignment. With less history the average is over the months there are (a budget whose first
+  month is last month averages over one month); months without data inside that span count as
+  zero. Without any month before the shown one there is no history: the options are disabled and
+  the server answers 409 `no_history`.
+- **Assigned** is `category_months.assigned` of those months. **Spent** is the category's outflow
+  as the budget screen shows it, `−activity` (refunds net out), including the credit card payment
+  mapping ([ADR 0016](../adr/0016-credit-card-payment-categories.md), `categoryActivities`). The
+  sum over the months is clamped at 0: a category with net-positive activity counts as 0 spent,
+  and a negative total never becomes an assignment.
+- The average is `sum ÷ months`, rounded **up** to the minor unit (like targets), in integer minor
+  units. `averageUp` and `historyAverages` are in
+  [`packages/core/src/averages.ts`](../../packages/core/src/averages.ts); the server only
+  aggregates the per-month sums in SQL (the same ones as the month summary).
+- The action **sets** (not adds) the assigned amount of every affected category in the month, also
+  to 0 when the average is 0, in one database transaction (serialized per budget like
+  `assign-needed`). The income category is never touched. Without `categoryIds` the affected
+  categories are the regular ones that are not hidden and whose group is not hidden; given ids
+  must be regular categories of the budget (400 `invalid_reference` otherwise). The UI sends the
+  category, or the group's non-hidden categories; for the budget it sends no ids.
+- Assigning more than Ready to Assign is allowed as everywhere (the screen shows it as a warning).
+
+| Route                               | What it does                                                                                                                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET months/:month/averages`        | Viewer. `{ months: { last3, all }, categories: { [id]: { last3, all } } }` with `{ assigned, spent }` per period for every regular category; `months` is the number of months averaged over (0 = no history)                         |
+| `POST months/:month/assign-average` | Editor. `{ source: "assigned"\|"spent", period: "last3"\|"all", categoryIds? }`: sets the month's assigned amounts as above, answers with the new month summary; 409 `no_history`, 400 `invalid_reference` for foreign or income ids |
 
 ## Budget screen and API
 
@@ -244,8 +283,12 @@ an edit mode, toggled by "Budget bearbeiten" below the table (editors only):
 - Narrow screens (below Mantine's `sm`, 48em) show a compact list instead of the wide table: name
   and target progress on the left, available (large) and the month's activity (small) on the
   right. There is no inline assigned field; tapping the name opens a dialog to set the assigned
-  amount. Tapping the available amount still opens the move form, and the row menu only shows in
-  edit mode. Wide screens keep the table with the inline assigned field and always show the menu.
+  amount. Tapping the available amount still opens the move form. The row menu is there for
+  editors too, outside the edit mode with the assigning items only ("Benötigtes zuweisen",
+  "Schnell zuweisen"); the edit mode adds targets, hide, move and delete. Wide screens keep the
+  table with the inline assigned field and always show the full menu.
+- The month header has a "Schnell zuweisen" menu for the whole budget next to "Alles Benötigte
+  zuweisen".
 
 ## Other budgeting methods
 

@@ -629,6 +629,15 @@ export const de = {
     assignNeeded: "Benötigtes zuweisen ({{amount}})",
     assignAll: "Alles Benötigte zuweisen ({{amount}})",
   },
+  quickAssign: {
+    title: "Schnell zuweisen",
+    loading: "Lädt …",
+    noHistory: "Noch kein Verlauf vor diesem Monat",
+    assignedLast3: "Ø zugewiesen, letzte 3 Monate",
+    spentLast3: "Ø ausgegeben, letzte 3 Monate",
+    assignedAll: "Ø zugewiesen, gesamter Verlauf",
+    spentAll: "Ø ausgegeben, gesamter Verlauf",
+  },
   categories: {
     addGroup: "Gruppe hinzufügen",
     addCategory: "Kategorie hinzufügen",
