@@ -15,6 +15,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AmountInput } from "../../amount-input.tsx";
 import { plainAmount } from "../../budget-screen/data.ts";
 import { useFormat } from "../../i18n/format.ts";
 import {
@@ -261,14 +262,13 @@ export function ScheduleDialog({
               value={direction}
               onChange={(value) => setDirection(value as typeof direction)}
             />
-            <TextInput
+            <AmountInput
               label={t("scheduled.amount")}
-              inputMode="decimal"
-              autoComplete="off"
               styles={{ input: { textAlign: "right" } }}
+              currency={currency}
               value={amount}
               error={errors.amount}
-              onChange={(e) => setAmount(e.currentTarget.value)}
+              onValueChange={setAmount}
             />
           </Group>
           <Select

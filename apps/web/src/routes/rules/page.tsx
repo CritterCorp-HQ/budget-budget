@@ -18,6 +18,7 @@ import { IconPencil, IconPlayerPlay, IconPlus, IconTrash } from "@tabler/icons-r
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AmountInput } from "../../amount-input.tsx";
 import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../../dnd.tsx";
 import { useFormat } from "../../i18n/format.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
@@ -358,13 +359,12 @@ function TryRules({
               value={memo}
               onChange={(e) => setMemo(e.currentTarget.value)}
             />
-            <TextInput
+            <AmountInput
               label={t("payeeRules.testAmount")}
-              inputMode="decimal"
-              autoComplete="off"
+              currency={currency}
               value={amount}
               error={amountError}
-              onChange={(e) => setAmount(e.currentTarget.value)}
+              onValueChange={setAmount}
             />
           </Group>
           <Group>

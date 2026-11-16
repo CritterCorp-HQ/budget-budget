@@ -68,6 +68,8 @@ deployable**: work on branches, merge when green.
   → `t("screen.key")`; use `<Trans>` when a sentence contains markup. Interpolate values
   (`{{count}}`), don't concatenate strings. Format money, dates and months with `useFormat()`
   (`apps/web/src/i18n/format.ts`), never with a hard-coded locale. Parse what users type into
-  amount fields with `parseAmountInput` from `@budget-budget/core` (`useFormat().parseMoney`): the
-  locale's decimal separator wins, `12,-` means whole units, and a lone foreign separator such as
-  `12.50` in German is rejected as ambiguous (only `1.234` / `1.234.567` count as grouping).
+  amount fields with `useFormat().parseMoney` (`evaluateAmount` from `@budget-budget/core`) and
+  render every money field with `AmountInput` (`apps/web/src/amount-input.tsx`): the locale's
+  decimal separator wins, `12,-` means whole units, and a lone foreign separator such as `12.50`
+  in German is rejected as ambiguous (only `1.234` / `1.234.567` count as grouping). Fields also
+  accept formulas, see [Amount entry](domain/data-model.md#amount-entry).

@@ -11,6 +11,7 @@ import {
 } from "@mantine/core";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AmountInput } from "../amount-input.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { type CategoryList, plainAmount, READY_TO_ASSIGN } from "./data.ts";
 
@@ -147,17 +148,17 @@ export function MoveForm({
             { value: "here", label: t("budgetScreen.move.here") },
           ]}
         />
-        <TextInput
+        <AmountInput
           size="xs"
           autoFocus
-          inputMode="decimal"
+          currency={currency}
           label={t("budgetScreen.move.amount")}
           error={invalid ? t("budgetScreen.invalidAmount") : undefined}
           value={amount}
           onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => {
+          onValueChange={(value) => {
             setInvalid(false);
-            setAmount(e.currentTarget.value);
+            setAmount(value);
           }}
         />
         <Select

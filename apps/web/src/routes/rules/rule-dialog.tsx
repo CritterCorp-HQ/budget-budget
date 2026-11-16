@@ -13,6 +13,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AmountInput } from "../../amount-input.tsx";
 import { plainAmount } from "../../budget-screen/data.ts";
 import { useFormat } from "../../i18n/format.ts";
 import {
@@ -193,14 +194,13 @@ export function RuleDialog({
               maxLength={200}
               onChange={(e) => setValue(e.currentTarget.value)}
             />
-            <TextInput
+            <AmountInput
               label={t("payeeRules.amount")}
               description={t("payeeRules.amountHint")}
-              inputMode="decimal"
-              autoComplete="off"
+              currency={currency}
               value={amount}
               error={errors.amount}
-              onChange={(e) => setAmount(e.currentTarget.value)}
+              onValueChange={setAmount}
             />
             {draft && (
               <Checkbox

@@ -234,6 +234,22 @@ Tab walks the fields, Esc clears, `+`/`-` change the date, `t` is today) and opt
 a row appears before the server has answered and is rolled back (and the entry row refilled) if the
 save fails. Lists load page by page without virtualization.
 
+## Amount entry
+
+Every money field of the web app (transaction outflow/inflow, split lines, assigned amount, move
+money, targets, reconciliation, starting balance, schedules, rule amounts) accepts a plain amount
+or a simple formula: `+ - * /` (also `−`, `×`, `÷`), parentheses, unary minus and whitespace, with
+numbers in the user's locale format, e.g. `12,50 + 3,20`, `(150,31 * 4) / 12` or
+`1.234,56 - 34` in German. `evaluateAmount` (`packages/core/src/formula.ts`) is a small
+tokenizer and recursive-descent parser (no `eval`) with exact arithmetic (BigInt fractions); the
+result is rounded once to the currency's minor unit, half away from zero (`10 / 3` = `3,33`).
+Division by zero, malformed input and input longer than 200 characters are errors. A plain number
+is not rounded: more decimals than the currency has (`12,505`) stay an error, as before. Number
+rules (grouping, ambiguous separators) are those of `parseLocaleNumber` (`money.ts`); the sign
+rules stay per field (an outflow field still rejects a negative result). When a field is left,
+a formula is replaced by its result (`10+5` becomes `15,00`); the assigned amount on the budget
+screen commits the result with Enter or Tab as before.
+
 ## Scheduled transactions
 
 `scheduled_transactions` ([ADR 0013](../adr/0013-scheduled-transactions.md)) holds expected

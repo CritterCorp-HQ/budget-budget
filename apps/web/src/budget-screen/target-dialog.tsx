@@ -2,6 +2,7 @@ import { addMonths, isMonthKey } from "@budget-budget/core";
 import { Alert, Button, Group, Modal, NumberInput, Select, Stack, TextInput } from "@mantine/core";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AmountInput } from "../amount-input.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { currentMonth, plainAmount } from "./data.ts";
 import type { TargetInput, TargetView } from "./targets.ts";
@@ -175,13 +176,13 @@ function TargetForm({
           value={type}
           onChange={(v) => v && setType(v as Type)}
         />
-        <TextInput
+        <AmountInput
           autoFocus
-          inputMode="decimal"
+          currency={currency}
           label={t("targets.amount")}
           value={amount}
           onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => setAmount(e.currentTarget.value)}
+          onValueChange={setAmount}
         />
         {type === "balance_by_date" && (
           <TextInput

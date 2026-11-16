@@ -18,3 +18,8 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 window.HTMLElement.prototype.scrollIntoView ??= () => {};
+
+// The UI is German first: tests parse and format as a German user would.
+import { setLanguage } from "./i18n/index.ts";
+
+await setLanguage("de");

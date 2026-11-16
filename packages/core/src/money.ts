@@ -72,36 +72,49 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // "_" marks a space or apostrophe used as digit grouping ("1 234,56", "1'234.56").
 const GROUPED_INTEGER = /^\d{1,3}(?:([.,_])\d{3}(?:\1\d{3})*)$/;
 
+/** Matches the currency's symbol/code spellings that may be typed around an amount. */
+export function currencyTokenPattern(currency: string, locale: string): RegExp {
+  return new RegExp(currencyTokens(currency, locale).map(escapeRegExp).join("|"), "gi");
+}
+
 /**
  * Parses an amount as a person types it, for the given locale, into minor units
  * without going through floating point.
  *
  * Accepted: surrounding whitespace, the currency's sign or code (`€`, `EUR`) before or after,
- * a leading `+`, `-` or `−`, grouping (`1.234,56`, `1,234.56`, `1 234,56`), and the bookkeeping
- * shorthand `12,-` (no decimals).
- *
- * Separators: the locale's decimal separator is the decimal point. If both `.` and `,` occur,
- * the last one is the decimal point and the other must be proper thousands grouping. If only the
- * *other* (non-locale) separator occurs, it is read as grouping when it repeats or is followed by
- * exactly three digits after a valid leading group (`de`: `1.234` → 1234, `1.234.567`), and
- * rejected as ambiguous otherwise (`de`: `12.50`, `en`: `12,50`) rather than guessed.
+ * a leading `+`, `-` or `−`, and the number formats of {@link parseLocaleNumber}.
  *
  * Throws `SyntaxError` for garbage or ambiguous input and `RangeError` for more decimals than the
- * currency has (or an unsafe amount), like `parseDecimal`.
+ * currency has (or an unsafe amount), like `parseDecimal`. Expressions such as `12,50 + 3,20` are
+ * handled by `evaluateAmount` (formula.ts), which builds on the same number rules.
  */
 export function parseAmountInput(input: string, currency: string, locale: string): MinorUnits {
-  const invalid = () => new SyntaxError(`Invalid amount: "${input}"`);
-  const tokenPattern = new RegExp(
-    currencyTokens(currency, locale).map(escapeRegExp).join("|"),
-    "gi",
-  );
-
-  let text = input.replace(tokenPattern, " ").trim();
+  let text = input.replace(currencyTokenPattern(currency, locale), " ").trim();
   let sign = "";
   if (/^[+\-−]/.test(text)) {
     sign = text[0] === "+" ? "" : "-";
     text = text.slice(1).trim();
   }
+  return parseDecimal(`${sign}${parseLocaleNumber(text, locale)}`, currency);
+}
+
+/**
+ * Reads the digits of a number as typed in a locale ("1.234,56", "12,-", ",5"), without sign or
+ * currency, and returns it as a canonical decimal string `"1234.56"`. Any number of decimals is
+ * kept; the caller decides what the currency allows.
+ *
+ * Separators: the locale's decimal separator is the decimal point. If both `.` and `,` occur,
+ * the last one is the decimal point and the other must be proper thousands grouping. If only the
+ * *other* (non-locale) separator occurs, it is read as grouping when it repeats or is followed by
+ * exactly three digits after a valid leading group (`de`: `1.234` → 1234, `1.234.567`), and
+ * rejected as ambiguous otherwise (`de`: `12.50`, `en`: `12,50`) rather than guessed. Spaces and
+ * apostrophes between digits are grouping. The bookkeeping shorthand `12,-` means whole units.
+ *
+ * Throws `SyntaxError` for garbage or ambiguous input.
+ */
+export function parseLocaleNumber(input: string, locale: string): string {
+  const invalid = () => new SyntaxError(`Invalid number: "${input}"`);
+  let text = input.trim();
 
   // "12,-" / "12.--": whole units, no decimals.
   const dash = /^(.*\d)[.,][-–—]+$/.exec(text);
@@ -140,5 +153,5 @@ export function parseAmountInput(input: string, currency: string, locale: string
     if (!GROUPED_INTEGER.test(whole)) throw invalid();
     whole = whole.replace(/[.,_]/g, "");
   }
-  return parseDecimal(`${sign}${whole || "0"}${fraction ? `.${fraction}` : ""}`, currency);
+  return `${whole || "0"}${fraction ? `.${fraction}` : ""}`;
 }
