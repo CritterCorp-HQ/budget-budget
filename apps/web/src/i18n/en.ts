@@ -316,7 +316,7 @@ export const en: Translation = {
     },
     differences: {
       title: "Known differences to YNAB",
-      body: "Balances and transactions are identical. The available amounts of categories can differ because this app handles two rules differently: overspent categories keep their negative amount instead of reducing next month's Ready to Assign (ADR 0010), and credit card payments are calculated differently (ADR 0016).",
+      body: "Balances and transactions are identical. The available amounts of categories can differ because this app handles two rules differently: overspent categories keep their negative amount instead of reducing next month's Ready to Assign, and credit card payments are calculated differently.",
       none: "In {{month}}, all {{count}} compared categories match YNAB.",
       some: "In {{month}}, {{count}} of {{total}} compared categories differ:",
       category: "Category",
