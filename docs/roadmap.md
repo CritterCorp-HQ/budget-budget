@@ -7,7 +7,7 @@ Milestones in order. Each ends with something usable.
 - [x] Repository, docs, ADRs
 - [x] pnpm workspace: `core`, `server`, `web`
 - [x] Server: config, Hono API, health endpoint, Drizzle schema + initial migration
-- [x] Enable Banking: JWT auth and API client (unit-tested, not yet tried against the real API)
+- [x] Enable Banking: JWT auth and API client (unit-tested; used with a real bank since M2)
 - [x] Healthchecks ping client
 - [x] Dockerfile, Compose, CI
 - [x] Mantine as UI framework
@@ -37,27 +37,27 @@ Milestones in order. Each ends with something usable.
 - [x] Approval of imported transactions, remembered deletions, balance adjustment ([ADR 0011](adr/0011-imported-transactions.md))
 - [x] Payee and category rules
 
-## M3 — Daily driver
+## M3 — Daily driver (done)
 
 Required by the owner before Budget Budget counts as a daily driver (found while using M2):
 
-- [ ] Transfers between accounts, incl. from an on-budget account to a tracking account (e.g.
+- [x] Transfers between accounts, incl. from an on-budget account to a tracking account (e.g.
       paying off a loan tracked as an account): the transaction appears in both accounts and the
       on-budget side gets a category, because it is money spent
-- [ ] Recurring transactions: expected ones that the bank import matches don't need approval
-- [ ] Apply rules to existing transactions afterwards (workflow: see a new transaction, create a
+- [x] Recurring transactions: expected ones that the bank import matches don't need approval
+- [x] Apply rules to existing transactions afterwards (workflow: see a new transaction, create a
       matching rule, apply it right away)
-- [ ] "Create rule from this transaction": prefilled with a condition that matches it
-- [ ] Readable bank texts: the remittance information (mandate reference, creditor ID, …) is
+- [x] "Create rule from this transaction": prefilled with a condition that matches it
+- [x] Readable bank texts: the remittance information (mandate reference, creditor ID, …) is
       often very long and must not end up as an unreadable memo that breaks the register layout
 
 Further:
 
-- [ ] Splits, reconciliation
-- [ ] Credit card payment categories (deferred, rarely used)
-- [ ] Targets: balance, balance by date, set aside, refill ([budgeting.md](domain/budgeting.md#targets))
-- [ ] Reports (spending, income vs. expense, net worth; [reports](domain/reports.md))
-- [ ] YNAB import (migrate existing budget)
+- [x] Splits ([ADR 0014](adr/0014-split-transactions.md)), reconciliation
+- [x] Credit card payment categories, opt-in per card ([ADR 0016](adr/0016-credit-card-payment-categories.md))
+- [x] Targets: balance, balance by date, set aside, refill ([budgeting.md](domain/budgeting.md#targets))
+- [x] Reports (spending, income vs. expense, net worth; [reports](domain/reports.md))
+- [x] YNAB import (migrate existing budget; [ADR 0017](adr/0017-ynab-import.md))
 - [x] Published Docker image (GHCR), versioned releases with update channels Stable/Beta/Dev
       ([releasing.md](operations/releasing.md))
 
