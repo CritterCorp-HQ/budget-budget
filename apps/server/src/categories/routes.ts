@@ -67,6 +67,7 @@ export async function listCategories(db: Reader, budgetId: string) {
         name: categories.name,
         sortOrder: categories.sortOrder,
         hidden: categories.hidden,
+        paymentAccountId: categories.paymentAccountId,
       })
       .from(categories)
       .where(eq(categories.budgetId, budgetId))
@@ -79,7 +80,13 @@ export async function listCategories(db: Reader, budgetId: string) {
     ...group,
     categories: categoryRows
       .filter((row) => row.kind === "regular" && row.groupId === group.id)
-      .map(({ id, name, sortOrder, hidden }) => ({ id, name, sortOrder, hidden })),
+      .map(({ id, name, sortOrder, hidden, paymentAccountId }) => ({
+        id,
+        name,
+        sortOrder,
+        hidden,
+        paymentAccountId,
+      })),
   }));
   return { income: { id: income.id, name: income.name }, groups };
 }
@@ -87,7 +94,11 @@ export async function listCategories(db: Reader, budgetId: string) {
 /** A regular (not income) category of this budget, or undefined. */
 export async function findRegularCategory(tx: Reader, budgetId: string, categoryId: string) {
   const [row] = await tx
-    .select({ id: categories.id, groupId: categories.groupId })
+    .select({
+      id: categories.id,
+      groupId: categories.groupId,
+      paymentAccountId: categories.paymentAccountId,
+    })
     .from(categories)
     .where(
       and(
@@ -372,7 +383,10 @@ export function categoryRoutes({
           const { replacementId } = c.req.valid("query");
           const result = await db.transaction(async (tx) => {
             await lockBudget(tx, budgetId);
-            if (!(await findRegularCategory(tx, budgetId, categoryId))) return "not_found" as const;
+            const category = await findRegularCategory(tx, budgetId, categoryId);
+            if (!category) return "not_found" as const;
+            // A card's payment category goes with turning it off in the account (ADR 0016).
+            if (category.paymentAccountId) return "payment_category" as const;
 
             if (replacementId === undefined) {
               const [usedByTransaction] = await tx
@@ -409,6 +423,9 @@ export function categoryRoutes({
             return "ok" as const;
           });
           if (result === "not_found") return c.json(notFound, 404);
+          if (result === "payment_category") {
+            return c.json({ error: "payment_category" as const }, 409);
+          }
           if (result === "replacement_required") {
             return c.json({ error: "replacement_required" as const }, 409);
           }

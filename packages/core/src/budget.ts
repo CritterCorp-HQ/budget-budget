@@ -133,3 +133,43 @@ export function summarizeMonth(
   }
   return summary;
 }
+
+/**
+ * One group of transactions (or split lines) with the same category in the same account and month.
+ * Sums are linear, so mapping sums gives the same result as mapping every row.
+ */
+export interface ActivityLine {
+  amount: MinorUnits;
+  /** Null = uncategorized. */
+  categoryId: string | null;
+  /** Whether `categoryId` is the budget's income category. */
+  isIncome: boolean;
+  /** The payment category of the card account this belongs to; null for every other account. */
+  paymentCategoryId: string | null;
+  /** A transfer half without a category, whose other half is in an on-budget account (ADR 0012). */
+  onBudgetTransfer?: boolean;
+}
+
+/**
+ * The category activities one line causes (ADR 0016). Without a payment category that is the
+ * line's own category. For a card with one, spending moves from its category into the payment
+ * category: the category keeps its activity, the payment category gets the negation. Paying the
+ * card (transfer from an on-budget account) reduces the payment category by the payment.
+ * Income and uncategorized lines never touch it.
+ */
+export function categoryActivities(
+  line: ActivityLine,
+): { categoryId: string; amount: MinorUnits }[] {
+  const { amount, categoryId, isIncome, paymentCategoryId } = line;
+  if (line.onBudgetTransfer) {
+    return paymentCategoryId === null || amount === 0
+      ? []
+      : [{ categoryId: paymentCategoryId, amount: -amount }];
+  }
+  if (categoryId === null) return [];
+  const own = { categoryId, amount };
+  if (paymentCategoryId === null || isIncome || categoryId === paymentCategoryId || amount === 0) {
+    return [own];
+  }
+  return [own, { categoryId: paymentCategoryId, amount: -amount }];
+}

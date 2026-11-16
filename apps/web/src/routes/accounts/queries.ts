@@ -467,6 +467,7 @@ export function useAccountMutations(budgetId: string) {
         name?: string;
         type?: Account["type"];
         onBudget?: boolean;
+        paymentCategory?: boolean;
       }) => (await check(await account[":accountId"].$patch({ param: param(id), json }))).json(),
       onSuccess: refresh,
     }),

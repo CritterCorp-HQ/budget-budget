@@ -77,10 +77,36 @@ month or a later one.
 
 ### Credit cards
 
-Not handled specially yet: a credit card account is an on-budget account like a checking account
-(spending reduces the category, the account balance goes negative, paying the card is a transfer).
-YNAB-style payment categories can be added later without changing the rules above, since they
-only move assignments between categories. See the [roadmap](../roadmap.md) (M3).
+By default a credit card account is an on-budget account like a checking account: spending
+reduces the category, the account balance goes negative, paying the card is a transfer.
+
+**Payment category (opt-in per card, [ADR 0016](../adr/0016-credit-card-payment-categories.md)).**
+In the account dialog of an on-budget credit card, "Zahlungskategorie verwenden" creates a category
+linked to the card (named after it, in the group "Kreditkartenzahlungen"). It is assigned to and
+targeted like any other category. For a card A with payment category P, per month:
+
+- every categorized transaction or split line in A into a regular category C counts for C as
+  always (spending −50) **and −amount for P** (+50). Refunds work the same way, mirrored.
+  Income-category lines and uncategorized transactions don't touch P.
+- a transfer between A and an on-budget account is P activity of **minus the card-side amount**:
+  paying 100 into the card → P −100; a transfer out of the card → P +. A transfer between A and a
+  tracking account that has a category behaves like a categorized transaction.
+- Ready to Assign is unaffected: everything moves within categories. If all of the card's
+  transactions are categorized and no assignments to P are made, `available(P) = −(card balance)`
+  (debt shows as a positive, "ready to pay" amount); assigning to P adds to it. Total available
+  rises by what P holds compared with the card being a plain account.
+
+Because the math is a plain sum, it is order independent and applies to the card's **whole
+history** from the moment it is enabled, not from the day of enabling. A card that already carries
+debt (opening balance, uncategorized or earlier transactions that went against other categories)
+therefore starts with P possibly negative: the debt is under-funded until money is assigned to P.
+The account dialog and the register ("Zahlung bereit: X") say so.
+
+Differences to YNAB: overspending on the card stays negative in its category (see
+[Overspending](#overspending)); there is no "credit card overspending" debt that YNAB creates
+when a category is overspent with a card. Disabling removes the link; the category is deleted
+unless it holds assignments, transactions or other references, in which case it stays as a
+regular category.
 
 ### Targets
 

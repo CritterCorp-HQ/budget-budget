@@ -17,6 +17,7 @@ import {
 } from "../db/schema.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { disablePaymentCategory, enablePaymentCategory } from "./payment-category.ts";
 import { bookAdjustment, reconcileAccount } from "./reconcile.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -36,6 +37,8 @@ const updateAccount = z.object({
   name: name.optional(),
   type: type.optional(),
   onBudget: z.boolean().optional(),
+  /** Credit cards only: use a payment category (ADR 0016). */
+  paymentCategory: z.boolean().optional(),
 });
 const balanceAdjustment = z.object({ memo: z.string().trim().min(1).max(200).optional() });
 const reconcile = z.object({
@@ -68,6 +71,9 @@ export function accountRoutes({
         clearedBalance: sql<number>`coalesce(sum(${transactions.amount}) filter (where ${transactions.cleared} <> 'uncleared'), 0)::float8`,
         bankBalance: bankAccounts.bankBalance,
         bankBalanceAt: bankAccounts.bankBalanceAt,
+        paymentCategoryId: sql<
+          string | null
+        >`(select ${categories.id} from ${categories} where ${categories.paymentAccountId} = ${accounts.id})`,
         lastReconciledAt: sql<
           string | null
         >`(select max(${reconciliations.reconciledAt}) from ${reconciliations} where ${reconciliations.accountId} = ${accounts.id})`,
@@ -104,7 +110,13 @@ export function accountRoutes({
   /** Whether the account belongs to the budget. */
   async function ownAccount(budgetId: string, id: string) {
     const [row] = await db
-      .select({ id: accounts.id, onBudget: accounts.onBudget, closedAt: accounts.closedAt })
+      .select({
+        id: accounts.id,
+        name: accounts.name,
+        type: accounts.type,
+        onBudget: accounts.onBudget,
+        closedAt: accounts.closedAt,
+      })
       .from(accounts)
       .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
     return row;
@@ -234,17 +246,43 @@ export function accountRoutes({
               .limit(1);
             if (used) return c.json({ error: "has_transactions" as const }, 409);
           }
+          const type = input.type ?? existing.type;
+          const onBudget = input.onBudget ?? existing.onBudget;
+          if (input.paymentCategory === true && (type !== "credit_card" || !onBudget)) {
+            return c.json({ error: "not_a_credit_card" as const }, 400);
+          }
+          const [linked] = await db
+            .select({ id: categories.id })
+            .from(categories)
+            .where(eq(categories.paymentAccountId, id));
+          // Type and budget membership can't change while the card has a payment category.
+          if (linked && input.paymentCategory !== false && (type !== "credit_card" || !onBudget)) {
+            return c.json({ error: "has_payment_category" as const }, 409);
+          }
           const changes = {
             ...(input.name !== undefined && { name: input.name }),
             ...(input.type !== undefined && { type: input.type }),
             ...(input.onBudget !== undefined && { onBudget: input.onBudget }),
           };
-          if (Object.keys(changes).length > 0) {
-            await db
-              .update(accounts)
-              .set(changes)
-              .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
-          }
+          await db.transaction(async (tx) => {
+            if (Object.keys(changes).length > 0) {
+              await tx
+                .update(accounts)
+                .set(changes)
+                .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+            }
+            if (input.paymentCategory === true) {
+              await enablePaymentCategory(tx, budgetId, { id, name: input.name ?? existing.name });
+            } else if (input.paymentCategory === false) {
+              await disablePaymentCategory(tx, id);
+            } else if (linked && input.name !== undefined) {
+              // The category is named after the account until the user renames it.
+              await tx
+                .update(categories)
+                .set({ name: input.name })
+                .where(and(eq(categories.id, linked.id), eq(categories.name, existing.name)));
+            }
+          });
           const [account] = await listAccounts(budgetId, id);
           return c.json(account);
         },

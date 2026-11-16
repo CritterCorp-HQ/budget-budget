@@ -35,5 +35,6 @@ able to assign to whichever month they choose. Credit cards are rarely used.
 - Ready to Assign can go negative (assigned more than received so far). That's a warning, not an
   error.
 - Adding YNAB-style credit card payment categories later is possible: they only move assignments
-  between categories. Switching to YNAB's overspending rule later would need a per-budget setting,
+  between categories (done as an opt-in per card, see
+  [ADR 0016](0016-credit-card-payment-categories.md)). Switching to YNAB's overspending rule later would need a per-budget setting,
   because it changes the result for existing months.

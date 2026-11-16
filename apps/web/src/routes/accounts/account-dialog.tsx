@@ -38,6 +38,7 @@ export function AccountDialog({
   const [name, setName] = useState(account?.name ?? "");
   const [type, setType] = useState<Account["type"]>(account?.type ?? "checking");
   const [onBudget, setOnBudget] = useState(account?.onBudget ?? true);
+  const [paymentCategory, setPaymentCategory] = useState(Boolean(account?.paymentCategoryId));
   const [balance, setBalance] = useState("");
   const [date, setDate] = useState(todayIso());
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +56,11 @@ export function AccountDialog({
           name: name.trim(),
           type,
           onBudget,
+          ...(type === "credit_card"
+            ? { paymentCategory }
+            : account.paymentCategoryId
+              ? { paymentCategory: false }
+              : {}),
         });
         onClose();
         return;
@@ -74,6 +80,9 @@ export function AccountDialog({
         onBudget,
         ...(startingBalance && { startingBalance }),
       });
+      if (paymentCategory && type === "credit_card" && onBudget) {
+        await mutations.update.mutateAsync({ id: created.id, paymentCategory: true });
+      }
       onClose();
       await navigate({
         to: "/budgets/$budgetId/accounts/$accountId",
@@ -83,9 +92,11 @@ export function AccountDialog({
       setError(
         e instanceof ApiError && e.code === "has_transactions"
           ? t("accounts.menu.onBudgetLocked")
-          : account
-            ? t("accounts.menu.failed")
-            : t("accounts.form.failed"),
+          : e instanceof ApiError && e.code === "has_payment_category"
+            ? t("accounts.form.paymentCategoryLocked")
+            : account
+              ? t("accounts.menu.failed")
+              : t("accounts.form.failed"),
       );
     }
   };
@@ -127,6 +138,14 @@ export function AccountDialog({
             disabled={Boolean(account)}
             onChange={(e) => setOnBudget(e.currentTarget.checked)}
           />
+          {type === "credit_card" && onBudget && (
+            <Switch
+              label={t("accounts.form.paymentCategory")}
+              description={t("accounts.form.paymentCategoryHint")}
+              checked={paymentCategory}
+              onChange={(e) => setPaymentCategory(e.currentTarget.checked)}
+            />
+          )}
           {!account && (
             <Group align="flex-start" grow>
               <TextInput
