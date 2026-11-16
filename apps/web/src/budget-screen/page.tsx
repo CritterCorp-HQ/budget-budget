@@ -73,6 +73,14 @@ import {
   NameInput,
 } from "./dialogs.tsx";
 import {
+  type CategoryFilter,
+  countCategories,
+  filterGroups,
+  matchesFilter,
+  parseFilterParam,
+} from "./filter.ts";
+import { FilterControl } from "./filter-control.tsx";
+import {
   applyLayout,
   arrayMove,
   containerOf,
@@ -101,6 +109,9 @@ type View = {
   /** Reordering, renaming in place and the row menus; targets are hidden meanwhile. */
   editMode: boolean;
   collapsed: ReadonlySet<string>;
+  /** Which categories to show (always "all" in the edit mode). */
+  filter: CategoryFilter;
+  clearFilter: () => void;
   toggleCollapsed: (groupId: string) => void;
   /** Tap on a category name (narrow screen): open the assign dialog. */
   askAssign: (category: { id: string; name: string }) => void;
@@ -113,14 +124,20 @@ export function BudgetOverviewPage() {
   const budgetId = useBudgetId();
   const budget = useCurrentBudget();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { month?: string };
+  const search = useSearch({ strict: false }) as { month?: string; filter?: string };
   const today = currentMonth();
   const month = parseMonthParam(search.month) ?? today;
-  const goTo = (next: MonthKey) =>
+  const filterParam = parseFilterParam(search.filter) ?? "all";
+  /** Month and filter live in the URL; "this month" and "all" are the defaults and omitted. */
+  const goTo = (next: MonthKey, filter: CategoryFilter = filterParam) =>
     navigate({
       to: "/budgets/$budgetId",
       params: { budgetId },
-      search: next === today ? {} : { month: next },
+      search: {
+        ...(next !== today && { month: next }),
+        ...(filter !== "all" && { filter }),
+      },
+      replace: filter !== filterParam,
     });
 
   const categories = useQuery(categoriesQuery(budgetId));
@@ -166,13 +183,20 @@ export function BudgetOverviewPage() {
       if (!next.delete(groupId)) next.add(groupId);
       return next;
     });
+  /** The edit mode works on the full list, so it suspends the filter. */
+  const filter = canEdit && editMode ? "all" : filterParam;
   const view: View = {
     mobile,
     editMode: canEdit && editMode,
     collapsed,
+    filter,
+    clearFilter: () => goTo(month, "all"),
     toggleCollapsed,
     askAssign: canEdit ? setAssignFor : () => {},
   };
+  const matches = countCategories(
+    filterGroups(list.groups, filter, summary.categories, showHidden),
+  );
   const hasHidden = list.groups.some((g) => g.hidden || g.categories.some((c) => c.hidden));
 
   return (
@@ -300,23 +324,33 @@ export function BudgetOverviewPage() {
           </Stack>
         </Card>
       ) : (
-        <CategoryTable
-          list={list}
-          summary={summary}
-          currency={currency}
-          canEdit={canEdit}
-          showHidden={showHidden}
-          actions={actions}
-          view={view}
-          adding={adding}
-          setAdding={setAdding}
-          askDeleteCategory={setDeletingCategory}
-          askDeleteGroup={setDeletingGroup}
-          targets={{
-            edit: setTargetFor,
-            assignNeeded: (id) => void targetActions.assignNeeded([id]),
-          }}
-        />
+        <Stack gap="xs">
+          {!view.editMode && (
+            <FilterControl
+              value={filter}
+              onChange={(next) => goTo(month, next)}
+              mobile={mobile}
+              matches={matches}
+            />
+          )}
+          <CategoryTable
+            list={list}
+            summary={summary}
+            currency={currency}
+            canEdit={canEdit}
+            showHidden={showHidden}
+            actions={actions}
+            view={view}
+            adding={adding}
+            setAdding={setAdding}
+            askDeleteCategory={setDeletingCategory}
+            askDeleteGroup={setDeletingGroup}
+            targets={{
+              edit: setTargetFor,
+              assignNeeded: (id) => void targetActions.assignNeeded([id]),
+            }}
+          />
+        </Stack>
       )}
 
       {canEdit && list.groups.length > 0 && (
@@ -483,7 +517,11 @@ function GroupRows({
   const cols = columnCount(view, canEdit);
   const open = !view.collapsed.has(group.id);
   const sortable = useSortableItem(group.id, "group", !editMode);
-  const visibleCategories = open ? group.categories.filter((c) => showHidden || !c.hidden) : [];
+  const visibleCategories = open
+    ? group.categories.filter(
+        (c) => (showHidden || !c.hidden) && matchesFilter(view.filter, summary.categories[c.id]),
+      )
+    : [];
   const otherGroups = groups.filter((g) => g.id !== group.id);
 
   return (
@@ -893,7 +931,12 @@ function CategoryTable({
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const shown = draft ? applyLayout(list, draft) : list;
-  const visibleGroups = shown.groups.filter((g) => showHidden || !g.hidden);
+  const matching = new Set(
+    filterGroups(shown.groups, view.filter, summary.categories, showHidden).map((g) => g.id),
+  );
+  const visibleGroups = shown.groups.filter(
+    (g) => (showHidden || !g.hidden) && (view.filter === "all" || matching.has(g.id)),
+  );
   const activeGroup = shown.groups.find((g) => g.id === activeId);
   const activeCategory = shown.groups.flatMap((g) => g.categories).find((c) => c.id === activeId);
 
@@ -1017,6 +1060,22 @@ function CategoryTable({
             />
           ))}
         </SortableContext>
+        {view.filter !== "all" && visibleGroups.length === 0 && (
+          <Table.Tbody>
+            <Table.Tr>
+              <Table.Td colSpan={columnCount(view, canEdit)}>
+                <Stack gap="xs" align="center" py="md" data-testid="filter-empty">
+                  <Text size="sm" c="dimmed">
+                    {t(`budgetScreen.filter.empty.${view.filter}`)}
+                  </Text>
+                  <Button variant="subtle" size="xs" onClick={view.clearFilter}>
+                    {t("budgetScreen.filter.show")}
+                  </Button>
+                </Stack>
+              </Table.Td>
+            </Table.Tr>
+          </Table.Tbody>
+        )}
         {adding?.kind === "group" && (
           <Table.Tbody>
             <Table.Tr>

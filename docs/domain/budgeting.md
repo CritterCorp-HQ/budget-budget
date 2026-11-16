@@ -229,6 +229,18 @@ an edit mode, toggled by "Budget bearbeiten" below the table (editors only):
   always-open inputs (Enter saves and jumps to the next, leaving saves, Escape reverts), offers
   "add group", and hides the targets. Outside it these tools are absent.
 - Groups collapse (chevron or tap on the name); the state is per view and not stored.
+- Filter: above the table a segmented control (a select on narrow screens) limits the shown
+  categories: **Alle** (default), **Fehlbeträge** (overspent, i.e. available < 0, or underfunded),
+  **Überzogen** (available < 0), **Unterfinanziert** (the target still needs money this month,
+  `target.needed > 0`) and **Verfügbar** (available > 0). Groups without a matching category are
+  hidden; a matching category in a collapsed group keeps the group visible (collapsed). Group
+  totals still cover the whole group, and Ready to Assign, the warnings and the month's totals are
+  unaffected. Hidden categories only count with "Ausgeblendete anzeigen". While a filter is
+  active the number of matches is shown, and with no match an empty state with a "show all"
+  button. The filter is the `?filter=shortfall|overspent|underfunded|available` search param next
+  to `?month=` (absent = all), so it survives reloads and month navigation, and is set with
+  `replace`, so the back button still leaves the month. The edit mode always shows the full list:
+  it hides the control and ignores the filter until you leave it.
 - Narrow screens (below Mantine's `sm`, 48em) show a compact list instead of the wide table: name
   and target progress on the left, available (large) and the month's activity (small) on the
   right. There is no inline assigned field; tapping the name opens a dialog to set the assigned

@@ -517,6 +517,23 @@ export const en: Translation = {
       "Sum of all accounts, including investment and closed accounts, at the end of each month. Accounts in the red count as debts.",
   },
   budgetScreen: {
+    filter: {
+      label: "Filter categories",
+      all: "All",
+      shortfall: "Shortfalls",
+      overspent: "Overspent",
+      underfunded: "Underfunded",
+      available: "Available",
+      matches_one: "{{count}} category",
+      matches_other: "{{count}} categories",
+      empty: {
+        shortfall: "No categories with shortfalls. Everything is covered!",
+        overspent: "No overspent categories.",
+        underfunded: "No underfunded categories.",
+        available: "No categories with money available.",
+      },
+      show: "Show all",
+    },
     edit: "Edit budget",
     editDone: "Done",
     collapse: "Collapse group “{{name}}”",

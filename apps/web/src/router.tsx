@@ -24,6 +24,7 @@ import {
 } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { parseMonthParam } from "./budget-screen/data.ts";
+import { type CategoryFilter, parseFilterParam } from "./budget-screen/filter.ts";
 import { BudgetOverviewPage } from "./budget-screen/page.tsx";
 import { LanguageMenu } from "./language-menu.tsx";
 import { queryClient } from "./query-client.ts";
@@ -263,9 +264,12 @@ const budgetRoute = createRoute({
 const budgetOverviewRoute = createRoute({
   getParentRoute: () => budgetRoute,
   path: "/",
-  validateSearch: (search: Record<string, unknown>): { month?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { month?: string; filter?: CategoryFilter } => {
     const month = parseMonthParam(search.month);
-    return month ? { month } : {};
+    const filter = parseFilterParam(search.filter);
+    return { ...(month && { month }), ...(filter && { filter }) };
   },
   component: BudgetOverviewPage,
 });
