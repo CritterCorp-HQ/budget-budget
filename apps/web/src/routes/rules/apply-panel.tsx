@@ -1,3 +1,4 @@
+import { categoryLabel } from "@budget-budget/core";
 import {
   Alert,
   Button,
@@ -38,6 +39,10 @@ export function ApplyPanel({
   const done = apply.data;
   const data = preview.data;
 
+  const label = (side: { categoryName: string | null; categoryIcon: string | null }) =>
+    side.categoryName === null
+      ? null
+      : categoryLabel({ name: side.categoryName, icon: side.categoryIcon });
   const change = (before: string | null, after: string | null) =>
     before === after ? (after ?? "–") : `${before ?? "–"} → ${after ?? "–"}`;
 
@@ -88,7 +93,7 @@ export function ApplyPanel({
                         {change(row.before.payeeName, row.after.payeeName)}
                         <br />
                         <Text span inherit c="dimmed">
-                          {change(row.before.categoryName, row.after.categoryName)}
+                          {change(label(row.before), label(row.after))}
                         </Text>
                       </Table.Td>
                     </Table.Tr>

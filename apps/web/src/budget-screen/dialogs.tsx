@@ -1,3 +1,4 @@
+import { categoryLabel } from "@budget-budget/core";
 import {
   Alert,
   Button,
@@ -118,7 +119,7 @@ export function categoryOptions(
         group: group.name,
         items: group.categories
           .filter((c) => c.id !== exclude)
-          .map((c) => ({ value: c.id, label: c.name })),
+          .map((c) => ({ value: c.id, label: categoryLabel(c) })),
       }))
       .filter((g) => g.items.length > 0),
   ];

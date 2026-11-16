@@ -274,6 +274,8 @@ export const categories = pgTable(
     /** Null only for the income category. */
     groupId: uuid().references(() => categoryGroups.id, { onDelete: "restrict" }),
     name: text().notNull(),
+    /** A single emoji shown in front of the name (docs/domain/budgeting.md#category-icons). */
+    icon: text(),
     sortOrder: integer().notNull().default(0),
     hidden: boolean().notNull().default(false),
     /**

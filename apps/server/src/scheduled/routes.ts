@@ -115,6 +115,7 @@ export function scheduledTransactionRoutes({
         payeeName: payees.name,
         categoryId: scheduledTransactions.categoryId,
         categoryName: categories.name,
+        categoryIcon: categories.icon,
         memo: scheduledTransactions.memo,
       })
       .from(scheduledTransactions)

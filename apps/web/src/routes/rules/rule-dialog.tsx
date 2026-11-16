@@ -1,3 +1,4 @@
+import { categoryLabel } from "@budget-budget/core";
 import {
   Alert,
   Autocomplete,
@@ -92,7 +93,7 @@ export function RuleDialog({
           group: group.name,
           items: group.categories
             .filter((c) => !c.hidden || c.id === categoryId)
-            .map((c) => ({ value: c.id, label: c.name })),
+            .map((c) => ({ value: c.id, label: categoryLabel(c) })),
         }))
         .filter((group) => group.items.length > 0),
     ];

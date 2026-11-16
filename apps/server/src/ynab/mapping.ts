@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import {
   currencyExponent,
   occurrencesThrough,
+  splitLeadingEmoji,
   transferCategoryAllowed,
   validateSplit,
 } from "@budget-budget/core";
@@ -90,6 +91,8 @@ export interface PlanCategory {
   id: string;
   groupId: string;
   name: string;
+  /** Emoji split off the start of the YNAB name. */
+  icon: string | null;
   sortOrder: number;
   hidden: boolean;
   paymentAccountId: string | null;
@@ -196,6 +199,12 @@ const PAYMENT_GROUP = /^credit card payments$/i;
 const INFLOW = /^inflow:|ready to assign/i;
 const INTERNAL_GROUP = /^internal master category$/i;
 const INFLOW_EXACT = /^inflow: ready to assign$/i;
+
+/** A leading emoji becomes the icon; a card's payment category keeps its name (matched by it). */
+function nameAndIcon(name: string, paymentAccountId: string | null) {
+  const split = paymentAccountId ? null : splitLeadingEmoji(name);
+  return { icon: split?.icon ?? null, name: split?.name ?? name };
+}
 
 function assertDate(value: string, what: string): string {
   if (!DATE.test(value) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) {
@@ -371,7 +380,7 @@ export function mapYnabBudget(src: YnabBudget, options: MapOptions): ImportPlan 
       const category: PlanCategory = {
         id: newId(),
         groupId: group.id,
-        name: c.name.trim() || "?",
+        ...nameAndIcon(c.name.trim() || "?", paymentAccountId),
         sortOrder: categories.filter((x) => x.groupId === group.id).length,
         hidden: c.hidden,
         paymentAccountId,

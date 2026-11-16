@@ -1,5 +1,5 @@
 /** The "geplant" block above the register: the next occurrence of each schedule that is due soon. */
-import { addDays } from "@budget-budget/core";
+import { addDays, categoryLabel } from "@budget-budget/core";
 import { Anchor, Badge, Box, Group, Paper, Stack, Text } from "@mantine/core";
 import { IconArrowsExchange, IconCalendarEvent, IconCalendarRepeat } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
@@ -96,7 +96,8 @@ export function UpcomingScheduled({
                   </Text>
                   <Text size="xs" c="dimmed" truncate>
                     {frequencyLabel(schedule.frequency)}
-                    {schedule.categoryName && ` · ${schedule.categoryName}`}
+                    {schedule.categoryName &&
+                      ` · ${categoryLabel({ name: schedule.categoryName, icon: schedule.categoryIcon })}`}
                     {schedule.memo && title && ` · ${schedule.memo}`}
                   </Text>
                 </Box>

@@ -172,6 +172,67 @@ describe("managing groups and categories", () => {
   });
 });
 
+describe("category icons", () => {
+  it("sets, changes and clears an emoji, rejecting anything else", async () => {
+    const { owner, budget, seed } = await budgetWorld(database);
+    const ids = await seed(budget.id, { G: ["Miete"] });
+    const url = `/budgets/${budget.id}/categories/${ids.Miete}`;
+    const icon = async () =>
+      (await json<CategoryList>(await owner.get(`/budgets/${budget.id}/categories`))).groups[0]
+        ?.categories[0]?.icon;
+
+    expect(await icon()).toBeNull();
+    let res = await owner.patch(url, { icon: "🏠" });
+    expect(res.status).toBe(200);
+    expect((await json<CategoryList>(res)).groups[0]?.categories[0]?.icon).toBe("🏠");
+    expect((await owner.patch(url, { icon: "👨‍👩‍👧" })).status).toBe(200);
+    expect(await icon()).toBe("👨‍👩‍👧");
+
+    for (const bad of ["", "a", "🏠🚗", "🏠 Miete", "x".repeat(50)]) {
+      expect((await owner.patch(url, { icon: bad })).status, bad).toBe(400);
+    }
+    expect(await icon()).toBe("👨‍👩‍👧");
+
+    res = await owner.patch(url, { icon: null });
+    expect(res.status).toBe(200);
+    expect(await icon()).toBeNull();
+  });
+
+  it("moves leading emoji of names to icons for the whole budget, in one go", async () => {
+    const { owner, budget, seed } = await budgetWorld(database);
+    const ids = await seed(budget.id, {
+      Fix: ["🏠 Miete", "Strom", "🚗Auto", "👨‍👩‍👧   Kinder", "🛒 Essen", "🎁"],
+      Spaß: ["🎬 Kino"],
+    });
+    const base = `/budgets/${budget.id}`;
+    // Already has an icon: stays as is.
+    await owner.patch(`${base}/categories/${ids["🛒 Essen"]}`, { icon: "🍎" });
+
+    const res = await owner.post(`${base}/categories/icons-from-names`, {});
+    expect(res.status).toBe(200);
+    const list = await json<CategoryList>(res);
+    const pairs = list.groups.flatMap((g) => g.categories).map((c) => [c.icon, c.name]);
+    expect(pairs).toHaveLength(7);
+    expect(pairs).toEqual(
+      expect.arrayContaining([
+        ["🏠", "Miete"],
+        [null, "Strom"],
+        ["🚗", "Auto"],
+        ["👨‍👩‍👧", "Kinder"],
+        ["🍎", "🛒 Essen"],
+        [null, "🎁"],
+        ["🎬", "Kino"],
+      ]),
+    );
+
+    // Repeating changes nothing.
+    const again = await json<CategoryList>(
+      await owner.post(`${base}/categories/icons-from-names`, {}),
+    );
+    expect(again).toEqual(list);
+  });
+});
+
 describe("roles", () => {
   it("lets viewers read but not write, editors write", async () => {
     const { owner, budget, join, seed } = await budgetWorld(database);
@@ -191,6 +252,7 @@ describe("roles", () => {
       ["PATCH", `${base}/categories/${ids.A}`, { name: "X" }],
       ["DELETE", `${base}/categories/${ids.A}`],
       ["POST", `${base}/categories/starter`, {}],
+      ["POST", `${base}/categories/icons-from-names`, {}],
     ];
     for (const [method, path, body] of writes) {
       expect((await viewer.request(method, path, body ?? {})).status, `${method} ${path}`).toBe(

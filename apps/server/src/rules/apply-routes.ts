@@ -25,6 +25,7 @@ const PREVIEW_LIMIT = 50;
 interface Side {
   payeeName: string | null;
   categoryName: string | null;
+  categoryIcon: string | null;
 }
 
 export function ruleApplyRoutes({
@@ -141,14 +142,15 @@ export function ruleApplyRoutes({
           ? []
           : (
               await tx
-                .select({ id: categories.id, name: categories.name })
+                .select({ id: categories.id, name: categories.name, icon: categories.icon })
                 .from(categories)
                 .where(inArray(categories.id, categoryIds))
-            ).map((p) => [p.id, p.name] as const),
+            ).map((p) => [p.id, { name: p.name, icon: p.icon }] as const),
       );
       const side = (payeeId: string | null, categoryId: string | null): Side => ({
         payeeName: payeeId ? (payeeNames.get(payeeId) ?? null) : null,
-        categoryName: categoryId ? (categoryNames.get(categoryId) ?? null) : null,
+        categoryName: categoryId ? (categoryNames.get(categoryId)?.name ?? null) : null,
+        categoryIcon: categoryId ? (categoryNames.get(categoryId)?.icon ?? null) : null,
       });
       return {
         matched,

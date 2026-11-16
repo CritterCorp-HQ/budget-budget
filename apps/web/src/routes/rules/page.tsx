@@ -1,4 +1,5 @@
 /** Payee and category rules for imported transactions (docs/domain/data-model.md#rules). */
+import { categoryLabel } from "@budget-budget/core";
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
@@ -165,7 +166,9 @@ function useRuleSentence(currency: string) {
       rule.setPayeeName && t("payeeRules.actionPayee", { name: rule.setPayeeName }),
       rule.setCategoryId &&
         t("payeeRules.actionCategory", {
-          name: rule.setCategoryName ?? t("payeeRules.unknownCategory"),
+          name: rule.setCategoryName
+            ? categoryLabel({ name: rule.setCategoryName, icon: rule.setCategoryIcon })
+            : t("payeeRules.unknownCategory"),
         }),
     ].filter(Boolean);
     return `${condition}${amount} → ${actions.join(", ")}`;

@@ -1,6 +1,6 @@
 /** The account register (`/accounts/$accountId`) and the all-accounts view (`/accounts`). */
 
-import { needsReview as needsReviewRow } from "@budget-budget/core";
+import { categoryLabel, needsReview as needsReviewRow } from "@budget-budget/core";
 import {
   ActionIcon,
   Alert,
@@ -122,7 +122,7 @@ export function RegisterPage() {
     if (categories.data) {
       names.set(categories.data.income.id, t("transactions.readyToAssign"));
       for (const group of categories.data.groups) {
-        for (const c of group.categories) names.set(c.id, c.name);
+        for (const c of group.categories) names.set(c.id, categoryLabel(c));
       }
     }
     return names;

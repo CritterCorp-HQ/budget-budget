@@ -163,11 +163,20 @@ plus `needed`, `progress` 0..1 or null, `funded`) or `null`, and `neededTotal` f
 | `DELETE categories/:categoryId/target` | Editor. Removes it (204; 404 if there is none)                                                                                                                                                                                                                                                 |
 | `POST months/:month/assign-needed`     | Editor. `{ categoryIds? }` (all with a target if omitted): adds `needed` to the month's assigned, one transaction, answers with the new summary; foreign ids → 400 `invalid_reference`                                                                                                         |
 
-On the budget screen each category with a target shows a thin progress bar and "benötigt: X"; the
-category menu has "Ziel festlegen/ändern" and "Benötigtes zuweisen (X)", the group menu
-"Benötigtes zuweisen (X)" for the group's categories that are not hidden and have a target, the
-month header "Alles Benötigte zuweisen (X)" for the whole budget. All three call
-`assign-needed`, with the category id, the group's ids or none.
+On the budget screen each category with a target shows a one-line **summary** of it, a thin
+progress bar and "benötigt: X"; the category menu has "Ziel festlegen/ändern" and "Benötigtes
+zuweisen (X)", the group menu "Benötigtes zuweisen (X)" for the group's categories that are not
+hidden and have a target, the month header "Alles Benötigte zuweisen (X)" for the whole budget.
+All three call `assign-needed`, with the category id, the group's ids or none.
+
+The summary replaces what used to be written into the category name ("Grundsteuer -
+150,31€/Quartal"). It is formatted in the web app
+(`apps/web/src/budget-screen/target-summary.ts`, localized): balance "Guthaben 5.000,00 €",
+balance by date "1.200,00 € bis Juni 2027", set aside "150,31 € / Quartal" or "50,00 € alle 2
+Wochen", refill "auffüllen auf 400,00 € / Monat". Periods with a name use it: every 1 week =
+Woche, 1 month = Monat, 3 months = Quartal, 6 months = Halbjahr, 12 months or 1 year = Jahr;
+every other period reads "alle N Wochen/Monate/Jahre". Edit mode hides targets and with them the
+summary.
 
 ### Quick budgeting by history
 
@@ -206,6 +215,30 @@ it is clicked.
 | `GET months/:month/averages`        | Viewer. `{ months: { last3, all }, categories: { [id]: { last3, all } } }` with `{ assigned, spent }` per period for every regular category; `months` is the number of months averaged over (0 = no history)                         |
 | `POST months/:month/assign-average` | Editor. `{ source: "assigned"\|"spent", period: "last3"\|"all", categoryIds? }`: sets the month's assigned amounts as above, answers with the new month summary; 409 `no_history`, 400 `invalid_reference` for foreign or income ids |
 
+### Category icons
+
+A category may have an **icon**: one emoji (`categories.icon`, nullable) shown in front of its name
+everywhere category names appear (budget screen, category pickers of transactions, splits, rules,
+scheduled transactions and reports, the move and assign dialogs). The shared helper is
+`categoryLabel` in `packages/core/src/category-icon.ts`; lists that carry names from the server
+(rules, scheduled transactions, spending report, rule preview) also carry the icon.
+
+- The server accepts exactly one emoji in `PATCH categories/:id { icon }` (`isCategoryIcon`: one
+  grapheme cluster, so skin tones, flags, keycaps and ZWJ sequences count as one; at most 32 code
+  units; plain `©`, `®`, `™` don't count); anything else is 400. `null` removes the icon.
+- Edit mode puts a small icon button in front of each category name. It opens a popover with a text
+  field (type, paste or use the OS emoji keyboard; a valid emoji is taken right away), a grid of ~40
+  common budgeting emojis and "Symbol entfernen".
+- **Existing names.** Categories imported from YNAB (or named by hand) often start with an emoji.
+  The conversion is never automatic: in edit mode a hint "N Kategorien beginnen mit einem Emoji"
+  with the button "Als Symbol übernehmen" appears while such categories without an icon exist.
+  `POST categories/icons-from-names` (editor) moves the leading emoji (followed by optional
+  whitespace) of **every** such category of the budget to `icon` and trims it from the name, in one
+  transaction (`iconsFromNames` in core), and answers with the category listing. Categories that
+  already have an icon, names that consist only of an emoji, and the payment categories of credit
+  cards (matched to the card by name, ADR 0016) are left alone. Repeating it changes nothing.
+- The YNAB import splits the leading emoji of new categories the same way.
+
 ## Budget screen and API
 
 The budget screen (`/budgets/:id`, `?month=YYYY-MM`) is the home screen. All routes below are
@@ -213,19 +246,20 @@ under `/api/budgets/:budgetId`; reading needs the viewer role, writing the edito
 paths and bodies are always resolved inside the budget, so an id of another budget behaves like an
 unknown id (404, or 400 `invalid_reference` for ids in a body).
 
-| Route                                         | What it does                                                                                 |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `GET months/:month`                           | Month summary (`summarizeMonth`) plus `uncategorized: { count, sum }` to review              |
-| `PUT months/:month/categories/:categoryId`    | `{ assigned }`: sets (not adds) the assigned amount; income category → 404                   |
-| `POST months/:month/move`                     | `{ from, to, amount }`; `from`/`to` are category ids or `"ready_to_assign"`; amount > 0      |
-| `GET categories`                              | Income category plus groups with categories (ordered; hidden ones included)                  |
-| `POST category-groups`, `categories`          | Create (appended at the end)                                                                 |
-| `PATCH category-groups/:id`, `categories/:id` | Rename, hide; a category can also move to another group (`groupId`; `position` places it)    |
-| `PUT category-groups/order`                   | `{ ids }`: exactly the budget's groups in the new order, else 409 `order_mismatch`           |
-| `PUT category-groups/:id/categories/order`    | `{ ids }`: exactly the group's categories in the new order                                   |
-| `DELETE category-groups/:id`                  | Only empty groups (hidden categories count), else 409 `group_not_empty`                      |
-| `DELETE categories/:id?replacementId=`        | See below                                                                                    |
-| `POST categories/starter`                     | `{ language: "de" \| "en" }`: starter groups and categories; 409 `not_empty` if groups exist |
+| Route                                         | What it does                                                                                                                                   |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET months/:month`                           | Month summary (`summarizeMonth`) plus `uncategorized: { count, sum }` to review                                                                |
+| `PUT months/:month/categories/:categoryId`    | `{ assigned }`: sets (not adds) the assigned amount; income category → 404                                                                     |
+| `POST months/:month/move`                     | `{ from, to, amount }`; `from`/`to` are category ids or `"ready_to_assign"`; amount > 0                                                        |
+| `GET categories`                              | Income category plus groups with categories (ordered; hidden ones included)                                                                    |
+| `POST category-groups`, `categories`          | Create (appended at the end)                                                                                                                   |
+| `PATCH category-groups/:id`, `categories/:id` | Rename, hide; a category can also move to another group (`groupId`; `position` places it) and take or lose an emoji `icon` (`null` removes it) |
+| `POST categories/icons-from-names`            | Moves leading emojis of names into the icons of the whole budget ([category icons](#category-icons))                                           |
+| `PUT category-groups/order`                   | `{ ids }`: exactly the budget's groups in the new order, else 409 `order_mismatch`                                                             |
+| `PUT category-groups/:id/categories/order`    | `{ ids }`: exactly the group's categories in the new order                                                                                     |
+| `DELETE category-groups/:id`                  | Only empty groups (hidden categories count), else 409 `group_not_empty`                                                                        |
+| `DELETE categories/:id?replacementId=`        | See below                                                                                                                                      |
+| `POST categories/starter`                     | `{ language: "de" \| "en" }`: starter groups and categories; 409 `not_empty` if groups exist                                                   |
 
 Month summaries aggregate in SQL (grouped, a handful of queries per request): assigned from
 `category_months`, activity from transactions and split lines in **on-budget accounts only** (tracking accounts
@@ -266,7 +300,8 @@ an edit mode, toggled by "Budget bearbeiten" below the table (editors only):
 
 - Edit mode (all screen sizes) shows the drag handles, turns group and category names into
   always-open inputs (Enter saves and jumps to the next, leaving saves, Escape reverts), offers
-  "add group", and hides the targets. Outside it these tools are absent.
+  "add group", icon buttons for categories, the "emojis in names" hint and hides the targets.
+  Outside it these tools are absent.
 - Groups collapse (chevron or tap on the name); the state is per view and not stored.
 - Filter: above the table a segmented control (a select on narrow screens) limits the shown
   categories: **Alle** (default), **Fehlbeträge** (overspent, i.e. available < 0, or underfunded),

@@ -99,6 +99,13 @@
       "when": 1794862321329,
       "tag": "0013_two_factor",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794879730774,
+      "tag": "0014_category_icon",
+      "breakpoints": true
     }
   ]
 }

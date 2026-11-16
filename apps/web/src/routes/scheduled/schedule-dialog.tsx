@@ -1,5 +1,5 @@
 /** Creates or edits a scheduled transaction (docs/adr/0013-scheduled-transactions.md). */
-import { transferCategoryAllowed } from "@budget-budget/core";
+import { categoryLabel, transferCategoryAllowed } from "@budget-budget/core";
 import {
   Alert,
   Autocomplete,
@@ -107,7 +107,7 @@ export function ScheduleDialog({
           group: group.name,
           items: group.categories
             .filter((c) => !c.hidden || c.id === categoryId)
-            .map((c) => ({ value: c.id, label: c.name })),
+            .map((c) => ({ value: c.id, label: categoryLabel(c) })),
         }))
         .filter((group) => group.items.length > 0),
     ];

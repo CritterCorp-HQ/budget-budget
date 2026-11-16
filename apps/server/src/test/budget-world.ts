@@ -14,6 +14,7 @@ export interface CategoryList {
     categories: {
       id: string;
       name: string;
+      icon: string | null;
       sortOrder: number;
       hidden: boolean;
       paymentAccountId: string | null;
