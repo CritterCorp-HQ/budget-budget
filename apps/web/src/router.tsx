@@ -10,7 +10,7 @@ import {
   Select,
   Title,
 } from "@mantine/core";
-import { IconLogout, IconSettings, IconUser } from "@tabler/icons-react";
+import { IconLogout, IconSettings, IconShieldLock, IconUser } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import {
   createRootRoute,
@@ -27,6 +27,7 @@ import { parseMonthParam } from "./budget-screen/data.ts";
 import { BudgetOverviewPage } from "./budget-screen/page.tsx";
 import { LanguageMenu } from "./language-menu.tsx";
 import { queryClient } from "./query-client.ts";
+import { AccountPage } from "./routes/account.tsx";
 import { RegisterPage } from "./routes/accounts/register.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
 import { BankImportPage } from "./routes/bank/page.tsx";
@@ -198,6 +199,13 @@ function AppLayout() {
                     {t("shell.allBudgets")}
                   </Menu.Item>
                   <Menu.Item
+                    component={Link}
+                    to="/account"
+                    leftSection={<IconShieldLock size={14} />}
+                  >
+                    {t("shell.account")}
+                  </Menu.Item>
+                  <Menu.Item
                     leftSection={<IconLogout size={14} />}
                     onClick={async () => {
                       await signOut();
@@ -319,6 +327,12 @@ const accountRoute = createRoute({
   component: RegisterPage,
 });
 
+const accountSettingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/account",
+  component: AccountPage,
+});
+
 const systemRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/system",
@@ -346,6 +360,7 @@ export const router = createRouter({
         accountsRoute,
         accountRoute,
       ]),
+      accountSettingsRoute,
       systemRoute,
     ]),
   ]),

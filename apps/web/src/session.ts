@@ -22,10 +22,20 @@ export const meQuery = queryOptions({
   staleTime: 30_000,
 });
 
-export class AuthError extends Error {}
+/** A failed auth call; `code` is better-auth's error code (e.g. `INVALID_CODE`), if it sent one. */
+export class AuthError extends Error {
+  code: string | undefined;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
 
 /** Posts to better-auth (`/api/auth/*`); throws an `AuthError` with a translated message. */
-async function authCall(path: string, body: Record<string, string>) {
+async function authCall<T = Record<string, unknown>>(
+  path: string,
+  body: Record<string, string | boolean>,
+): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/auth/${path}`, {
@@ -36,9 +46,9 @@ async function authCall(path: string, body: Record<string, string>) {
   } catch {
     throw new AuthError(i18next.t("auth.errors.generic"));
   }
-  if (res.ok) return;
+  if (res.ok) return (await res.json().catch(() => ({}))) as T;
   const payload = (await res.json().catch(() => ({}))) as { code?: string };
-  throw new AuthError(authErrorMessage(payload.code, res.status));
+  throw new AuthError(authErrorMessage(payload.code, res.status), payload.code);
 }
 
 export function authErrorMessage(code: string | undefined, status: number): string {
@@ -53,7 +63,19 @@ export function authErrorMessage(code: string | undefined, status: number): stri
       return t("auth.errors.passwordTooShort");
     case "SIGNUP_CLOSED":
       return t("auth.errors.signupClosed");
+    case "INVALID_CODE":
+      return t("auth.errors.invalidCode");
+    case "INVALID_BACKUP_CODE":
+      return t("auth.errors.invalidBackupCode");
+    case "INVALID_TWO_FACTOR_COOKIE":
+    case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
+      return t("auth.errors.challengeExpired");
+    case "ACCOUNT_TEMPORARILY_LOCKED":
+      return t("auth.errors.locked");
+    case "INVALID_PASSWORD":
+      return t("auth.errors.invalidPassword");
     default:
+      if (status === 429) return t("auth.errors.rateLimited");
       return status === 401 ? t("auth.errors.invalidCredentials") : t("auth.errors.generic");
   }
 }
@@ -74,14 +96,58 @@ export async function signUp(input: { name: string; email: string; password: str
   await refreshSession();
 }
 
+/**
+ * Signs in with email and password. For a user with two-factor authentication this does **not**
+ * create a session: it returns `{ twoFactorRequired: true }` and the caller continues with
+ * {@link verifyTwoFactor}.
+ */
 export async function signIn(input: { email: string; password: string }) {
-  await authCall("sign-in/email", input);
+  const res = await authCall<{ twoFactorRedirect?: boolean }>("sign-in/email", input);
+  if (res.twoFactorRedirect) return { twoFactorRequired: true };
+  await refreshSession();
+  return { twoFactorRequired: false };
+}
+
+/** Second step of the login: a TOTP code or a backup code. Creates the session. */
+export async function verifyTwoFactor(input: {
+  kind: "totp" | "backup";
+  code: string;
+  trustDevice: boolean;
+}) {
+  const body = { code: input.code.trim(), trustDevice: input.trustDevice };
+  await authCall(
+    input.kind === "totp" ? "two-factor/verify-totp" : "two-factor/verify-backup-code",
+    body,
+  );
   await refreshSession();
 }
 
 export async function signOut() {
   await authCall("sign-out", {});
   await refreshSession();
+}
+
+// --- Account security (ADR 0021) ------------------------------------------------------
+
+/** Starts the setup; the second factor only counts after {@link confirmTwoFactor}. */
+export const enableTwoFactor = (password: string) =>
+  authCall<{ totpURI: string; backupCodes: string[] }>("two-factor/enable", { password });
+
+export async function confirmTwoFactor(code: string) {
+  await authCall("two-factor/verify-totp", { code: code.trim() });
+  await refreshSession();
+}
+
+export async function disableTwoFactor(password: string) {
+  await authCall("two-factor/disable", { password });
+  await refreshSession();
+}
+
+export async function regenerateBackupCodes(password: string) {
+  const res = await authCall<{ backupCodes: string[] }>("two-factor/generate-backup-codes", {
+    password,
+  });
+  return res.backupCodes;
 }
 
 /** Only follow redirects within this app. */

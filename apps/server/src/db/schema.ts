@@ -51,6 +51,8 @@ export const users = pgTable(
     emailVerified: boolean().notNull().default(false),
     image: text(),
     instanceRole: instanceRole().notNull().default("member"),
+    /** better-auth's two-factor plugin (ADR 0021): true once a TOTP secret was verified. */
+    twoFactorEnabled: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -116,6 +118,27 @@ export const verifications = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [index().on(t.identifier)],
+);
+
+/**
+ * TOTP secret and backup codes of a user (better-auth `twoFactor` plugin, ADR 0021). Both are
+ * stored encrypted with `APP_SECRET`. A row with `verified = false` is a setup in progress; sign-in
+ * only asks for the second factor once the user's `two_factor_enabled` is true.
+ */
+export const twoFactors = pgTable(
+  "two_factors",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    secret: text().notNull(),
+    backupCodes: text().notNull(),
+    verified: boolean().notNull().default(true),
+    failedVerificationCount: integer().notNull().default(0),
+    lockedUntil: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.userId)],
 );
 
 export const budgetingMethod = pgEnum("budgeting_method", ["zero_based_envelope"]);

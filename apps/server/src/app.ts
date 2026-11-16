@@ -177,6 +177,20 @@ export function createApi({
           .orderBy(budgets.createdAt);
         return c.json({ user, budgets: memberships });
       })
+      // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
+      // better-auth (`/api/auth/two-factor/*`, ADR 0021).
+      .get("/account/security", requireSession, async (c) => {
+        const user = c.get("user");
+        let backupCodesRemaining = 0;
+        if (user.twoFactorEnabled) {
+          // Only the number leaves the server, never the codes.
+          const stored = await auth.api
+            .viewBackupCodes({ body: { userId: user.id } })
+            .catch(() => null);
+          backupCodesRemaining = stored?.backupCodes.length ?? 0;
+        }
+        return c.json({ twoFactorEnabled: user.twoFactorEnabled, backupCodesRemaining });
+      })
       .route("/admin", admin)
       .route("/budgets", budgetRoutes({ db, appUrl, mw }))
       .route("/budgets", categoryRoutes({ db, mw }))

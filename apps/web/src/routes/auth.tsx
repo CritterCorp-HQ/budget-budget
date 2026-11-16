@@ -1,10 +1,22 @@
-import { Alert, Button, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
+import {
+  Alert,
+  Anchor,
+  Button,
+  Checkbox,
+  Group,
+  PasswordInput,
+  PinInput,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { safeRedirect, signIn, signUp } from "../session.ts";
+import { safeRedirect, signIn, signUp, verifyTwoFactor } from "../session.ts";
 
 /** Email + password (+ name) form shared by setup, login and the invitation page. */
 export function CredentialsForm({
@@ -90,17 +102,151 @@ export function SetupPage() {
   );
 }
 
+/**
+ * Second login step for users with two-factor authentication: the 6-digit code of the
+ * authenticator app, or a backup code. The password step already happened; the server holds a
+ * short-lived challenge for this browser (ADR 0021).
+ */
+export function TwoFactorStep({
+  onVerified,
+  onCancel,
+}: {
+  onVerified: () => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const [backup, setBackup] = useState(false);
+  const [code, setCode] = useState("");
+  const [trustDevice, setTrustDevice] = useState(false);
+  const verify = useMutation({
+    mutationFn: async (value: string) => {
+      await verifyTwoFactor({ kind: backup ? "backup" : "totp", code: value, trustDevice });
+      await onVerified();
+    },
+    onError: () => setCode(""),
+  });
+
+  const submit = (value: string) => {
+    if (value.trim() && !verify.isPending) verify.mutate(value);
+  };
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit(code);
+      }}
+    >
+      <Stack gap="sm">
+        <Title order={3}>{t("auth.twoFactorTitle")}</Title>
+        <Text c="dimmed" size="sm">
+          {backup ? t("auth.backupIntro") : t("auth.twoFactorIntro")}
+        </Text>
+        {backup ? (
+          <TextInput
+            key="backup"
+            label={t("auth.backupCode")}
+            autoComplete="one-time-code"
+            autoCapitalize="none"
+            spellCheck={false}
+            autoFocus
+            value={code}
+            onChange={(e) => setCode(e.currentTarget.value)}
+          />
+        ) : (
+          <Group justify="center">
+            <PinInput
+              key="totp"
+              length={6}
+              type="number"
+              oneTimeCode
+              inputMode="numeric"
+              autoFocus
+              aria-label={t("auth.twoFactorTitle")}
+              value={code}
+              onChange={setCode}
+              onComplete={submit}
+              error={verify.isError}
+            />
+          </Group>
+        )}
+        <Checkbox
+          label={t("auth.trustDevice")}
+          checked={trustDevice}
+          onChange={(e) => setTrustDevice(e.currentTarget.checked)}
+        />
+        {verify.isError && (
+          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            {verify.error.message}
+          </Alert>
+        )}
+        <Button type="submit" loading={verify.isPending}>
+          {t("auth.verify")}
+        </Button>
+        <Group justify="space-between">
+          <Anchor
+            component="button"
+            type="button"
+            size="sm"
+            onClick={() => {
+              setBackup(!backup);
+              setCode("");
+              verify.reset();
+            }}
+          >
+            {backup ? t("auth.useAuthenticator") : t("auth.useBackupCode")}
+          </Anchor>
+          <Anchor component="button" type="button" size="sm" onClick={onCancel}>
+            {t("auth.backToLogin")}
+          </Anchor>
+        </Group>
+      </Stack>
+    </form>
+  );
+}
+
+/**
+ * Email + password and, for users with two-factor authentication, the second step.
+ * `onSignedIn` runs once a session exists (after either step).
+ */
+export function SignInForm({
+  submitLabel,
+  initialEmail,
+  onSignedIn,
+}: {
+  submitLabel: string;
+  initialEmail?: string | undefined;
+  onSignedIn: () => Promise<unknown>;
+}) {
+  const [email, setEmail] = useState(initialEmail);
+  const [secondStep, setSecondStep] = useState(false);
+  if (secondStep) {
+    return <TwoFactorStep onVerified={onSignedIn} onCancel={() => setSecondStep(false)} />;
+  }
+  return (
+    <CredentialsForm
+      withName={false}
+      submitLabel={submitLabel}
+      initialEmail={email}
+      onSubmit={async (values) => {
+        setEmail(values.email);
+        const { twoFactorRequired } = await signIn(values);
+        if (twoFactorRequired) setSecondStep(true);
+        else await onSignedIn();
+      }}
+    />
+  );
+}
+
 export function LoginPage({ redirect }: { redirect: string | undefined }) {
   const { t } = useTranslation();
   const router = useRouter();
   return (
     <Stack gap="md">
       <Title order={2}>{t("auth.loginTitle")}</Title>
-      <CredentialsForm
-        withName={false}
+      <SignInForm
         submitLabel={t("auth.loginSubmit")}
-        onSubmit={async ({ email, password }) => {
-          await signIn({ email, password });
+        onSignedIn={async () => {
           const target = safeRedirect(redirect);
           if (target) router.history.push(target);
           else await router.navigate({ to: "/" });
