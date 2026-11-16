@@ -519,6 +519,14 @@ export const de = {
       "Summe aller Konten, auch Depots und geschlossene Konten, zum jeweiligen Monatsende. Konten mit Minus zählen als Schulden.",
   },
   budgetScreen: {
+    edit: "Budget bearbeiten",
+    editDone: "Fertig",
+    collapse: "Gruppe „{{name}}“ einklappen",
+    expand: "Gruppe „{{name}}“ ausklappen",
+    availableActivity: "Verfügbar / Aktivität",
+    assignTitle: "Zuweisen: {{name}}",
+    assignHint: "Der Betrag, der diesem Monat der Kategorie zugewiesen ist.",
+    assignSave: "Speichern",
     paymentCategory: "Zahlungskategorie",
     paymentCategoryHint:
       "Kreditkartenzahlung: Hier sammelt sich, was mit der Karte ausgegeben wurde. Weise Geld zu, um die Abrechnung zu decken.",
@@ -610,7 +618,6 @@ export const de = {
     groupName: "Name der Gruppe",
     categoryName: "Name der Kategorie",
     actions: "Aktionen für {{name}}",
-    rename: "Umbenennen",
     hide: "Ausblenden",
     unhide: "Einblenden",
     moveToGroup: "In Gruppe verschieben",
