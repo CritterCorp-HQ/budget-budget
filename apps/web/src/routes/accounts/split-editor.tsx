@@ -19,6 +19,7 @@ import {
 } from "@mantine/core";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { AmountInput } from "../../amount-input.tsx";
 import { useFormat } from "../../i18n/format.ts";
 import { plain } from "./plain-amount.ts";
 import type { TransactionRow } from "./queries.ts";
@@ -172,15 +173,14 @@ export function SplitEditor({
             value={draft.memo}
             onChange={(e) => change(draft.key, { memo: e.currentTarget.value })}
           />
-          <TextInput
+          <AmountInput
             aria-label={t("splits.amount", { n: index + 1 })}
             placeholder="0,00"
             style={{ flex: "0 1 130px" }}
-            inputMode="decimal"
-            autoComplete="off"
             styles={{ input: { textAlign: "right" } }}
+            currency={currency}
             value={draft.amount}
-            onChange={(e) => change(draft.key, { amount: e.currentTarget.value })}
+            onValueChange={(amount) => change(draft.key, { amount })}
           />
           <ActionIcon
             type="button"

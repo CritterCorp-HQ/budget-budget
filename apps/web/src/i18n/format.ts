@@ -1,4 +1,10 @@
-import { formatMoney, type MinorUnits, type MonthKey, parseAmountInput } from "@budget-budget/core";
+import {
+  evaluateAmount,
+  formatMoney,
+  isAmountFormula,
+  type MinorUnits,
+  type MonthKey,
+} from "@budget-budget/core";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { type Language, LOCALES } from "./index.ts";
@@ -31,8 +37,13 @@ export function useFormat() {
       /** A calendar date such as a transaction's `"2026-03-01"`. */
       calendarDate: (value: string) => calendarDate.format(new Date(`${value}T00:00:00Z`)),
       money: (amount: MinorUnits, currency: string) => formatMoney(amount, currency, locale),
-      /** Parses what the user typed into an amount field; throws like `parseAmountInput`. */
-      parseMoney: (input: string, currency: string) => parseAmountInput(input, currency, locale),
+      /**
+       * Evaluates what the user typed into an amount field (a plain amount or a formula such as
+       * `12,50 + 3,20`); throws like `evaluateAmount`.
+       */
+      parseMoney: (input: string, currency: string) => evaluateAmount(input, currency, locale),
+      /** Whether the text is a calculation rather than a plain amount. */
+      isFormula: (input: string, currency: string) => isAmountFormula(input, currency, locale),
       date: (value: Date | string) => date.format(new Date(value)),
       dateTime: (value: Date | string) => dateTime.format(new Date(value)),
       /** "November 2026" for the budget month "2026-11". */

@@ -1,9 +1,10 @@
 /** Reconciling an account (docs/domain/data-model.md#accounts) and the unlock prompt for reconciled rows. */
 
-import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Group, Modal, Stack, Text } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AmountInput } from "../../amount-input.tsx";
 import { api } from "../../api.ts";
 import { plainAmount } from "../../budget-screen/data.ts";
 import { useFormat } from "../../i18n/format.ts";
@@ -122,13 +123,13 @@ export function ReconcileDialog({
       ) : (
         <form onSubmit={submit}>
           <Stack gap="sm">
-            <TextInput
+            <AmountInput
               data-autofocus
               label={t("reconcile.actualBalance")}
+              currency={currency}
               value={text}
-              inputMode="decimal"
               error={entered === null ? t("reconcile.invalidAmount") : undefined}
-              onChange={(e) => setText(e.currentTarget.value)}
+              onValueChange={setText}
             />
             {difference !== null && (
               <Text size="sm">

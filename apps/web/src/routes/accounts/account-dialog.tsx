@@ -2,6 +2,7 @@ import { Alert, Button, Group, Modal, Select, Stack, Switch, TextInput } from "@
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AmountInput } from "../../amount-input.tsx";
 import { useFormat } from "../../i18n/format.ts";
 import { type Account, ApiError, useAccountMutations } from "./queries.ts";
 import { todayIso } from "./transaction-form.tsx";
@@ -148,14 +149,13 @@ export function AccountDialog({
           )}
           {!account && (
             <Group align="flex-start" grow>
-              <TextInput
+              <AmountInput
                 label={t("accounts.form.balance")}
                 description={t("accounts.form.balanceHint")}
-                inputMode="decimal"
-                autoComplete="off"
+                currency={currency}
                 error={balanceError}
                 value={balance}
-                onChange={(e) => setBalance(e.currentTarget.value)}
+                onValueChange={setBalance}
               />
               <TextInput
                 type="date"

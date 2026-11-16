@@ -20,6 +20,7 @@ import {
 import { IconArrowsSplit, IconTrash } from "@tabler/icons-react";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AmountInput } from "../../amount-input.tsx";
 import { useFormat } from "../../i18n/format.ts";
 import {
   CUSTOM_UNITS,
@@ -435,31 +436,27 @@ export function TransactionForm(props: Props) {
           value={fields.memo}
           onChange={(e) => set({ memo: e.currentTarget.value })}
         />
-        <TextInput
+        <AmountInput
           label={t("transactions.outflow")}
           style={{ flex: "1 1 110px", maxWidth: 150 }}
-          inputMode="decimal"
-          autoComplete="off"
           ta="right"
           styles={{ input: { textAlign: "right" } }}
+          currency={currency}
           value={fields.outflow}
           error={errors.amount}
-          onChange={(e) => {
-            const value = e.currentTarget.value;
-            set({ outflow: value, ...(value.trim() !== "" && { inflow: "" }) });
-          }}
+          onValueChange={(value) =>
+            set({ outflow: value, ...(value.trim() !== "" && { inflow: "" }) })
+          }
         />
-        <TextInput
+        <AmountInput
           label={t("transactions.inflow")}
           style={{ flex: "1 1 110px", maxWidth: 150 }}
-          inputMode="decimal"
-          autoComplete="off"
           styles={{ input: { textAlign: "right" } }}
+          currency={currency}
           value={fields.inflow}
-          onChange={(e) => {
-            const value = e.currentTarget.value;
-            set({ inflow: value, ...(value.trim() !== "" && { outflow: "" }) });
-          }}
+          onValueChange={(value) =>
+            set({ inflow: value, ...(value.trim() !== "" && { outflow: "" }) })
+          }
         />
         {mode === "new" && (
           <>
