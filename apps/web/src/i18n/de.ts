@@ -519,6 +519,23 @@ export const de = {
       "Summe aller Konten, auch Depots und geschlossene Konten, zum jeweiligen Monatsende. Konten mit Minus zählen als Schulden.",
   },
   budgetScreen: {
+    filter: {
+      label: "Kategorien filtern",
+      all: "Alle",
+      shortfall: "Fehlbeträge",
+      overspent: "Überzogen",
+      underfunded: "Unterfinanziert",
+      available: "Verfügbar",
+      matches_one: "{{count}} Kategorie",
+      matches_other: "{{count}} Kategorien",
+      empty: {
+        shortfall: "Keine Kategorien mit Fehlbeträgen. Alles gedeckt!",
+        overspent: "Keine überzogenen Kategorien.",
+        underfunded: "Keine unterfinanzierten Kategorien.",
+        available: "Keine Kategorien mit verfügbarem Geld.",
+      },
+      show: "Alle anzeigen",
+    },
     edit: "Budget bearbeiten",
     editDone: "Fertig",
     collapse: "Gruppe „{{name}}“ einklappen",
