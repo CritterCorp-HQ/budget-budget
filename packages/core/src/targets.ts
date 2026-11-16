@@ -17,7 +17,14 @@ type SetAside = {
   count: number;
   due: string;
 };
-type Refill = { type: "refill"; amount: MinorUnits; count: number; due: string };
+export type RefillUnit = "weeks" | "months";
+type Refill = {
+  type: "refill";
+  amount: MinorUnits;
+  unit: RefillUnit;
+  count: number;
+  due: string;
+};
 
 export type TargetDefinition =
   /** Have `amount` available. No monthly need. */
@@ -26,7 +33,11 @@ export type TargetDefinition =
   | { type: "balance_by_date"; amount: MinorUnits; month: MonthKey }
   /** Set `amount` aside every `count` `unit`s; `due` is the next due date (YYYY-MM-DD). */
   | SetAside
-  /** Top up to `amount` in the first month of each `count`-month period; `due` lies in such a month. */
+  /**
+   * Top up to `amount`. Months: in the first month of each `count`-month period, `due` lies in
+   * such a month. Weeks: `amount` for every refill date (`due` plus multiples of `count` weeks)
+   * of the month.
+   */
   | Refill;
 
 export type TargetType = TargetDefinition["type"];
@@ -70,7 +81,7 @@ function shift(t: SetAside, k: number): string {
 }
 
 /** Due dates of a weekly target within month m. */
-function dueDatesIn(t: SetAside, month: MonthKey): number {
+function dueDatesIn(t: { due: string; count: number }, month: MonthKey): number {
   const step = 7 * t.count;
   const d = dayNumber(t.due);
   return (
@@ -114,6 +125,7 @@ const monthsLeftUntil = (dueMonth: string, month: MonthKey) =>
   Math.max(1, monthsBetween(month, dueMonth) + 1);
 
 function isRefillMonth(t: Refill, month: MonthKey) {
+  if (t.unit === "weeks") return dueDatesIn(t, month) > 0;
   return ((monthsBetween(t.due, month) % t.count) + t.count) % t.count === 0;
 }
 
@@ -130,8 +142,11 @@ function required(t: TargetDefinition, i: TargetInputs, month: MonthKey): number
       const left = monthsLeftUntil(monthOf(periodDue(t, month)), month);
       return Math.ceil((t.amount - i.assignedSincePeriodStart) / left);
     }
-    case "refill":
-      return isRefillMonth(t, month) ? t.amount - i.start : 0;
+    case "refill": {
+      if (!isRefillMonth(t, month)) return 0;
+      const level = t.unit === "weeks" ? t.amount * dueDatesIn(t, month) : t.amount;
+      return level - i.start;
+    }
   }
 }
 
@@ -149,8 +164,12 @@ export function targetProgress(
   switch (t.type) {
     case "balance":
     case "balance_by_date":
-    case "refill":
       return clamp01(i.available / t.amount);
+    case "refill": {
+      if (t.unit !== "weeks") return clamp01(i.available / t.amount);
+      const dates = dueDatesIn(t, month);
+      return dates > 0 ? clamp01(i.available / (t.amount * dates)) : null;
+    }
     case "set_aside": {
       if (t.unit === "weeks") {
         const total = t.amount * dueDatesIn(t, month);

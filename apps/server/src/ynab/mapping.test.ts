@@ -571,7 +571,30 @@ describe("mapGoal", () => {
     });
     expect(refill(4)).toMatchObject({ ok: true, target: { type: "refill", count: 3 } });
     expect(refill(13, 2)).toMatchObject({ ok: true, target: { type: "refill", count: 24 } });
-    expect(refill(2)).toMatchObject({ ok: false, code: "goal_unsupported" });
+  });
+
+  it("maps weekly refill goals to a weekly refill", () => {
+    const weekly = (extra: Record<string, unknown>) =>
+      need({
+        goal_needs_whole_amount: false,
+        goal_cadence: 2,
+        goal_cadence_frequency: 2,
+        ...extra,
+      });
+    // today is 2026-11-16 (Monday); goal_day 5 = Friday
+    expect(weekly({ goal_day: 5 })).toMatchObject({
+      ok: true,
+      target: { type: "refill", unit: "weeks", count: 2, due: "2026-11-20" },
+    });
+    expect(weekly({ goal_target_date: "2026-12-03" })).toMatchObject({
+      ok: true,
+      target: { type: "refill", unit: "weeks", count: 2, due: "2026-12-03" },
+    });
+    expect(weekly({})).toMatchObject({ ok: false, code: "goal_incomplete" });
+    expect(weekly({ goal_cadence_frequency: 600, goal_day: 5 })).toMatchObject({
+      ok: false,
+      code: "goal_unsupported",
+    });
   });
 
   it("derives a due date from the day of the month or week where YNAB gives none", () => {

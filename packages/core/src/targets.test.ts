@@ -238,7 +238,13 @@ describe("set aside, longer periods", () => {
 });
 
 describe("refill", () => {
-  const monthly: TargetDefinition = { type: "refill", amount: 50000, count: 1, due: "2026-11-01" };
+  const monthly: TargetDefinition = {
+    type: "refill",
+    amount: 50000,
+    unit: "months",
+    count: 1,
+    due: "2026-11-01",
+  };
   it("tops up to the amount", () => {
     expect(needed(monthly, "2026-11", { start: 20000 })).toBe(30000);
     expect(needed(monthly, "2026-11", { start: 50000 })).toBe(0);
@@ -272,6 +278,67 @@ describe("refill", () => {
     expect(targetStatus(monthly, inputs({ start: 50000 }), m("2026-11")).funded).toBe(true);
     expect(targetStatus(monthly, inputs({ start: 0 }), m("2026-11"))).toMatchObject({
       needed: 50000,
+      funded: false,
+    });
+  });
+});
+
+describe("weekly refill", () => {
+  // Fridays: 4 in 2026-11 (6, 13, 20, 27), 5 in 2027-01 (1, 8, 15, 22, 29).
+  const weekly: TargetDefinition = {
+    type: "refill",
+    amount: 5000,
+    unit: "weeks",
+    count: 1,
+    due: "2026-11-06",
+  };
+  it("needs the amount for every refill date of the month, minus the start", () => {
+    expect(needed(weekly, "2026-11")).toBe(20000);
+    expect(needed(weekly, "2027-01")).toBe(25000);
+    expect(needed(weekly, "2026-11", { start: 7000 })).toBe(13000);
+    expect(needed(weekly, "2027-01", { start: 7000 })).toBe(18000);
+  });
+  it("counts the dates backwards from the anchor too", () => {
+    expect(needed(weekly, "2026-08")).toBe(20000); // Fridays 7, 14, 21, 28
+  });
+  it("catches up an overspent start", () => {
+    expect(needed(weekly, "2026-11", { start: -3000 })).toBe(23000);
+  });
+  it("is never negative and subtracts what is assigned", () => {
+    expect(needed(weekly, "2026-11", { start: 20000 })).toBe(0);
+    expect(needed(weekly, "2026-11", { start: 90000 })).toBe(0);
+    expect(needed(weekly, "2026-11", { start: 7000, assigned: 10000 })).toBe(3000);
+    expect(needed(weekly, "2026-11", { start: 7000, assigned: 20000 })).toBe(0);
+  });
+  it("counts every N weeks", () => {
+    const every2: TargetDefinition = { ...weekly, count: 2 };
+    // 2026-11-06, 11-20, 12-04, 12-18, 2027-01-01, 01-15, 01-29
+    expect(needed(every2, "2026-11")).toBe(10000);
+    expect(needed(every2, "2026-12")).toBe(10000);
+    expect(needed(every2, "2027-01")).toBe(15000);
+    expect(needed(every2, "2027-02")).toBe(10000); // 02-12, 02-26
+    expect(needed(every2, "2027-03", { start: 4000 })).toBe(6000); // 03-12, 03-26
+  });
+  it("needs nothing in a month without a refill date", () => {
+    const every5: TargetDefinition = { ...weekly, count: 5 }; // 11-06, 12-11, 01-15, 02-19, 03-26
+    expect(needed(every5, "2026-11")).toBe(5000);
+    expect(needed(every5, "2026-12")).toBe(5000);
+    const every9: TargetDefinition = { ...weekly, count: 9 }; // 11-06, 01-08, 03-12
+    expect(needed(every9, "2026-12", { start: -1000 })).toBe(0);
+    expect(needed(every9, "2027-01")).toBe(5000);
+  });
+  it("shows the balance against everything the month needs as progress", () => {
+    expect(targetProgress(weekly, inputs({ available: 10000 }), m("2026-11"))).toBe(0.5);
+    expect(targetProgress(weekly, inputs({ available: 10000 }), m("2027-01"))).toBe(0.4);
+    expect(targetProgress(weekly, inputs({ available: 99999 }), m("2027-01"))).toBe(1);
+    expect(targetProgress(weekly, inputs({ available: -5 }), m("2027-01"))).toBe(0);
+    const every9: TargetDefinition = { ...weekly, count: 9 };
+    expect(targetProgress(every9, inputs({ available: 100 }), m("2026-12"))).toBeNull();
+  });
+  it("is funded when nothing is needed", () => {
+    expect(targetStatus(weekly, inputs({ start: 20000 }), m("2026-11")).funded).toBe(true);
+    expect(targetStatus(weekly, inputs({ start: 0 }), m("2026-11"))).toMatchObject({
+      needed: 20000,
       funded: false,
     });
   });

@@ -195,8 +195,7 @@ export async function writeImport(
             type: t.type,
             amount: t.amount,
             targetMonth: t.type === "balance_by_date" ? `${t.month}-01` : null,
-            periodUnit:
-              t.type === "set_aside" ? t.unit : t.type === "refill" ? ("months" as const) : null,
+            periodUnit: t.type === "set_aside" || t.type === "refill" ? t.unit : null,
             periodCount: t.type === "set_aside" || t.type === "refill" ? t.count : null,
             dueDate: t.type === "set_aside" || t.type === "refill" ? t.due : null,
           })),
