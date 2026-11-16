@@ -73,6 +73,8 @@ describe("AssignedInput", () => {
     );
     const input = screen.getByLabelText("Zugewiesen");
     await user.click(input);
+    // The field selects its text in an animation frame after focus; typing before would be replaced.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     await user.keyboard("{Control>}a{/Control}10+5{Enter}");
     expect(committed).toEqual([1500]);
   });
