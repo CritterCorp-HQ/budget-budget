@@ -48,7 +48,11 @@ titles and a label (`enhancement`, `bug`, `skip-changelog`), because they become
 - **Money is integer minor units.** Use the helpers in `@budget-budget/core`
   (`parseDecimal`, `formatMoney`). Never `parseFloat` an amount.
 - **Domain logic goes into `packages/core`** — pure functions, no I/O, thoroughly tested.
-- **Schema changes** go through `schema.ts` → `db:generate`; commit the generated SQL. A real
+- **Schema changes** go through `schema.ts` → `db:generate`; commit the generated SQL. CI checks
+  that a database on `main` or on any release can migrate to the branch's state
+  (`apps/updater/scripts/check-migrations.ts`). It fails when a migration on `main` was edited or
+  when a new one is older than an existing one: after rebasing onto newer migrations, regenerate
+  yours (delete its SQL file and journal entry, `db:generate` again). A real
   installation with real data runs `edge`, so once a migration is on `main` it is **never edited
   or deleted** — fix mistakes with a new migration. Avoid destructive changes (dropping columns
   with data) without a data migration.

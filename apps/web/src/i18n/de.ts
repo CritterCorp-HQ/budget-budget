@@ -34,6 +34,14 @@ export const de = {
       lastUpdate: "Letztes Update {{date}}: <code>{{from}}</code> → <code>{{to}}</code>",
       lastUpdateOk: "erfolgreich",
       lastUpdateFailed: "fehlgeschlagen",
+      lastUpdateRolledBack: "fehlgeschlagen, automatisch zurückgerollt",
+      migrations: {
+        pending_one: "Bringt {{count}} Datenbank-Migration mit.",
+        pending_other: "Bringt {{count}} Datenbank-Migrationen mit.",
+        blockedTitle: "Update gesperrt: kein gültiger Migrationspfad",
+        blockedBody:
+          "Die Datenbank lässt sich nicht sicher auf diese Version migrieren. Das Update wird deshalb nicht ausgeführt, deine Version bleibt unverändert.",
+      },
       backup: "Backup <code>{{file}}</code>",
       log: "Protokoll",
       channel: {

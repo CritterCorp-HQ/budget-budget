@@ -32,6 +32,13 @@ export interface DockerOps {
   removeTag(ref: string): Promise<void>;
   /** Contents of the image's release info file, null if it has none (older images). */
   releaseInfo(imageId: string): Promise<string | null>;
+  /** The image's database migrations: JSON `Migration[]` (see migrations.ts). */
+  migrations(imageId: string): Promise<string>;
+  /**
+   * Rows of drizzle.__drizzle_migrations as psql `hash|created_at` lines; "" if the table
+   * doesn't exist yet.
+   */
+  appliedMigrations(service: string, user: string, database: string): Promise<string>;
   container(service: string): Promise<ContainerInfo | null>;
   self(): Promise<ContainerInfo>;
   image(ref: string): Promise<ImageDetails>;
@@ -44,6 +51,20 @@ export interface DockerOps {
 
 /** Where the Dockerfile puts the release info written by CI. */
 const RELEASE_INFO_PATH = "/app/release/release-info.json";
+
+/**
+ * Lists an image's migrations with the hashes Drizzle computes (sha256 of the SQL file). Runs
+ * inside the image, so it works for every version, including ones built before this check.
+ */
+const LIST_MIGRATIONS = `
+const fs = require("node:fs"), crypto = require("node:crypto");
+const dir = "/app/apps/server/drizzle";
+const journal = JSON.parse(fs.readFileSync(dir + "/meta/_journal.json", "utf8"));
+process.stdout.write(JSON.stringify(journal.entries.map((e) => ({
+  tag: e.tag,
+  when: e.when,
+  hash: crypto.createHash("sha256").update(fs.readFileSync(dir + "/" + e.tag + ".sql").toString()).digest("hex"),
+}))));`;
 
 interface ComposeProject {
   name: string;
@@ -97,6 +118,41 @@ export class DockerCli implements DockerOps {
       RELEASE_INFO_PATH,
     ]);
     return result.code === 0 ? result.stdout : null;
+  }
+
+  migrations(imageId: string) {
+    return this.#docker([
+      "run",
+      "--rm",
+      "--network",
+      "none",
+      "--entrypoint",
+      "node",
+      imageId,
+      "--input-type=commonjs",
+      "--eval",
+      LIST_MIGRATIONS,
+    ]);
+  }
+
+  async appliedMigrations(service: string, user: string, database: string) {
+    const args = [...(await this.#composeBase()), "exec", "-T", service];
+    const result = await this.#exec("docker", [
+      ...args,
+      "psql",
+      "--username",
+      user,
+      "--dbname",
+      database,
+      "--no-align",
+      "--tuples-only",
+      "--field-separator=|",
+      "--command",
+      "select hash, created_at from drizzle.__drizzle_migrations order by created_at",
+    ]);
+    if (result.code === 0) return result.stdout;
+    if (/does not exist/.test(result.stderr)) return "";
+    throw new Error(`Reading the applied migrations failed: ${result.stderr.trim()}`);
   }
 
   async container(service: string) {

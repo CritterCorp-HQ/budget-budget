@@ -1,3 +1,5 @@
+import type { MigrationCheck } from "./migrations.ts";
+
 export interface ImageInfo {
   imageId: string;
   /** APP_VERSION baked into the image, e.g. "main@abc1234" or "v1.2.0". */
@@ -57,8 +59,12 @@ export interface Changes {
   commits: CommitNote[];
 }
 
+export type { MigrationCheck };
+
 export interface AvailableUpdate extends ImageInfo {
   changes: Changes;
+  /** Whether the database can be migrated to this version; it is only installed if so. */
+  migrations: MigrationCheck;
 }
 
 export type UpdaterState = "idle" | "checking" | "updating" | "failed";
@@ -71,6 +77,8 @@ export interface UpdateRecord {
   backupFile: string | null;
   ok: boolean | null;
   error: string | null;
+  /** The new version failed and the previous one was started again (database unchanged). */
+  rolledBack?: boolean | undefined;
 }
 
 export interface UpdaterStatus {

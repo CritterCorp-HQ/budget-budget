@@ -80,8 +80,19 @@ Dev, it lists the commits instead. **Jetzt aktualisieren**:
    recreates the `app` container and waits until it reports healthy,
 4. removes unused images and finally replaces the updater itself with the new image.
 
-The page reloads itself once the new version answers. If the new version doesn't become healthy,
-the update is marked as failed with its log; the backup is kept for a rollback (below).
+The page reloads itself once the new version answers.
+
+**Safeguards** ([ADR 0019](../adr/0019-migration-path-check.md)):
+
+- **Valid migration path.** Before an update, the updater compares the new version's migrations
+  with the ones the database has. If a version doesn't know an applied migration (an older
+  version, or a build from another branch), if an applied migration was edited, or if a new
+  migration would be skipped, the update is **blocked** and the page says why. Nothing is
+  changed.
+- **Automatic rollback.** If the new version doesn't become healthy and the database is
+  unchanged, the updater starts the previous version again. That is the case when a migration
+  fails, because the migrations run in one transaction. If migrations already went through,
+  the update is marked as failed with its log, and the backup is the way back (below).
 
 #### Update channels
 
