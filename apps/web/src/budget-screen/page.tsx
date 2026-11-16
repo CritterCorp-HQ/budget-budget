@@ -34,7 +34,6 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconCreditCard,
-  IconDots,
   IconGripVertical,
   IconInfoCircle,
   IconPlus,
@@ -70,6 +69,7 @@ import {
   moveToContainer,
   sameLayout,
 } from "./reorder.ts";
+import { RowMenu } from "./row-menu.tsx";
 import { TargetDialog } from "./target-dialog.tsx";
 import { TargetIndicator } from "./target-indicator.tsx";
 import { useTargetActions } from "./targets.ts";
@@ -331,26 +331,6 @@ function Amount({ value, money, signal }: { value: number; money: string; signal
     >
       {money}
     </Text>
-  );
-}
-
-function RowMenu({ label, children }: { label: string; children: React.ReactNode }) {
-  const { t } = useTranslation();
-  return (
-    <Menu position="bottom-end" withinPortal>
-      <Menu.Target>
-        {/* Not a tab stop: Tab should flow through the assigned fields. */}
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          tabIndex={-1}
-          aria-label={t("categories.actions", { name: label })}
-        >
-          <IconDots size={16} />
-        </ActionIcon>
-      </Menu.Target>
-      <Menu.Dropdown>{children}</Menu.Dropdown>
-    </Menu>
   );
 }
 
