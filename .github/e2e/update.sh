@@ -1,8 +1,9 @@
 #!/bin/sh
 # End-to-end test of the deployment: starts compose.yaml with image v1, creates the
 # instance owner (the admin API requires one), then lets the updater (via the app's
-# admin API) roll out v2 and update itself.
-# Expects local images budget-budget:e2e-v1 and budget-budget:e2e-v2.
+# admin API) roll out v2 and update itself. Then switches to the dev channel (local tag
+# budget-budget:edge = v3), which pins v3 in .env.
+# Expects local images budget-budget:e2e-v1, budget-budget:e2e-v2 and budget-budget:e2e-v3.
 set -eu
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -26,6 +27,9 @@ trap 'status=$?; if [ $status -ne 0 ]; then docker compose ps -a; docker compose
 # Session cookie of the instance owner, created below.
 jar="$work/cookies"
 api() { curl -fsS -b "$jar" -X "$1" "http://localhost:3000/api$2"; }
+api_json() { # api_json <path> <json>: POST with a JSON body
+  curl -fsS -b "$jar" -H 'content-type: application/json' -d "$2" "http://localhost:3000/api$1"
+}
 auth_post() { # auth_post <path> <json>: like the browser, with the app's origin
   curl -fsS -c "$jar" -b "$jar" -H 'origin: http://localhost:3000' \
     -H 'content-type: application/json' -d "$2" "http://localhost:3000/api/auth/$1"
@@ -84,5 +88,25 @@ echo "✓ session and account survived the update"
 ls data/backups/*.sql.gz > /dev/null
 gunzip -c data/backups/*.sql.gz | grep -q "PostgreSQL database dump"
 echo "✓ database backup written"
+
+# Update channels: the dev channel follows the moving tag :edge and pins the exact build.
+docker tag budget-budget:e2e-v3 budget-budget:edge
+api_json /admin/system/channel '{"channel":"dev"}' |
+  jq -e '.updater.status.channel == "dev" and .updater.status.available.version == "e2e-v3"' > /dev/null
+echo "✓ dev channel offers v3"
+
+api POST /admin/system/update > /dev/null
+wait_for "app runs v3" "curl -fsS localhost:3000/api/health | grep -q '\"version\":\"e2e-v3\"'"
+grep -q '^BUDGET_BUDGET_IMAGE=budget-budget:sha-' .env
+echo "✓ .env pins the installed build: $(grep '^BUDGET_BUDGET_IMAGE=' .env)"
+v3="$(docker image inspect -f '{{.Id}}' budget-budget:e2e-v3)"
+wait_for "updater replaced itself with v3 and remembers the channel" \
+  "[ \"\$(docker inspect -f '{{.Image}}' \$(docker compose ps -q updater))\" = '$v3' ] &&
+   curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.channel == \"dev\" and .updater.status.available == null'"
+
+# A plain `docker compose up -d` keeps the pinned version.
+docker compose up --detach --wait
+api GET /health | grep -q '"version":"e2e-v3"'
+echo "✓ docker compose up keeps v3"
 
 docker compose down --volumes

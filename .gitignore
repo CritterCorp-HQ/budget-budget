@@ -9,3 +9,5 @@ coverage/
 # Local secrets (Enable Banking private keys etc.)
 secrets/
 *.pem
+# Written by CI before building the image
+release-info.json

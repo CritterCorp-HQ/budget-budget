@@ -1,4 +1,15 @@
-import { Anchor, AppShell, Box, Container, Group, Menu, Paper, Select, Title } from "@mantine/core";
+import {
+  Anchor,
+  AppShell,
+  Box,
+  Container,
+  Group,
+  Indicator,
+  Menu,
+  Paper,
+  Select,
+  Title,
+} from "@mantine/core";
 import { IconLogout, IconSettings, IconUser } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -26,10 +37,39 @@ import { ReportsPage } from "./routes/reports/page.tsx";
 import { RulesPage } from "./routes/rules/page.tsx";
 import { ScheduledPage } from "./routes/scheduled/page.tsx";
 import { SystemPage } from "./routes/system.tsx";
+import { fetchSystem, systemQueryKey, updateAvailable } from "./routes/system-query.ts";
 import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
 
 const LAST_BUDGET_KEY = "bb.lastBudget";
 const NEW_BUDGET = "__new__";
+
+/** The System page link, with a dot when an update is available (the updater checks hourly). */
+function SystemLink() {
+  const { t } = useTranslation();
+  const system = useQuery({
+    queryKey: systemQueryKey,
+    queryFn: fetchSystem,
+    retry: false,
+    staleTime: 5 * 60_000,
+    refetchInterval: 30 * 60_000,
+  });
+  const available = updateAvailable(system.data);
+  return (
+    <Anchor
+      component={Link}
+      to="/admin/system"
+      c="dimmed"
+      aria-label={
+        available ? `${t("nav.system")} – ${t("system.updates.indicator")}` : t("nav.system")
+      }
+      title={available ? t("system.updates.indicator") : undefined}
+    >
+      <Indicator color="teal" size={8} offset={2} disabled={!available}>
+        <IconSettings size={20} stroke={1.5} style={{ display: "block" }} />
+      </Indicator>
+    </Anchor>
+  );
+}
 
 function readLastBudget(): string | null {
   try {
@@ -144,11 +184,7 @@ function AppLayout() {
           </Group>
           <Group gap="sm" wrap="nowrap">
             <LanguageMenu />
-            {user?.instanceRole === "owner" && (
-              <Anchor component={Link} to="/admin/system" c="dimmed" aria-label={t("nav.system")}>
-                <IconSettings size={20} stroke={1.5} />
-              </Anchor>
-            )}
+            {user?.instanceRole === "owner" && <SystemLink />}
             {user && (
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>

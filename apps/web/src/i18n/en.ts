@@ -35,6 +35,31 @@ export const en: Translation = {
       lastUpdateFailed: "failed",
       backup: "Backup <code>{{file}}</code>",
       log: "Log",
+      channel: {
+        label: "Update channel",
+        stable: "Stable",
+        beta: "Beta",
+        dev: "Dev",
+        stableHint: "Official releases only.",
+        betaHint: "Releases and pre-releases (betas).",
+        devHint: "Every new state of main, without waiting for a release.",
+        none: "Follows the image tag in <code>.env</code>. Pick a channel and the updater pins the installed version.",
+        readonly:
+          "To switch, the updater has to be able to write <code>.env</code>: in <code>compose.yaml</code> on the server, replace <code>.:/project:ro</code> with <code>.:/project</code> for the <code>updater</code> and run <code>docker compose up -d</code>.",
+      },
+      behind:
+        "The channel is at <code>{{version}}</code>, your version is newer. Database migrations only go forward, so it stays installed until the channel catches up.",
+      changes: {
+        title: "What's new",
+        commits_one: "{{count}} commit",
+        commits_other: "{{count}} commits",
+        allCommits_one: "All changes ({{count}} commit)",
+        allCommits_other: "All changes ({{count}} commits)",
+        prerelease: "Beta",
+        same: "Same code as your version, only labelled for another channel.",
+        unknown: "It's not known which changes came after your version.",
+      },
+      indicator: "Update available",
     },
     state: {
       checking: "Checking …",

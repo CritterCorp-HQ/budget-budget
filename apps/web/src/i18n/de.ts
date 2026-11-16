@@ -36,6 +36,31 @@ export const de = {
       lastUpdateFailed: "fehlgeschlagen",
       backup: "Backup <code>{{file}}</code>",
       log: "Protokoll",
+      channel: {
+        label: "Update-Kanal",
+        stable: "Stable",
+        beta: "Beta",
+        dev: "Dev",
+        stableHint: "Nur offizielle Releases.",
+        betaHint: "Releases und Vorabversionen (Betas).",
+        devHint: "Jeder neue Stand von main, ohne auf ein Release zu warten.",
+        none: "Folgt dem Image-Tag aus <code>.env</code>. Wähle einen Kanal, dann pinnt der Updater die installierte Version.",
+        readonly:
+          "Zum Wechseln muss der Updater <code>.env</code> schreiben können: in der <code>compose.yaml</code> auf dem Server beim <code>updater</code> <code>.:/project:ro</code> durch <code>.:/project</code> ersetzen und <code>docker compose up -d</code> ausführen.",
+      },
+      behind:
+        "Der Kanal ist bei <code>{{version}}</code>, deine Version ist neuer. Weil Datenbank-Migrationen nur vorwärts laufen, bleibt sie installiert, bis der Kanal aufgeholt hat.",
+      changes: {
+        title: "Was ist neu",
+        commits_one: "{{count}} Commit",
+        commits_other: "{{count}} Commits",
+        allCommits_one: "Alle Änderungen ({{count}} Commit)",
+        allCommits_other: "Alle Änderungen ({{count}} Commits)",
+        prerelease: "Beta",
+        same: "Gleicher Stand wie deine Version, nur als anderer Kanal gekennzeichnet.",
+        unknown: "Welche Änderungen seit deiner Version dazugekommen sind, ist nicht bekannt.",
+      },
+      indicator: "Update verfügbar",
     },
     state: {
       checking: "Prüft …",

@@ -17,6 +17,7 @@ async function start() {
     dbUser: "budget",
     dbName: "budget",
     dataDir: "/nonexistent",
+    envFile: "/nonexistent/.env",
     keepBackups: 1,
     pull: false,
     healthTimeoutMs: 1,
@@ -43,5 +44,14 @@ describe("updater server", () => {
     const ok = await fetch(`${base}/status`, { headers: { authorization: "Bearer secret-token" } });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ state: "idle", current: null });
+  });
+
+  it("rejects unknown channels", async () => {
+    const res = await fetch(`${await start()}/channel`, {
+      method: "POST",
+      headers: { authorization: "Bearer secret-token" },
+      body: JSON.stringify({ channel: "nightly" }),
+    });
+    expect(res.status).toBe(400);
   });
 });
