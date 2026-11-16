@@ -67,7 +67,8 @@ api GET /admin/system | jq -e '.updater.kind == "ok"' > /dev/null
 echo "✓ app reaches the updater"
 
 docker tag budget-budget:e2e-v2 budget-budget:e2e
-api POST /admin/system/check | jq -e '.updater.status.available.version == "e2e-v2"' > /dev/null
+api POST /admin/system/check |
+  jq -e '.updater.status.available.version == "e2e-v2" and .updater.status.available.migrations.problems == []' > /dev/null
 echo "✓ updater sees v2"
 
 api POST /admin/system/update > /dev/null
@@ -108,5 +109,23 @@ wait_for "updater replaced itself with v3 and remembers the channel" \
 docker compose up --detach --wait
 api GET /health | grep -q '"version":"e2e-v3"'
 echo "✓ docker compose up keeps v3"
+
+# No update without a valid migration path: a build whose applied migration was edited.
+docker build --quiet --tag budget-budget:e2e-bad - > /dev/null <<'DOCKERFILE'
+FROM budget-budget:e2e-v3
+USER root
+RUN echo "-- edited after it was applied" >> /app/apps/server/drizzle/0000_init.sql
+USER node
+DOCKERFILE
+docker tag budget-budget:e2e-bad budget-budget:edge
+api POST /admin/system/check |
+  jq -e '.updater.status.available.migrations.problems | length == 1' > /dev/null
+echo "✓ updater sees the broken migration path"
+api POST /admin/system/update > /dev/null
+wait_for "update refused" \
+  "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.state == \"failed\" and (.updater.status.lastError | test(\"no valid migration path\"))'"
+api GET /health | grep -q '"version":"e2e-v3"'
+grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
+echo "✓ blocked update changed nothing"
 
 docker compose down --volumes

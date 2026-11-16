@@ -3,6 +3,12 @@ import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promise
 import { join } from "node:path";
 import type { ContainerInfo, DockerOps, ImageDetails } from "./docker.ts";
 import {
+  checkMigrationPath,
+  type Migration,
+  type MigrationCheck,
+  parseAppliedMigrations,
+} from "./migrations.ts";
+import {
   CHANNEL_TAGS,
   changesBetween,
   channelOfImageRef,
@@ -50,6 +56,15 @@ const STATE_FILE = "updater-state.json";
 /** The variable compose.yaml takes the image from. */
 const IMAGE_VARIABLE = "BUDGET_BUDGET_IMAGE";
 
+interface Rollback {
+  imageId: string;
+  ref: string;
+  /** `.env` before pinning, null if the update doesn't pin. */
+  env: string | null;
+  /** Applied migrations (raw) before the update. */
+  applied: string;
+}
+
 /** The result of a check that found something to install. */
 interface Target {
   image: AvailableUpdate;
@@ -72,6 +87,7 @@ export class Updater {
   #channel: Channel | null | undefined;
   #envWritable: boolean | null = null;
   readonly #releaseInfos = new Map<string, ReleaseInfo | null>();
+  readonly #migrations = new Map<string, Migration[]>();
   #lastCheckedAt: string | null = null;
   #lastError: string | null = null;
   #lastUpdate: UpdateRecord | null = null;
@@ -161,21 +177,37 @@ export class Updater {
       backupFile: null,
       ok: null,
       error: null,
+      rolledBack: false,
     };
     const previous = this.#lastUpdate;
+    /** What to go back to if the new version doesn't come up; set once the app is touched. */
+    let rollback: Rollback | null = null;
     try {
       const target = await this.#check();
       if (!target) {
         this.#state = "idle";
         return;
       }
+      const { problems } = target.image.migrations;
+      if (problems.length > 0) {
+        // Nothing has been changed yet; the running version stays.
+        this.#fail(new Error(`Update blocked, no valid migration path: ${problems.join(" ")}`));
+        return;
+      }
       this.#lastUpdate = record;
       record.from = this.#current?.version ?? record.from;
       record.to = target.image.version;
       this.#info(`Updating ${record.from} → ${record.to}`);
-      const previousRef = (await this.#appContainer()).imageRef;
+      const app = await this.#appContainer();
+      const previousRef = app.imageRef;
 
       record.backupFile = await this.#backup(record.from);
+      rollback = {
+        imageId: app.imageId,
+        ref: app.imageRef,
+        env: target.pinnedRef ? await readFile(this.#options.envFile, "utf8") : null,
+        applied: await this.#appliedMigrations(),
+      };
       if (target.pinnedRef) await this.#pin(target.imageId, target.pinnedRef, previousRef);
       this.#info(`Recreating ${this.#options.appService}`);
       await this.#docker.recreate(this.#options.appService);
@@ -202,9 +234,76 @@ export class Updater {
       this.#lastUpdate = record.to === "unknown" && previous ? previous : record;
       record.ok = false;
       record.error = errorMessage(error);
+      if (rollback) {
+        const outcome = await this.#rollBack(rollback, record.from);
+        record.rolledBack = outcome.rolledBack;
+        record.error = `${record.error} ${outcome.message}`;
+      }
       record.finishedAt = this.#now().toISOString();
-      this.#fail(error);
+      this.#fail(new Error(record.error));
       await this.#persist();
+    }
+  }
+
+  /**
+   * Goes back to the previous image after a failed update — but only if the database is
+   * unchanged. A failing migration changes nothing (the migrator runs all pending migrations in
+   * one transaction). Once migrations went through, the old version must not run on the newer
+   * schema, and only restoring the backup helps.
+   */
+  async #rollBack(
+    previous: Rollback,
+    version: string,
+  ): Promise<{ rolledBack: boolean; message: string }> {
+    try {
+      if ((await this.#appliedMigrations()) !== previous.applied) {
+        this.#info("The database was migrated already, not rolling back automatically");
+        return {
+          rolledBack: false,
+          message:
+            "The database was migrated already, so the previous version can't run on it: restore " +
+            "the backup to roll back (deployment docs).",
+        };
+      }
+      this.#info(`Database unchanged, rolling back to ${version}`);
+      if (previous.env !== null) await writeFile(this.#options.envFile, previous.env);
+      await this.#docker.tag(previous.imageId, previous.ref);
+      await this.#docker.recreate(this.#options.appService);
+      await this.#waitUntilHealthy();
+      this.#info(`Rolled back to ${version}`);
+      await this.#check({ pull: false }).catch(() => {});
+      return {
+        rolledBack: true,
+        message: `Rolled back to ${version} automatically; the database is unchanged.`,
+      };
+    } catch (error) {
+      this.#info(`Rolling back failed: ${errorMessage(error)}`);
+      return {
+        rolledBack: false,
+        message: `Rolling back automatically failed too (${errorMessage(error)}).`,
+      };
+    }
+  }
+
+  async #appliedMigrations(): Promise<string> {
+    const { dbService, dbUser, dbName } = this.#options;
+    return this.#docker.appliedMigrations(dbService, dbUser, dbName);
+  }
+
+  /** Whether the database can be migrated to the image's schema (see migrations.ts). */
+  async #migrationCheck(imageId: string): Promise<MigrationCheck> {
+    try {
+      let target = this.#migrations.get(imageId);
+      if (!target) {
+        target = JSON.parse(await this.#docker.migrations(imageId)) as Migration[];
+        this.#migrations.set(imageId, target);
+      }
+      return checkMigrationPath(parseAppliedMigrations(await this.#appliedMigrations()), target);
+    } catch (error) {
+      return {
+        pending: [],
+        problems: [`Could not check the database migrations: ${errorMessage(error)}`],
+      };
     }
   }
 
@@ -254,8 +353,12 @@ export class Updater {
     this.#available = {
       ...imageInfo(latest),
       changes: changesBetween(currentCommit, targetInfo, channel),
+      migrations: await this.#migrationCheck(latest.id),
     };
     this.#info(`Update available: ${this.#current.version} → ${this.#available.version}`);
+    for (const problem of this.#available.migrations.problems) {
+      this.#info(`Migration path: ${problem}`);
+    }
     return {
       image: this.#available,
       imageId: latest.id,

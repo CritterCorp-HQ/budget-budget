@@ -33,6 +33,14 @@ export const en: Translation = {
       lastUpdate: "Last update {{date}}: <code>{{from}}</code> → <code>{{to}}</code>",
       lastUpdateOk: "succeeded",
       lastUpdateFailed: "failed",
+      lastUpdateRolledBack: "failed, rolled back automatically",
+      migrations: {
+        pending_one: "Brings {{count}} database migration.",
+        pending_other: "Brings {{count}} database migrations.",
+        blockedTitle: "Update blocked: no valid migration path",
+        blockedBody:
+          "The database can't be migrated safely to this version, so the update won't run and your version stays as it is.",
+      },
       backup: "Backup <code>{{file}}</code>",
       log: "Log",
       channel: {

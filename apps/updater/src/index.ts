@@ -6,6 +6,7 @@ export type {
   Channel,
   CommitNote,
   ImageInfo,
+  MigrationCheck,
   ReleaseNote,
   UpdateRecord,
   UpdaterState,

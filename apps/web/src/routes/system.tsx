@@ -171,6 +171,11 @@ function UpdatesCard({
 
   const { status } = info;
   const busy = isBusy(status) || checking || updating || switchingTo !== null;
+  // Optional: during an update the app may briefly talk to the previous updater.
+  const migrations = status.available?.migrations as
+    | NonNullable<UpdaterStatus["available"]>["migrations"]
+    | undefined;
+  const blocked = (migrations?.problems.length ?? 0) > 0;
 
   return (
     <Card withBorder padding="lg">
@@ -207,6 +212,11 @@ function UpdatesCard({
             <Text size="sm">
               <Code>{status.current?.version}</Code> → <Code>{status.available.version}</Code>
             </Text>
+            {migrations && migrations.pending.length > 0 && (
+              <Text size="sm" mt={4}>
+                {t("system.updates.migrations.pending", { count: migrations.pending.length })}
+              </Text>
+            )}
             <Text size="sm" c="dimmed" mt={4}>
               {t("system.updates.backupNotice")}
             </Text>
@@ -222,6 +232,23 @@ function UpdatesCard({
               />
             </Text>
           )
+        )}
+
+        {blocked && (
+          <Alert
+            color="red"
+            icon={<IconAlertTriangle />}
+            title={t("system.updates.migrations.blockedTitle")}
+          >
+            <Stack gap={4}>
+              <Text size="sm">{t("system.updates.migrations.blockedBody")}</Text>
+              {migrations?.problems.map((problem) => (
+                <Text key={problem} size="sm" ff="monospace">
+                  {problem}
+                </Text>
+              ))}
+            </Stack>
+          </Alert>
         )}
 
         {status.lastError && status.state === "failed" && (
@@ -240,7 +267,7 @@ function UpdatesCard({
           >
             {t("system.updates.check")}
           </Button>
-          {status.available && (
+          {status.available && !blocked && (
             <Button
               leftSection={<IconRocket size={16} />}
               loading={updating || status.state === "updating"}
@@ -268,7 +295,10 @@ function UpdatesCard({
               components={{ code: <Code /> }}
             />{" "}
             {status.lastUpdate.ok === true && t("system.updates.lastUpdateOk")}
-            {status.lastUpdate.ok === false && t("system.updates.lastUpdateFailed")}
+            {status.lastUpdate.ok === false &&
+              (status.lastUpdate.rolledBack
+                ? t("system.updates.lastUpdateRolledBack")
+                : t("system.updates.lastUpdateFailed"))}
             {status.lastUpdate.backupFile && (
               <>
                 {" · "}

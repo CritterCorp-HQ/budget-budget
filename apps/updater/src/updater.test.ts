@@ -3,8 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ContainerInfo, DockerOps } from "./docker.ts";
+import type { AppliedMigration, Migration } from "./migrations.ts";
 import type { ReleaseInfo } from "./types.ts";
 import { BusyError, ChannelUnavailableError, Updater, type UpdaterOptions } from "./updater.ts";
+
+const BASE_MIGRATIONS: Migration[] = [{ tag: "0000_init", when: 100, hash: "h0" }];
+const NEW_MIGRATION: Migration = { tag: "0001_next", when: 200, hash: "h1" };
 
 const REPO = "ghcr.io/frdnspnzr/budget-budget";
 const REF = `${REPO}:edge`;
@@ -25,6 +29,12 @@ class FakeDocker implements DockerOps {
   envFile: string | null = null;
   /** Health states the app goes through after each recreate. */
   healthAfterRecreate = ["starting", "healthy"];
+  /** Migrations per image id; images not listed have BASE_MIGRATIONS. */
+  migrationsOf = new Map<string, Migration[]>();
+  /** drizzle.__drizzle_migrations; recreate() applies the new image's migrations. */
+  applied: AppliedMigration[] = BASE_MIGRATIONS.map((m) => ({ hash: m.hash, createdAt: m.when }));
+  /** Whether migrations fail on start (the migrator's transaction leaves the database as is). */
+  migrationsFail = false;
   #pendingHealth: string[] = [];
   calls: string[] = [];
 
@@ -47,6 +57,12 @@ class FakeDocker implements DockerOps {
   async releaseInfo(imageId: string) {
     const info = this.infos.get(imageId);
     return info ? JSON.stringify(info) : null;
+  }
+  async migrations(imageId: string) {
+    return JSON.stringify(this.migrationsOf.get(imageId) ?? BASE_MIGRATIONS);
+  }
+  async appliedMigrations() {
+    return this.applied.map((m) => `${m.hash}|${m.createdAt}`).join("\n");
   }
   async container(): Promise<ContainerInfo> {
     const next = this.#pendingHealth.shift();
@@ -90,6 +106,12 @@ class FakeDocker implements DockerOps {
     const imageId = this.local.get(ref);
     if (!imageId) throw new Error(`No such image: ${ref}`);
     this.app = { imageId, imageRef: ref, health: null };
+    if (!this.migrationsFail) {
+      const known = new Set(this.applied.map((m) => m.createdAt));
+      for (const m of this.migrationsOf.get(imageId) ?? BASE_MIGRATIONS) {
+        if (!known.has(m.when)) this.applied.push({ hash: m.hash, createdAt: m.when });
+      }
+    }
     this.#pendingHealth = [...this.healthAfterRecreate];
   }
   async pruneImages() {
@@ -196,6 +218,8 @@ describe("Updater", () => {
 
   it("fails without pruning or self-update when the new app is unhealthy", async () => {
     docker.publish("sha256:new", "main@new");
+    // Migrated, so no automatic rollback.
+    docker.migrationsOf.set("sha256:new", [...BASE_MIGRATIONS, NEW_MIGRATION]);
     docker.healthAfterRecreate = ["unhealthy"];
     const updater = new Updater(docker, options);
 
@@ -207,6 +231,8 @@ describe("Updater", () => {
     expect(status.lastUpdate?.backupFile).toMatch(
       /^data\/backups\/budget-.*before-main_old\.sql\.gz$/,
     );
+    expect(status.lastUpdate?.error).toMatch(/restore the backup/);
+    expect(docker.app.imageId).toBe("sha256:new");
     expect(docker.calls).toEqual(["pull", "dump", "recreate"]);
   });
 
@@ -237,6 +263,52 @@ describe("Updater", () => {
     expect(
       JSON.parse(await readFile(join(options.dataDir, "updater-state.json"), "utf8")),
     ).toBeTruthy();
+  });
+
+  it("blocks an update without a valid migration path and changes nothing", async () => {
+    docker.publish("sha256:new", "main@new");
+    // The new image doesn't know a migration the database has: an older or divergent build.
+    docker.applied.push({ hash: "hx", createdAt: 150 });
+    const updater = new Updater(docker, options);
+
+    const checked = await updater.check();
+    expect(checked.available?.migrations.problems).toHaveLength(1);
+
+    await updater.startUpdate();
+    expect(updater.status().state).toBe("failed");
+    expect(updater.status().lastError).toMatch(/no valid migration path/);
+    expect(updater.status().lastUpdate).toBeNull();
+    expect(docker.calls).toEqual(["pull", "pull"]);
+  });
+
+  it("lists the pending migrations of an update", async () => {
+    docker.publish("sha256:new", "main@new");
+    docker.migrationsOf.set("sha256:new", [...BASE_MIGRATIONS, NEW_MIGRATION]);
+    const status = await new Updater(docker, options).check();
+    expect(status.available?.migrations).toEqual({ pending: ["0001_next"], problems: [] });
+  });
+
+  it("rolls back to the previous image when the new one fails and the database is unchanged", async () => {
+    docker.publish("sha256:new", "main@new");
+    docker.migrationsOf.set("sha256:new", [...BASE_MIGRATIONS, NEW_MIGRATION]);
+    docker.migrationsFail = true;
+    docker.healthAfterRecreate = ["unhealthy"];
+    const updater = new Updater(docker, options);
+
+    // The previous version comes up healthy again.
+    const recreate = docker.recreate.bind(docker);
+    docker.recreate = async () => {
+      await recreate();
+      docker.healthAfterRecreate = ["healthy"];
+    };
+    await updater.startUpdate();
+
+    const status = updater.status();
+    expect(status.state).toBe("failed");
+    expect(status.lastUpdate).toMatchObject({ ok: false, rolledBack: true });
+    expect(status.lastUpdate?.error).toMatch(/Rolled back to main@old/);
+    expect(docker.app.imageId).toBe("sha256:old");
+    expect(docker.calls).toEqual(["pull", "dump", "recreate", `tag ${REF}`, "recreate"]);
   });
 
   it("skips pulling for locally built images", async () => {
