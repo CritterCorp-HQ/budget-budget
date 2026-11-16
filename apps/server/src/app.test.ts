@@ -37,8 +37,11 @@ describe("app", () => {
 describe("admin system API", () => {
   const status = {
     state: "idle",
+    channel: "dev",
+    channelBlocker: null,
     current: { imageId: "sha256:a", version: "main@a", createdAt: "" },
     available: null,
+    behind: null,
     lastCheckedAt: null,
     lastError: null,
     lastUpdate: null,
@@ -78,6 +81,20 @@ describe("admin system API", () => {
     expect(url).toBe("http://updater:8080/update");
     expect(init?.method).toBe("POST");
     expect(init?.headers).toEqual({ authorization: "Bearer token" });
+  });
+
+  it("switches the update channel", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(status));
+    const updater = new UpdaterClient("http://updater:8080", "token", { fetch });
+    const owner = await ownerApp(updater);
+
+    expect((await owner.post("/admin/system/channel", { channel: "nightly" })).status).toBe(400);
+    const res = await owner.post("/admin/system/channel", { channel: "stable" });
+
+    expect(await res.json()).toEqual({ version: "main@a", updater: { kind: "ok", status } });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(url).toBe("http://updater:8080/channel");
+    expect(init?.body).toBe(JSON.stringify({ channel: "stable" }));
   });
 
   it("reports an unreachable updater instead of failing", async () => {

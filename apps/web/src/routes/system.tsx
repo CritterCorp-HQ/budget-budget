@@ -1,7 +1,8 @@
-import type { UpdaterStatus } from "@budget-budget/updater";
+import type { Changes, Channel, CommitNote, UpdaterStatus } from "@budget-budget/updater";
 import {
   Accordion,
   Alert,
+  Anchor,
   Badge,
   Button,
   Card,
@@ -9,18 +10,28 @@ import {
   Container,
   Group,
   Loader,
+  SegmentedControl,
   Stack,
   Text,
   Title,
+  Typography,
 } from "@mantine/core";
-import { IconAlertTriangle, IconCircleCheck, IconRefresh, IconRocket } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconCircleCheck,
+  IconClockPause,
+  IconRefresh,
+  IconRocket,
+} from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import Markdown from "react-markdown";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { fetchSystem, type SystemInfo, systemQueryKey } from "./system-query.ts";
 
-type SystemInfo = Awaited<ReturnType<Awaited<ReturnType<typeof api.admin.system.$get>>["json"]>>;
+const CHANNELS: Channel[] = ["stable", "beta", "dev"];
 
 export function SystemPage() {
   const { t } = useTranslation();
@@ -29,12 +40,8 @@ export function SystemPage() {
   const [updatingFrom, setUpdatingFrom] = useState<string | null>(null);
 
   const system = useQuery({
-    queryKey: ["admin", "system"],
-    queryFn: async () => {
-      const res = await api.admin.system.$get();
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    },
+    queryKey: systemQueryKey,
+    queryFn: fetchSystem,
     retry: false,
     refetchInterval: (query) => {
       const data = query.state.data;
@@ -59,7 +66,7 @@ export function SystemPage() {
     }
   }, [updatingFrom, system.data]);
 
-  const setData = (data: SystemInfo) => queryClient.setQueryData(["admin", "system"], data);
+  const setData = (data: SystemInfo) => queryClient.setQueryData(systemQueryKey, data);
   const check = useMutation({
     mutationFn: async () => (await api.admin.system.check.$post()).json(),
     onSuccess: setData,
@@ -68,6 +75,13 @@ export function SystemPage() {
     mutationFn: async () => (await api.admin.system.update.$post()).json(),
     onMutate: () => setUpdatingFrom(system.data?.version ?? null),
     onSuccess: setData,
+  });
+  const channel = useMutation({
+    mutationFn: async (value: Channel) =>
+      (await api.admin.system.channel.$post({ json: { channel: value } })).json(),
+    onSuccess: (data) => {
+      if ("updater" in data) setData(data);
+    },
   });
 
   return (
@@ -104,8 +118,10 @@ export function SystemPage() {
             info={system.data.updater}
             checking={check.isPending}
             updating={update.isPending || updatingFrom !== null}
+            switchingTo={channel.isPending ? channel.variables : null}
             onCheck={() => check.mutate()}
             onUpdate={() => update.mutate()}
+            onChannel={(value) => channel.mutate(value)}
           />
         )}
       </Stack>
@@ -117,14 +133,18 @@ function UpdatesCard({
   info,
   checking,
   updating,
+  switchingTo,
   onCheck,
   onUpdate,
+  onChannel,
 }: {
   info: SystemInfo["updater"];
   checking: boolean;
   updating: boolean;
+  switchingTo: Channel | null;
   onCheck: () => void;
   onUpdate: () => void;
+  onChannel: (channel: Channel) => void;
 }) {
   const { t } = useTranslation();
   const { dateTime } = useFormat();
@@ -150,7 +170,7 @@ function UpdatesCard({
   }
 
   const { status } = info;
-  const busy = isBusy(status) || checking || updating;
+  const busy = isBusy(status) || checking || updating || switchingTo !== null;
 
   return (
     <Card withBorder padding="lg">
@@ -164,6 +184,23 @@ function UpdatesCard({
           </div>
           <StateBadge status={status} />
         </Group>
+
+        <ChannelPicker
+          status={status}
+          switchingTo={switchingTo}
+          disabled={busy}
+          onChange={onChannel}
+        />
+
+        {status.behind && (
+          <Alert color="gray" icon={<IconClockPause />}>
+            <Trans
+              i18nKey="system.updates.behind"
+              values={{ version: status.behind.version }}
+              components={{ code: <Code /> }}
+            />
+          </Alert>
+        )}
 
         {status.available ? (
           <Alert color="teal" icon={<IconRocket />} title={t("system.updates.availableTitle")}>
@@ -215,6 +252,10 @@ function UpdatesCard({
           )}
         </Group>
 
+        {status.available && (
+          <ChangesView changes={status.available.changes} channel={status.channel} />
+        )}
+
         {status.lastUpdate && (
           <Text size="sm" c="dimmed">
             <Trans
@@ -254,6 +295,167 @@ function UpdatesCard({
       </Stack>
     </Card>
   );
+}
+
+function ChannelPicker({
+  status,
+  switchingTo,
+  disabled,
+  onChange,
+}: {
+  status: UpdaterStatus;
+  switchingTo: Channel | null;
+  disabled: boolean;
+  onChange: (channel: Channel) => void;
+}) {
+  const { t } = useTranslation();
+  const value = switchingTo ?? status.channel;
+  const readonly = status.channelBlocker === "env_readonly";
+  return (
+    <Stack gap={6}>
+      <Text size="sm" fw={500}>
+        {t("system.updates.channel.label")}
+      </Text>
+      <Group gap="sm" wrap="nowrap">
+        <SegmentedControl
+          value={value ?? ""}
+          disabled={disabled || readonly}
+          onChange={(next) => onChange(next as Channel)}
+          data={CHANNELS.map((c) => ({ value: c, label: t(`system.updates.channel.${c}`) }))}
+        />
+        {switchingTo && <Loader size="xs" />}
+      </Group>
+      <Text size="sm" c="dimmed">
+        {readonly ? (
+          <Trans i18nKey="system.updates.channel.readonly" components={{ code: <Code /> }} />
+        ) : value ? (
+          t(`system.updates.channel.${value}Hint`)
+        ) : (
+          <Trans i18nKey="system.updates.channel.none" components={{ code: <Code /> }} />
+        )}
+      </Text>
+    </Stack>
+  );
+}
+
+/** Release notes (and commits) between the running version and the available one. */
+function ChangesView({ changes, channel }: { changes: Changes; channel: Channel | null }) {
+  const { t } = useTranslation();
+  const { date } = useFormat();
+  const commits = <CommitList commits={changes.commits} repository={changes.repository} />;
+  const showReleases = channel !== "dev" && changes.releases.length > 0;
+
+  let body: ReactNode;
+  if (showReleases) {
+    body = (
+      <>
+        {changes.releases.map((release) => (
+          <Card key={release.tag} withBorder padding="md">
+            <Group gap="xs" mb="xs">
+              <Title order={5}>{release.name}</Title>
+              {release.prerelease && (
+                <Badge size="sm" variant="light" color="grape">
+                  {t("system.updates.changes.prerelease")}
+                </Badge>
+              )}
+              <Text size="sm" c="dimmed">
+                {date(release.publishedAt)}
+              </Text>
+            </Group>
+            <ReleaseNotes markdown={release.body} />
+          </Card>
+        ))}
+        {changes.commits.length > 0 && (
+          <Accordion variant="contained">
+            <Accordion.Item value="commits">
+              <Accordion.Control>
+                {t("system.updates.changes.allCommits", { count: changes.commits.length })}
+              </Accordion.Control>
+              <Accordion.Panel>{commits}</Accordion.Panel>
+            </Accordion.Item>
+          </Accordion>
+        )}
+      </>
+    );
+  } else if (changes.commits.length > 0) {
+    body = (
+      <>
+        <Text size="sm" c="dimmed">
+          {t("system.updates.changes.commits", { count: changes.commits.length })}
+        </Text>
+        {commits}
+      </>
+    );
+  } else {
+    body = (
+      <Text size="sm" c="dimmed">
+        {changes.known ? t("system.updates.changes.same") : t("system.updates.changes.unknown")}
+      </Text>
+    );
+  }
+
+  return (
+    <Stack gap="sm">
+      <Title order={5}>{t("system.updates.changes.title")}</Title>
+      {body}
+    </Stack>
+  );
+}
+
+function ReleaseNotes({ markdown }: { markdown: string }) {
+  return (
+    <Typography fz="sm">
+      <Markdown
+        components={{
+          // GitHub's generated notes use ## per category; keep them below the release title.
+          h1: ({ children }) => <Title order={6}>{children}</Title>,
+          h2: ({ children }) => <Title order={6}>{children}</Title>,
+          h3: ({ children }) => <Title order={6}>{children}</Title>,
+          a: ({ href, children }) => (
+            <a href={href} target="_blank" rel="noreferrer">
+              {children}
+            </a>
+          ),
+        }}
+      >
+        {markdown}
+      </Markdown>
+    </Typography>
+  );
+}
+
+function CommitList({ commits, repository }: { commits: CommitNote[]; repository: string | null }) {
+  const { date } = useFormat();
+  return (
+    <Stack gap={4}>
+      {commits.map((commit) => (
+        <Group key={commit.sha} gap="xs" wrap="nowrap" align="baseline">
+          <Code style={{ flexShrink: 0 }}>{commit.sha.slice(0, 7)}</Code>
+          <Text size="sm" style={{ flex: 1, minWidth: 0 }}>
+            {linkPullRequests(commit.subject, repository)}
+          </Text>
+          <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
+            {date(commit.date)}
+          </Text>
+        </Group>
+      ))}
+    </Stack>
+  );
+}
+
+/** Turns "(#35)" in a squash-merge subject into a link to the pull request. */
+function linkPullRequests(subject: string, repository: string | null): ReactNode {
+  if (!repository) return subject;
+  return subject.split(/(#\d+)/).map((part, i) => {
+    const pr = /^#(\d+)$/.exec(part)?.[1];
+    if (!pr) return part;
+    return (
+      // biome-ignore lint/suspicious/noArrayIndexKey: static split of one string
+      <Anchor key={i} href={`https://github.com/${repository}/pull/${pr}`} target="_blank">
+        {part}
+      </Anchor>
+    );
+  });
 }
 
 function StateBadge({ status }: { status: UpdaterStatus }) {

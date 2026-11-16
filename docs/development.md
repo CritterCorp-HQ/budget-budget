@@ -34,9 +34,11 @@ create in a fresh development database becomes the instance owner.
 
 CI runs `check`, `typecheck`, `test`, `build`, and an end-to-end deployment test
 ([`.github/e2e/update.sh`](../.github/e2e/update.sh): `compose.yaml` with image v1, update to v2
-via the admin API) on every push and PR. Every
-push to `main` publishes the `edge` image, which the test server runs — so **`main` is always
-deployable**: work on branches, merge when green.
+via the admin API, then to v3 on the Dev channel) on every push and PR. Every push to `main`
+publishes the `edge` image (Dev channel), which the real installation may run, so **`main` is
+always deployable**: work on branches, merge when green. Releases for the Stable and Beta channels
+are cut separately ([releasing.md](operations/releasing.md)). Give pull requests user-facing
+titles and a label (`enhancement`, `bug`, `skip-changelog`), because they become the release notes.
 
 ## Conventions
 

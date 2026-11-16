@@ -18,7 +18,8 @@ The hard requirements and the reasoning behind them are in [docs/vision.md](docs
 
 ## Quick start (Docker)
 
-Images are published to `ghcr.io/frdnspnzr/budget-budget` (`edge` = latest `main`).
+Images are published to `ghcr.io/frdnspnzr/budget-budget`: `latest` (stable releases), `beta`,
+`edge` (every commit on `main`). Pick the channel on the System page.
 
 ```sh
 cp .env.example .env    # set APP_URL, APP_SECRET and POSTGRES_PASSWORD

@@ -8,13 +8,17 @@ serves the web app, the API and runs the importer. It needs PostgreSQL.
 Built by GitHub Actions ([`ci.yml`](../../.github/workflows/ci.yml)) for `linux/amd64` and
 `linux/arm64` and pushed to `ghcr.io/frdnspnzr/budget-budget`:
 
-| Tag                      | Contents                                                |
-| ------------------------ | ------------------------------------------------------- |
-| `edge`                   | newest commit on `main` — the testing channel           |
-| `sha-<commit>`           | a specific commit on `main` (for pinning and rollback)  |
-| `1.2.3`, `1.2`, `latest` | releases, from git tags `v1.2.3` (once we cut releases) |
+| Tag            | Contents                                                 |
+| -------------- | -------------------------------------------------------- |
+| `latest`       | newest stable release — channel **Stable** (the default) |
+| `beta`         | newest release or pre-release — channel **Beta**         |
+| `edge`         | newest commit on `main` — channel **Dev**                |
+| `1.2.3`, `1.2` | a stable release                                         |
+| `1.3.0-beta.1` | a pre-release                                            |
+| `sha-<commit>` | a specific commit on `main`                              |
 
-The UI and `/api/health` show the running version (`main@<commit>` or the release tag).
+Releases are cut by hand ([releasing.md](releasing.md), [ADR 0018](../adr/0018-release-channels.md)).
+The UI and `/api/health` show the running version (`v1.2.3` or `main@<commit>`).
 
 The repository is private, so the images are too. Log in on the server once:
 
@@ -63,17 +67,41 @@ password safe.
 
 ### From the admin page
 
-Open **System** (gear icon in the header). It shows the running version and — checked hourly or
-on **Nach Updates suchen** — whether a newer image is available. **Jetzt aktualisieren**:
+Open **System** (gear icon in the header; it gets a dot when an update is available). The page
+shows the running version, the **update channel**, and whether the channel has something newer.
+The updater checks hourly, or when you click **Nach Updates suchen**. For an available update,
+the page lists the release notes of every release between your version and the new one. On
+Dev, it lists the commits instead. **Jetzt aktualisieren**:
 
-1. pulls the image of the configured channel,
+1. pulls the image of the chosen channel,
 2. dumps the database to `data/backups/budget-<timestamp>-before-<version>.sql.gz` (keeps the
    newest `KEEP_BACKUPS`, default 14),
-3. recreates the `app` container and waits until it reports healthy,
+3. pins the new version in `.env` (`BUDGET_BUDGET_IMAGE=…:1.2.3` or `…:sha-<commit>`),
+   recreates the `app` container and waits until it reports healthy,
 4. removes unused images and finally replaces the updater itself with the new image.
 
 The page reloads itself once the new version answers. If the new version doesn't become healthy,
 the update is marked as failed with its log; the backup is kept for a rollback (below).
+
+#### Update channels
+
+| Channel | Follows  | Gets                                                 |
+| ------- | -------- | ---------------------------------------------------- |
+| Stable  | `latest` | releases                                             |
+| Beta    | `beta`   | pre-releases and releases, whichever is newer        |
+| Dev     | `edge`   | every merge to `main`, without waiting for a release |
+
+The channel is saved in `data/updater-state.json`, so you choose it once. Until then, it is
+derived from the image tag in `.env`. Switching to a channel that is _behind_ your version (for
+example from Dev to Stable) installs nothing. Database migrations only go forward, so the
+version stays until the channel has caught up, and the page says so.
+
+To switch channels, the updater must be able to write `.env`: the project directory is mounted
+writable (`- .:/project` in `compose.yaml`). **Installations from before channels** mount it
+read-only (`.:/project:ro`). Remove the `:ro` on the server and run `docker compose up -d`. Edit
+only that line, or set `BUDGET_BUDGET_IMAGE` in `.env` first if you replace the whole
+`compose.yaml`: its default image is now `latest` instead of `edge`. Until then, the page
+explains this and updates work as before.
 
 This is done by the `updater` service in `compose.yaml` — the same image started with a different
 command ([ADR 0009](../adr/0009-updates-via-updater-sidecar.md)). It has the Docker socket mounted,
@@ -91,7 +119,10 @@ must be the `.docker` directory of the user who ran `docker login ghcr.io`.
 ```
 
 Same steps for all services (including `db` image updates within PostgreSQL 18), backups in
-`data/backups/` as well. Useful when the app itself is broken, or from cron:
+`data/backups/` as well. It runs the image that `.env` names. Once the admin page has pinned a
+version there, that is exactly that version, so it does not move to newer releases. To change the
+version from the command line, set `BUDGET_BUDGET_IMAGE` (a pinned tag, or a moving one like
+`:latest` to follow a channel with cron). Useful when the app itself is broken, or from cron:
 
 ```cron
 0 4 * * * cd /opt/budget-budget && ./update.sh >> update.log 2>&1
@@ -102,7 +133,8 @@ Same steps for all services (including `db` image updates within PostgreSQL 18),
 Migrations only go forward, so rolling back means old image **and** old database:
 
 ```sh
-# 1. pin the previous version in .env, e.g. BUDGET_BUDGET_IMAGE=ghcr.io/frdnspnzr/budget-budget:sha-abc1234
+# 1. pin the previous version in .env, e.g. BUDGET_BUDGET_IMAGE=ghcr.io/frdnspnzr/budget-budget:1.2.0
+#    (the update log names the previous image)
 # 2. restore the backup taken before the update
 docker compose stop app
 gunzip -c data/backups/<backup>.sql.gz | docker compose exec -T db \
@@ -112,22 +144,22 @@ docker compose up -d
 
 ## Configuration
 
-| Variable                        | Required              | Default                 | Purpose                                                                                                                                               |
-| ------------------------------- | --------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_URL`                       | yes                   | `http://localhost:3000` | Public URL; used for the bank redirect and links                                                                                                      |
-| `APP_SECRET`                    | yes                   | —                       | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored bank credentials unreadable** — they have to be entered again. |
-| `POSTGRES_PASSWORD`             | yes (Compose)         | —                       | Password of the bundled PostgreSQL                                                                                                                    |
-| `BUDGET_BUDGET_IMAGE`           | no (Compose)          | `…/budget-budget:edge`  | Image and channel to run                                                                                                                              |
-| `PUBLISH`                       | no (Compose)          | `127.0.0.1:3000`        | Host address/port the app is published on                                                                                                             |
-| `DOCKER_CONFIG_DIR`             | no (Compose)          | `/root/.docker`         | Host directory with the registry login, for the updater                                                                                               |
-| `UPDATE_CHECK_INTERVAL_MINUTES` | no (Compose)          | `60`                    | How often the updater looks for new images (`0` = only on request)                                                                                    |
-| `KEEP_BACKUPS`                  | no (Compose)          | `14`                    | Database backups kept by the updater                                                                                                                  |
-| `UPDATER_PULL`                  | no (Compose)          | `true`                  | `false` for locally built images that aren't in a registry                                                                                            |
-| `UPDATER_URL`                   | no                    | —                       | Internal URL of the updater; enables updates from the admin page                                                                                      |
-| `DATABASE_URL`                  | yes (without Compose) | —                       | PostgreSQL connection string                                                                                                                          |
-| `PORT`                          | no                    | `3000`                  | HTTP port inside the container                                                                                                                        |
-| `LOG_LEVEL`                     | no                    | `info`                  | `fatal` … `trace`                                                                                                                                     |
-| `TZ`                            | no                    | `UTC`                   | Time zone of scheduled bank syncs (e.g. `Europe/Berlin`); older `compose.yaml` files need the `TZ: ${TZ:-UTC}` line added                             |
+| Variable                        | Required              | Default                  | Purpose                                                                                                                                               |
+| ------------------------------- | --------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_URL`                       | yes                   | `http://localhost:3000`  | Public URL; used for the bank redirect and links                                                                                                      |
+| `APP_SECRET`                    | yes                   | —                        | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored bank credentials unreadable** — they have to be entered again. |
+| `POSTGRES_PASSWORD`             | yes (Compose)         | —                        | Password of the bundled PostgreSQL                                                                                                                    |
+| `BUDGET_BUDGET_IMAGE`           | no (Compose)          | `…/budget-budget:latest` | Image to run; pinned by the updater when it installs a version from a channel                                                                         |
+| `PUBLISH`                       | no (Compose)          | `127.0.0.1:3000`         | Host address/port the app is published on                                                                                                             |
+| `DOCKER_CONFIG_DIR`             | no (Compose)          | `/root/.docker`          | Host directory with the registry login, for the updater                                                                                               |
+| `UPDATE_CHECK_INTERVAL_MINUTES` | no (Compose)          | `60`                     | How often the updater looks for new images (`0` = only on request)                                                                                    |
+| `KEEP_BACKUPS`                  | no (Compose)          | `14`                     | Database backups kept by the updater                                                                                                                  |
+| `UPDATER_PULL`                  | no (Compose)          | `true`                   | `false` for locally built images that aren't in a registry                                                                                            |
+| `UPDATER_URL`                   | no                    | —                        | Internal URL of the updater; enables updates from the admin page                                                                                      |
+| `DATABASE_URL`                  | yes (without Compose) | —                        | PostgreSQL connection string                                                                                                                          |
+| `PORT`                          | no                    | `3000`                   | HTTP port inside the container                                                                                                                        |
+| `LOG_LEVEL`                     | no                    | `info`                   | `fatal` … `trace`                                                                                                                                     |
+| `TZ`                            | no                    | `UTC`                    | Time zone of scheduled bank syncs (e.g. `Europe/Berlin`); older `compose.yaml` files need the `TZ: ${TZ:-UTC}` line added                             |
 
 Everything else is configured in the UI.
 
@@ -166,4 +198,5 @@ docker compose up -d
 ```
 
 [`.github/e2e/update.sh`](../../.github/e2e/update.sh) does exactly that in CI: deploys
-`compose.yaml` with one image and updates to a second one through the admin API.
+`compose.yaml` with one image, updates to a second one through the admin API, then switches to
+the Dev channel and updates to a third one, which it pins in `.env`.

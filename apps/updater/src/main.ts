@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { DockerCli } from "./docker.ts";
 import { exec } from "./exec.ts";
 import { createUpdaterServer } from "./server.ts";
@@ -10,13 +11,15 @@ if (!appSecret || appSecret.length < 32) {
   throw new Error("APP_SECRET (>= 32 characters) is required");
 }
 
-const updater = new Updater(new DockerCli(exec, { projectMount: env.PROJECT_DIR ?? "/project" }), {
+const projectMount = env.PROJECT_DIR ?? "/project";
+const updater = new Updater(new DockerCli(exec, { projectMount }), {
   appService: env.APP_SERVICE ?? "app",
   updaterService: env.UPDATER_SERVICE ?? "updater",
   dbService: env.DB_SERVICE ?? "db",
   dbUser: env.DB_USER ?? "budget",
   dbName: env.DB_NAME ?? "budget",
   dataDir: env.DATA_DIR ?? "/data",
+  envFile: join(projectMount, ".env"),
   keepBackups: Number(env.KEEP_BACKUPS ?? 14),
   pull: env.UPDATER_PULL !== "false",
   healthTimeoutMs: Number(env.HEALTH_TIMEOUT_SECONDS ?? 180) * 1000,

@@ -1,8 +1,9 @@
 #!/bin/sh
-# Updates a Budget Budget installation to the newest image of its channel
-# (default: edge = latest main) from the command line — the same thing the
-# admin page does via the updater service. Backs up the database first,
-# because new versions may run migrations.
+# Pulls and (re)starts the images named in compose.yaml and .env, from the
+# command line. Backs up the database first, because new versions may run
+# migrations. Once the admin page has pinned a version in .env
+# (BUDGET_BUDGET_IMAGE=…:1.2.0), this keeps that version. Newer versions come
+# from the admin page, or from a moving tag (:latest, :beta, :edge) in .env.
 #
 # Usage: ./update.sh            (run next to compose.yaml and .env)
 #        KEEP_BACKUPS=30 ./update.sh

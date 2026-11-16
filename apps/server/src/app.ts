@@ -1,4 +1,4 @@
-import type { UpdaterStatus } from "@budget-budget/updater";
+import { CHANNELS, type UpdaterStatus } from "@budget-budget/updater";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
@@ -91,7 +91,11 @@ export function createApi({
     )
     .post("/system/update", async (c) =>
       c.json({ version, updater: await updaterInfo((u) => u.update()) }),
-    );
+    )
+    .post("/system/channel", jsonBody(z.object({ channel: z.enum(CHANNELS) })), async (c) => {
+      const { channel } = c.req.valid("json");
+      return c.json({ version, updater: await updaterInfo((u) => u.setChannel(channel)) });
+    });
 
   return (
     new Hono()

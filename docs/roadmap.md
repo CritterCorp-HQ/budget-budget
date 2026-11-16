@@ -58,7 +58,8 @@ Further:
 - [ ] Targets: balance, balance by date, set aside, refill ([budgeting.md](domain/budgeting.md#targets))
 - [ ] Reports (spending, income vs. expense, net worth; [reports](domain/reports.md))
 - [ ] YNAB import (migrate existing budget)
-- [ ] Published Docker image (GHCR), versioned releases
+- [x] Published Docker image (GHCR), versioned releases with update channels Stable/Beta/Dev
+      ([releasing.md](operations/releasing.md))
 
 ## Backlog (owner's priorities)
 

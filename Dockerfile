@@ -38,6 +38,9 @@ COPY --from=web /app/apps/web/dist apps/web/dist
 # Declared late so a new version doesn't invalidate the cached layers above.
 ARG APP_VERSION=dev
 ENV APP_VERSION=${APP_VERSION}
+# History and release notes for the updater, written by CI (apps/updater/scripts/release-info.ts).
+# Optional: package.json only makes the COPY succeed when there is no release-info.json.
+COPY package.json release-info.json* /app/release/
 
 USER node
 WORKDIR /app/apps/server

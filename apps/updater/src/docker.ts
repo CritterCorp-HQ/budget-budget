@@ -23,7 +23,15 @@ export interface ImageDetails {
 
 /** Everything the updater does with Docker. Faked in tests. */
 export interface DockerOps {
+  /** Pulls the image of a Compose service as configured. */
   pull(service: string): Promise<void>;
+  /** Pulls any image reference, e.g. a channel's moving tag. */
+  pullImage(ref: string): Promise<void>;
+  tag(source: string, target: string): Promise<void>;
+  /** Removes a tag; the image itself goes once nothing else uses it. */
+  removeTag(ref: string): Promise<void>;
+  /** Contents of the image's release info file, null if it has none (older images). */
+  releaseInfo(imageId: string): Promise<string | null>;
   container(service: string): Promise<ContainerInfo | null>;
   self(): Promise<ContainerInfo>;
   image(ref: string): Promise<ImageDetails>;
@@ -33,6 +41,9 @@ export interface DockerOps {
   /** Recreates the updater container itself from a helper container running `imageId`. */
   handOffSelfUpdate(service: string, imageId: string): Promise<void>;
 }
+
+/** Where the Dockerfile puts the release info written by CI. */
+const RELEASE_INFO_PATH = "/app/release/release-info.json";
 
 interface ComposeProject {
   name: string;
@@ -59,6 +70,33 @@ export class DockerCli implements DockerOps {
 
   async pull(service: string) {
     await this.#compose(["pull", "--quiet", service]);
+  }
+
+  async pullImage(ref: string) {
+    await this.#docker(["pull", "--quiet", ref]);
+  }
+
+  async tag(source: string, target: string) {
+    await this.#docker(["tag", source, target]);
+  }
+
+  async removeTag(ref: string) {
+    // --force untags even while a container (the updater itself) still uses the image.
+    await this.#docker(["image", "rm", "--force", ref]);
+  }
+
+  async releaseInfo(imageId: string) {
+    const result = await this.#exec("docker", [
+      "run",
+      "--rm",
+      "--network",
+      "none",
+      "--entrypoint",
+      "cat",
+      imageId,
+      RELEASE_INFO_PATH,
+    ]);
+    return result.code === 0 ? result.stdout : null;
   }
 
   async container(service: string) {

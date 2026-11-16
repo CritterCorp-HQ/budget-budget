@@ -3,18 +3,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ContainerInfo, DockerOps } from "./docker.ts";
-import { BusyError, Updater, type UpdaterOptions } from "./updater.ts";
+import type { ReleaseInfo } from "./types.ts";
+import { BusyError, ChannelUnavailableError, Updater, type UpdaterOptions } from "./updater.ts";
 
-const REF = "ghcr.io/frdnspnzr/budget-budget:edge";
+const REPO = "ghcr.io/frdnspnzr/budget-budget";
+const REF = `${REPO}:edge`;
 
-/** A tiny in-memory Docker: images by id, one tag, an app and an updater container. */
+/** A tiny in-memory Docker: images by id, local tags, a registry, an app and an updater. */
 class FakeDocker implements DockerOps {
+  /** Image id → APP_VERSION. */
   images = new Map([["sha256:old", "main@old"]]);
-  tag = "sha256:old";
-  /** What the registry would deliver on pull. */
-  registry = "sha256:old";
-  app = { imageId: "sha256:old", health: "healthy" as string | null };
+  /** Image id → baked release info. */
+  infos = new Map<string, ReleaseInfo>();
+  /** Local tags: ref → image id. */
+  local = new Map([[REF, "sha256:old"]]);
+  /** What the registry would deliver on pull: ref → image id. */
+  remote = new Map([[REF, "sha256:old"]]);
+  app = { imageId: "sha256:old", imageRef: REF, health: "healthy" as string | null };
   selfImageId = "sha256:old";
+  /** Where recreate() reads BUDGET_BUDGET_IMAGE from, like Compose. */
+  envFile: string | null = null;
   /** Health states the app goes through after each recreate. */
   healthAfterRecreate = ["starting", "healthy"];
   #pendingHealth: string[] = [];
@@ -22,7 +30,23 @@ class FakeDocker implements DockerOps {
 
   async pull() {
     this.calls.push("pull");
-    this.tag = this.registry;
+    this.#fetch(this.app.imageRef);
+  }
+  async pullImage(ref: string) {
+    this.calls.push(`pull ${ref}`);
+    this.#fetch(ref);
+  }
+  async tag(source: string, target: string) {
+    this.calls.push(`tag ${target}`);
+    this.local.set(target, source);
+  }
+  async removeTag(ref: string) {
+    this.calls.push(`untag ${ref}`);
+    this.local.delete(ref);
+  }
+  async releaseInfo(imageId: string) {
+    const info = this.infos.get(imageId);
+    return info ? JSON.stringify(info) : null;
   }
   async container(): Promise<ContainerInfo> {
     const next = this.#pendingHealth.shift();
@@ -30,7 +54,7 @@ class FakeDocker implements DockerOps {
     return {
       id: "app",
       imageId: this.app.imageId,
-      imageRef: REF,
+      imageRef: this.app.imageRef,
       env: {},
       health: this.app.health,
       labels: {},
@@ -47,7 +71,8 @@ class FakeDocker implements DockerOps {
     };
   }
   async image(ref: string) {
-    const id = ref === REF ? this.tag : ref;
+    const id = this.local.get(ref) ?? (this.images.has(ref) ? ref : undefined);
+    if (!id) throw new Error(`No such image: ${ref}`);
     return {
       id,
       env: { APP_VERSION: this.images.get(id) ?? "?" },
@@ -60,7 +85,11 @@ class FakeDocker implements DockerOps {
   }
   async recreate() {
     this.calls.push("recreate");
-    this.app = { imageId: this.tag, health: null };
+    const env = this.envFile ? await readFile(this.envFile, "utf8") : "";
+    const ref = /^BUDGET_BUDGET_IMAGE=(.*)$/m.exec(env)?.[1] ?? this.app.imageRef;
+    const imageId = this.local.get(ref);
+    if (!imageId) throw new Error(`No such image: ${ref}`);
+    this.app = { imageId, imageRef: ref, health: null };
     this.#pendingHealth = [...this.healthAfterRecreate];
   }
   async pruneImages() {
@@ -70,9 +99,17 @@ class FakeDocker implements DockerOps {
     this.calls.push(`handoff ${service} ${imageId}`);
   }
 
-  publish(id: string, version: string) {
+  /** Publishes a new image under `ref` (default: the app's tag). */
+  publish(id: string, version: string, ref = REF, info?: ReleaseInfo) {
     this.images.set(id, version);
-    this.registry = id;
+    this.remote.set(ref, id);
+    if (info) this.infos.set(id, info);
+  }
+
+  #fetch(ref: string) {
+    const id = this.remote.get(ref);
+    if (!id) throw new Error(`manifest unknown: ${ref}`);
+    this.local.set(ref, id);
   }
 }
 
@@ -88,6 +125,8 @@ beforeEach(async () => {
     dbUser: "budget",
     dbName: "budget",
     dataDir: await mkdtemp(join(tmpdir(), "updater-")),
+    // Missing, so not writable: the updater follows the image tag as it is (no channels).
+    envFile: "/nonexistent/.env",
     keepBackups: 2,
     pull: true,
     healthTimeoutMs: 60_000,
@@ -203,5 +242,141 @@ describe("Updater", () => {
   it("skips pulling for locally built images", async () => {
     await new Updater(docker, { ...options, pull: false }).check();
     expect(docker.calls).toEqual([]);
+  });
+});
+
+/** Release info of a build at `history[0]`; history is newest first. */
+function info(
+  version: string,
+  imageTag: string,
+  history: string[],
+  releases: { tag: string; commit: string; prerelease?: boolean }[] = [],
+): ReleaseInfo {
+  return {
+    repository: "frdnspnzr/budget-budget",
+    version,
+    commit: history[0] ?? "",
+    imageTag,
+    history: history.map((sha) => ({
+      sha,
+      date: "2026-11-13T00:00:00Z",
+      subject: `Change ${sha}`,
+    })),
+    releases: releases.map((r) => ({
+      tag: r.tag,
+      name: r.tag,
+      prerelease: r.prerelease ?? false,
+      publishedAt: "2026-11-13T00:00:00Z",
+      commit: r.commit,
+      body: `Notes for ${r.tag}`,
+    })),
+  };
+}
+
+describe("Updater with channels", () => {
+  let envFile: string;
+
+  beforeEach(async () => {
+    envFile = join(options.dataDir, "project.env");
+    await writeFile(envFile, "APP_URL=http://localhost\n");
+    options = { ...options, envFile };
+    docker.envFile = envFile;
+    // The running dev build knows its history: c2 ← c1 ← c0.
+    docker.infos.set("sha256:old", info("main@c2", "sha-c2", ["c2", "c1", "c0"]));
+  });
+
+  it("derives the channel from the image tag", async () => {
+    const status = await new Updater(docker, options).check();
+    expect(status.channel).toBe("dev");
+    expect(status.channelBlocker).toBeNull();
+  });
+
+  it("can't switch channels while .env is read-only", async () => {
+    const updater = new Updater(docker, { ...options, envFile: "/nonexistent/.env" });
+    await expect(updater.setChannel("stable")).rejects.toThrow(ChannelUnavailableError);
+    expect((await updater.check()).channelBlocker).toBe("env_readonly");
+  });
+
+  it("lists the commits since the running build on the dev channel", async () => {
+    docker.publish("sha256:new", "main@c4", REF, info("main@c4", "sha-c4", ["c4", "c3", "c2"]));
+    const status = await new Updater(docker, options).check();
+    expect(status.available?.version).toBe("main@c4");
+    expect(status.available?.changes.commits.map((c) => c.sha)).toEqual(["c4", "c3"]);
+    expect(docker.calls).toEqual([`pull ${REF}`]);
+  });
+
+  it("waits when the new channel is behind the running version", async () => {
+    docker.publish(
+      "sha256:stable",
+      "v0.1.0",
+      `${REPO}:latest`,
+      info("v0.1.0", "0.1.0", ["c1", "c0"], [{ tag: "v0.1.0", commit: "c1" }]),
+    );
+    const updater = new Updater(docker, options);
+    const status = await updater.setChannel("stable");
+    expect(status.channel).toBe("stable");
+    expect(status.available).toBeNull();
+    expect(status.behind?.version).toBe("v0.1.0");
+    await updater.startUpdate();
+    expect(docker.calls).not.toContain("recreate");
+  });
+
+  it("pins the installed release in .env and drops the previous pin later", async () => {
+    docker.publish(
+      "sha256:v2",
+      "v0.2.0",
+      `${REPO}:latest`,
+      info(
+        "v0.2.0",
+        "0.2.0",
+        ["c4", "c3", "c2"],
+        [
+          { tag: "v0.2.0", commit: "c4" },
+          { tag: "v0.2.0-beta.1", commit: "c3", prerelease: true },
+          { tag: "v0.1.0", commit: "c1" },
+        ],
+      ),
+    );
+    const updater = new Updater(docker, options);
+    const status = await updater.setChannel("stable");
+    // Stable lists stable releases only.
+    expect(status.available?.changes.releases.map((r) => r.tag)).toEqual(["v0.2.0"]);
+
+    await updater.startUpdate();
+    expect(updater.status().lastUpdate).toMatchObject({ from: "main@old", to: "v0.2.0", ok: true });
+    expect(await readFile(envFile, "utf8")).toContain(`BUDGET_BUDGET_IMAGE=${REPO}:0.2.0`);
+    expect(docker.app.imageRef).toBe(`${REPO}:0.2.0`);
+    // The previous tag was the channel tag :edge, which stays.
+    expect(docker.calls).not.toContain(`untag ${REF}`);
+
+    docker.calls = [];
+    docker.publish(
+      "sha256:v3",
+      "v0.3.0",
+      `${REPO}:latest`,
+      info("v0.3.0", "0.3.0", ["c5", "c4"], [{ tag: "v0.3.0", commit: "c5" }]),
+    );
+    await updater.startUpdate();
+    expect(docker.calls).toEqual([
+      `pull ${REPO}:latest`,
+      "dump",
+      `tag ${REPO}:0.3.0`,
+      "recreate",
+      `untag ${REPO}:0.2.0`,
+      "prune",
+      "handoff updater sha256:v3",
+    ]);
+    expect(await readFile(envFile, "utf8")).toBe(
+      "APP_URL=http://localhost\n# Set by the updater (System → update channel)\n" +
+        `BUDGET_BUDGET_IMAGE=${REPO}:0.3.0\n`,
+    );
+  });
+
+  it("remembers the channel after being replaced", async () => {
+    docker.publish("sha256:beta", "v0.2.0-beta.1", `${REPO}:beta`);
+    await new Updater(docker, options).setChannel("beta");
+    const replacement = new Updater(docker, options);
+    await replacement.restore();
+    expect(replacement.status().channel).toBe("beta");
   });
 });

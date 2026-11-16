@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { BusyError, type Updater } from "./updater.ts";
+import { CHANNELS, type Channel } from "./types.ts";
+import { BusyError, ChannelUnavailableError, type Updater } from "./updater.ts";
 
 /**
  * Minimal HTTP API, reachable only inside the Compose network:
@@ -8,6 +9,7 @@ import { BusyError, type Updater } from "./updater.ts";
  *   GET  /status  — UpdaterStatus
  *   POST /check   — pull and compare, responds with UpdaterStatus
  *   POST /update  — start an update, 202
+ *   POST /channel — `{ "channel": "stable" | "beta" | "dev" }`, then check; UpdaterStatus
  */
 export function createUpdaterServer(updater: Updater, token: string) {
   const expected = Buffer.from(`Bearer ${token}`);
@@ -38,12 +40,33 @@ export function createUpdaterServer(updater: Updater, token: string) {
         void updater.startUpdate();
         return send(202, updater.status());
       }
+      if (req.method === "POST" && req.url === "/channel") {
+        const channel = (await readJson(req))?.channel as Channel;
+        if (!CHANNELS.includes(channel)) return send(400, { error: "invalid_channel" });
+        return send(200, await updater.setChannel(channel));
+      }
       return send(404, { error: "not_found" });
     } catch (error) {
       if (error instanceof BusyError) {
         return send(409, { error: "busy", message: error.message });
       }
+      if (error instanceof ChannelUnavailableError) {
+        return send(409, { error: "channel_unavailable", message: error.message });
+      }
       return send(500, { error: "internal", message: String(error) });
     }
   });
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+  let body = "";
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 10_000) return null;
+  }
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
 }
