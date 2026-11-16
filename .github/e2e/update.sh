@@ -97,7 +97,9 @@ echo "✓ dev channel offers v3"
 
 api POST /admin/system/update > /dev/null
 wait_for "app runs v3" "curl -fsS localhost:3000/api/health | grep -q '\"version\":\"e2e-v3\"'"
-grep -q '^BUDGET_BUDGET_IMAGE=budget-budget:sha-' .env
+# The tag that pins this build: sha-<commit>, or the version for a release build.
+pinned="$(jq -r .imageTag "$repo/release-info.json")"
+grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
 echo "✓ .env pins the installed build: $(grep '^BUDGET_BUDGET_IMAGE=' .env)"
 v3="$(docker image inspect -f '{{.Id}}' budget-budget:e2e-v3)"
 wait_for "updater replaced itself with v3 and remembers the channel" \
