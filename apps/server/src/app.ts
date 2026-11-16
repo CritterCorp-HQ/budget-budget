@@ -21,6 +21,7 @@ import { budgetMembers, budgets, users } from "./db/schema.ts";
 import { localToday, type Today } from "./lib/clock.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
+import { reportRoutes } from "./reports/routes.ts";
 import { ruleApplyRoutes } from "./rules/apply-routes.ts";
 import { ruleRoutes } from "./rules/routes.ts";
 import { scheduledTransactionRoutes } from "./scheduled/routes.ts";
@@ -176,6 +177,7 @@ export function createApi({
       .route("/budgets", categoryRoutes({ db, mw }))
       .route("/budgets", budgetMonthRoutes({ db, mw }))
       .route("/budgets", targetRoutes({ db, mw }))
+      .route("/budgets", reportRoutes({ db, mw }))
       .route("/budgets", accountRoutes({ db, mw }))
       .route("/budgets", transactionRoutes({ db, mw }))
       .route("/budgets", scheduledTransactionRoutes({ db, mw, today }))

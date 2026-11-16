@@ -19,6 +19,11 @@ export function useFormat() {
       year: "numeric",
       timeZone: "UTC",
     });
+    const monthShort = new Intl.DateTimeFormat(locale, {
+      month: "short",
+      year: "2-digit",
+      timeZone: "UTC",
+    });
     // Calendar dates ("2026-03-01") have no time zone: format them as UTC so they never shift.
     const calendarDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
     return {
@@ -32,6 +37,8 @@ export function useFormat() {
       dateTime: (value: Date | string) => dateTime.format(new Date(value)),
       /** "November 2026" for the budget month "2026-11". */
       month: (key: MonthKey) => month.format(new Date(`${key}-01T00:00:00Z`)),
+      /** "Nov. 26" for chart axes and table headers. */
+      monthShort: (key: MonthKey) => monthShort.format(new Date(`${key}-01T00:00:00Z`)),
     };
   }, [locale]);
 }

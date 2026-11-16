@@ -144,7 +144,7 @@ export function BudgetLayout() {
   // Subscribes to navigation; reading `router.state` directly wouldn't re-render the tabs.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const section =
-    (["members", "settings", "bank", "rules", "scheduled"] as const).find((tab) =>
+    (["members", "settings", "bank", "rules", "scheduled", "reports"] as const).find((tab) =>
       pathname.endsWith(`/${tab}`),
     ) ?? (pathname.includes("/accounts") ? null : "overview");
   const navigate = useNavigate();
@@ -183,13 +183,16 @@ export function BudgetLayout() {
                         ? "/budgets/$budgetId/rules"
                         : value === "scheduled"
                           ? "/budgets/$budgetId/scheduled"
-                          : "/budgets/$budgetId",
+                          : value === "reports"
+                            ? "/budgets/$budgetId/reports"
+                            : "/budgets/$budgetId",
               params: { budgetId },
             })
           }
         >
           <Tabs.List>
             <Tabs.Tab value="overview">{t("budget.overview")}</Tabs.Tab>
+            <Tabs.Tab value="reports">{t("budget.reports")}</Tabs.Tab>
             <Tabs.Tab value="bank">{t("budget.bank")}</Tabs.Tab>
             <Tabs.Tab value="scheduled">{t("budget.scheduled")}</Tabs.Tab>
             <Tabs.Tab value="rules">{t("budget.rules")}</Tabs.Tab>

@@ -1,0 +1,51 @@
+# Reports
+
+Three read-only reports under `/budgets/:id/reports` (tab "Berichte"). All routes are under
+`/api/budgets/:budgetId/reports`, viewer role, with `from` and `to` as months (`YYYY-MM`,
+inclusive, `from ≤ to`, at most 120 months; otherwise 400 `invalid_range`). Account and category
+ids are looked up within the budget (400 `invalid_reference`); ids are comma-separated lists.
+
+Amounts are integer minor units end to end. The server sums per month in SQL
+(`apps/server/src/reports/aggregate.ts`); gaps, totals, averages (rounded half away from zero) and
+shares (basis points) come from pure functions in
+[`packages/core/src/reports.ts`](../../packages/core/src/reports.ts). Charts only format them.
+
+## Spending — `GET reports/spending?from&to&accountIds&categoryIds`
+
+Spending is the activity definition of [budgeting.md](budgeting.md) with the sign flipped:
+outflows minus refunds in regular categories of **on-budget** accounts, from the lines for splits
+([ADR 0014](../adr/0014-split-transactions.md)).
+
+- Not spending: the income category, tracking accounts, transfers between on-budget accounts.
+  Transfers to a tracking account count with their category ([ADR 0012](../adr/0012-transfers.md)).
+- Transactions without a category (and split lines without one) appear as one row with
+  `categoryId: null` ("Unkategorisiert") and are part of the total. A category filter leaves
+  them out.
+- `accountIds` narrows to those on-budget accounts (closed ones included); `categoryIds` to those
+  regular categories. Default: everything.
+- Response: `months`, `categories[]` (`categoryId`, `name`, `groupId`, `groupName`, `perMonth`,
+  `total`, `average`, `shareBp`; largest first, only categories with activity) and `total`.
+  The share is relative to the total spending and 0 if that is not positive.
+- Web: donut by group with drill-down into the group's categories, stacked bars per month by
+  group, and a table with groups, categories, month columns, total, average and share.
+
+## Income vs. expense — `GET reports/income-expense?from&to&accountIds`
+
+Income = the income category; expense = everything else counted as spending above, including
+uncategorized. Net = income − expense per month. Same account scope as spending.
+
+## Net worth — `GET reports/net-worth?from&to`
+
+Per month end, for **every** account of the budget (on-budget and tracking, closed ones as long as
+they hold a balance): the balance is the running sum of all its transactions up to the end of the
+month, so history is correct. Accounts with a positive balance add to `assets`, negative ones to
+`debts` (a negative number); `net = assets + debts`. `current` is the last point. Transactions
+dated after today but inside the last month are included in that month's end balance.
+
+Scheduled transactions are not transactions ([ADR 0013](../adr/0013-scheduled-transactions.md))
+and never show up in reports.
+
+## Range presets
+
+"Last N months" are the N months ending with the current one; the default is the six full months
+before plus the current month. `presetRange` in core.

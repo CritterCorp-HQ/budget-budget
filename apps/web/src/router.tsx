@@ -22,6 +22,7 @@ import { BankImportPage } from "./routes/bank/page.tsx";
 import { BudgetLayout, BudgetSettingsPage, BudgetsPage } from "./routes/budgets.tsx";
 import { InvitePage } from "./routes/invite.tsx";
 import { MembersPage } from "./routes/members.tsx";
+import { ReportsPage } from "./routes/reports/page.tsx";
 import { RulesPage } from "./routes/rules/page.tsx";
 import { ScheduledPage } from "./routes/scheduled/page.tsx";
 import { SystemPage } from "./routes/system.tsx";
@@ -255,6 +256,12 @@ const rulesRoute = createRoute({
   component: RulesPage,
 });
 
+const reportsRoute = createRoute({
+  getParentRoute: () => budgetRoute,
+  path: "/reports",
+  component: ReportsPage,
+});
+
 const scheduledRoute = createRoute({
   getParentRoute: () => budgetRoute,
   path: "/scheduled",
@@ -299,6 +306,7 @@ export const router = createRouter({
         bankRoute,
         rulesRoute,
         scheduledRoute,
+        reportsRoute,
         accountsRoute,
         accountRoute,
       ]),
