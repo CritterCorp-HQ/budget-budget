@@ -139,6 +139,17 @@ in a group ("Kreditkartenzahlungen"). The API refuses to delete it directly; dis
 account (`PATCH accounts/:id {paymentCategory: false}`) clears the link and deletes the category if
 nothing refers to it.
 
+`categories.debt_account_id` (unique, references `accounts`, `ON DELETE SET NULL`) marks a **debt
+category** linked to a tracking account ([ADR 0020](../adr/0020-debt-categories.md)). Regular
+categories only, and never together with `payment_account_id` (check constraint). Invariant
+(enforced by the API, not the database): a transaction of an on-budget account in the category is
+a transfer to that account, and the on-budget half of a transfer to the account is in the
+category. `PUT /api/budgets/:budgetId/categories/:categoryId/debt-account` `{ accountId }`
+(editor) links, `{ accountId: null }` removes the link; it answers with the category listing
+(each category carries `debtAccountId`) plus `converted` and `adjusted`. Errors: 400
+`not_a_tracking_account`, `invalid_reference`; 409 `account_already_linked`, `account_closed`,
+`payment_category`, `split_lines`. `GET …/accounts` carries `debtCategoryId`.
+
 `category_targets` (primary key `category_id`, cascade) holds the category's optional **target**:
 `type`, `amount`, and depending on the type `target_month`, `period_unit` + `period_count`,
 `due_date` (a check constraint enforces which are set). One current definition, no history
@@ -146,7 +157,12 @@ nothing refers to it.
 
 ## Transactions
 
-- `category_id` null means uncategorized (to be reviewed).
+- `category_id` null means uncategorized (to be reviewed). A debt category
+  ([ADR 0020](../adr/0020-debt-categories.md)) is only set on transfers to its account: create
+  and edit with the category become that transfer, other categories on a transfer to the account
+  answer 400 `debt_category_locked`, the category with another target 400
+  `debt_category_conflict`, a split line in it 400 `split_not_allowed`; `DELETE` of the category
+  is 409 `debt_category`.
 - `transfer_transaction_id` links the two halves of a transfer between own accounts (FK to
   `transactions.id`, `ON DELETE SET NULL`, indexed). A transfer is two transactions with opposite
   amounts, same date and no payee ([ADR 0012](../adr/0012-transfers.md)); only the on-budget half

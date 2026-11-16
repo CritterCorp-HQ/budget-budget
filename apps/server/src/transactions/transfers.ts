@@ -21,6 +21,7 @@ import {
   transactionSplits,
   transactions,
 } from "../db/schema.ts";
+import { debtCategoryOf } from "./debt.ts";
 import type { Tx } from "./payees.ts";
 import { hasSplits } from "./splits.ts";
 
@@ -29,6 +30,8 @@ export type TransferFailure =
   | { error: "account_closed" }
   | { error: "same_account" }
   | { error: "category_not_allowed" }
+  | { error: "debt_category_conflict" }
+  | { error: "debt_category_locked" }
   | { error: "payee_not_allowed" }
   | { error: "transfer_not_allowed" };
 
@@ -75,9 +78,15 @@ interface Half {
  * Pairs `own` (a transaction that is not a transfer half yet) with a transaction in the target
  * account: the one existing candidate with the opposite amount within the match window, or a new
  * uncleared, approved one. Both rows point at each other afterwards; payee is cleared on both and
- * categories are dropped where the category rule doesn't allow them.
+ * categories are dropped where the category rule doesn't allow them. The on-budget half of a
+ * transfer to a debt account (ADR 0020) takes the debt category, whatever it had.
  */
 async function pair(tx: Tx, own: Half, ownAccount: AccountInfo, target: AccountInfo) {
+  // The debt category of the tracking side goes on the on-budget side (ADR 0020).
+  const ownDebt =
+    ownAccount.onBudget && !target.onBudget ? await debtCategoryOf(tx, target.id) : null;
+  const targetDebt =
+    target.onBudget && !ownAccount.onBudget ? await debtCategoryOf(tx, ownAccount.id) : null;
   const candidates = await tx
     .select({ id: transactions.id, date: transactions.date, amount: transactions.amount })
     .from(transactions)
@@ -108,6 +117,7 @@ async function pair(tx: Tx, own: Half, ownAccount: AccountInfo, target: AccountI
         approved: true,
         updatedAt: new Date(),
         ...(!transferCategoryAllowed(target.onBudget, ownAccount.onBudget) && { categoryId: null }),
+        ...(targetDebt && { categoryId: targetDebt }),
       })
       .where(eq(transactions.id, matchId));
   } else {
@@ -118,6 +128,7 @@ async function pair(tx: Tx, own: Half, ownAccount: AccountInfo, target: AccountI
         date: own.date,
         amount: -own.amount,
         memo: own.memo,
+        categoryId: targetDebt,
         transferTransactionId: own.id,
       })
       .returning({ id: transactions.id });
@@ -131,6 +142,7 @@ async function pair(tx: Tx, own: Half, ownAccount: AccountInfo, target: AccountI
       payeeId: null,
       updatedAt: new Date(),
       ...(!transferCategoryAllowed(ownAccount.onBudget, target.onBudget) && { categoryId: null }),
+      ...(ownDebt && { categoryId: ownDebt }),
     })
     .where(eq(transactions.id, own.id));
   return { counterpartId, linked: matchId !== null };
@@ -171,15 +183,24 @@ export async function createTransfer(tx: Tx, budgetId: string, input: NewTransfe
   if (!account) return reject({ error: "invalid_reference", field: "accountId" });
   if (account.closed) return reject({ error: "account_closed" });
   const target = await transferTarget(tx, budgetId, input.accountId, input.targetAccountId);
-  if (input.categoryId) {
+  let categoryId = input.categoryId ?? null;
+  if (categoryId) {
     const [category] = await tx
-      .select({ id: categories.id })
+      .select({ id: categories.id, debtAccountId: categories.debtAccountId })
       .from(categories)
-      .where(and(eq(categories.budgetId, budgetId), eq(categories.id, input.categoryId)));
+      .where(and(eq(categories.budgetId, budgetId), eq(categories.id, categoryId)));
     if (!category) return reject({ error: "invalid_reference", field: "categoryId" });
+    // A debt category belongs to a transfer to its own account only (ADR 0020).
+    if (category.debtAccountId && category.debtAccountId !== target.id) {
+      return reject({ error: "debt_category_conflict" });
+    }
     if (!transferCategoryAllowed(account.onBudget, target.onBudget)) {
       return reject({ error: "category_not_allowed" });
     }
+  }
+  // A transfer to a debt account always carries its category; this half is never uncategorized.
+  if (account.onBudget && !target.onBudget) {
+    categoryId = (await debtCategoryOf(tx, target.id)) ?? categoryId;
   }
   const [created] = await tx
     .insert(transactions)
@@ -187,7 +208,7 @@ export async function createTransfer(tx: Tx, budgetId: string, input: NewTransfe
       accountId: input.accountId,
       date: input.date,
       amount: input.amount,
-      categoryId: input.categoryId ?? null,
+      categoryId,
       memo: input.memo || null,
       cleared: input.cleared ? "cleared" : "uncleared",
       approved: input.approved ?? true,
@@ -267,7 +288,13 @@ export async function unlinkTransfer(tx: Tx, half: { id: string; transferTransac
   } else {
     await tx
       .update(transactions)
-      .set({ transferTransactionId: null, approved: false, updatedAt: new Date() })
+      .set({
+        transferTransactionId: null,
+        approved: false,
+        updatedAt: new Date(),
+        // Without its transfer the half can't stay in a debt category (ADR 0020).
+        categoryId: sql`case when exists (select 1 from ${categories} where ${categories.id} = ${transactions.categoryId} and ${categories.debtAccountId} is not null) then null else ${transactions.categoryId} end`,
+      })
       .where(eq(transactions.id, other.id));
   }
 }

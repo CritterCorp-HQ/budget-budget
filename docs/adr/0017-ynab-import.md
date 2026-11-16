@@ -50,8 +50,9 @@ no category assignments per month, no goals) and the REST API with a personal ac
     and reported (guessing the second date would be wrong for someone). Schedules that are
     already due are entered by the next materialization run, with their old dates.
   - Goals become targets ([ADR 0015](0015-category-targets.md)) where the meaning is the same;
-    debt goals and incomplete goals are skipped and reported. Weekly "refill up to" goals become
-    weekly refill targets.
+    incomplete goals are skipped and reported. Weekly "refill up to" goals become weekly refill
+    targets. _Amended by [ADR 0020](0020-debt-categories.md):_ debt goals become monthly
+    set-asides and, where the data fits, link their category to the loan account.
   - Reconciliation history, flags, notes, payee locations, import ids, YNAB's age of money and
     bank connections are not imported; bank accounts are linked afterwards in the new budget.
 - **Known differences.** Account balances and transactions match YNAB exactly, but category

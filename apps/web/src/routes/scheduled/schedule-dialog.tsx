@@ -92,6 +92,16 @@ export function ScheduleDialog({
     ? transferCategoryAllowed(account?.onBudget ?? true, target.onBudget)
     : (account?.onBudget ?? true);
 
+  // Debt categories (ADR 0020): the category is a transfer to its loan account and vice versa.
+  const debtCategories = useMemo(
+    () => categories?.groups.flatMap((g) => g.categories).filter((c) => c.debtAccountId) ?? [],
+    [categories],
+  );
+  const lockedDebt =
+    target && account?.onBudget
+      ? debtCategories.find((c) => c.debtAccountId === target.id)
+      : undefined;
+
   const accountData = accounts
     .filter((a) => !a.closedAt || a.id === schedule?.accountId)
     .map((a) => ({ value: a.id, label: a.name }));
@@ -106,12 +116,12 @@ export function ScheduleDialog({
         .map((group) => ({
           group: group.name,
           items: group.categories
-            .filter((c) => !c.hidden || c.id === categoryId)
+            .filter((c) => !c.hidden || c.id === (lockedDebt?.id ?? categoryId))
             .map((c) => ({ value: c.id, label: categoryLabel(c) })),
         }))
         .filter((group) => group.items.length > 0),
     ];
-  }, [categories, categoryId, t]);
+  }, [categories, categoryId, lockedDebt?.id, t]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -145,7 +155,7 @@ export function ScheduleDialog({
       date,
       frequency,
       amount: signed === 0 ? 0 : signed,
-      categoryId: categoryAllowed ? categoryId : null,
+      categoryId: lockedDebt ? lockedDebt.id : categoryAllowed ? categoryId : null,
       memo: memo.trim(),
     };
     const trimmedPayee = payee.trim();
@@ -283,6 +293,11 @@ export function ScheduleDialog({
               if (other && !transferCategoryAllowed(account?.onBudget ?? true, other.onBudget)) {
                 setCategoryId(null);
               }
+              const debt = account?.onBudget
+                ? debtCategories.find((c) => c.debtAccountId === value)
+                : undefined;
+              if (debt) setCategoryId(debt.id);
+              else if (debtCategories.some((c) => c.id === categoryId)) setCategoryId(null);
             }}
           />
           {!transferId && (
@@ -307,10 +322,15 @@ export function ScheduleDialog({
                   ? t("transactions.noCategoryNeeded")
                   : t("transactions.noCategoryForTransfer")
             }
-            disabled={!categoryAllowed}
+            disabled={!categoryAllowed || Boolean(lockedDebt)}
+            {...(lockedDebt && { description: t("debt.locked", { category: lockedDebt.name }) })}
             data={categoryData}
-            value={categoryAllowed ? categoryId : null}
-            onChange={setCategoryId}
+            value={lockedDebt ? lockedDebt.id : categoryAllowed ? categoryId : null}
+            onChange={(value) => {
+              setCategoryId(value);
+              const debt = debtCategories.find((c) => c.id === value);
+              if (debt?.debtAccountId) setTransferId(debt.debtAccountId);
+            }}
           />
           <TextInput
             label={t("transactions.memo")}

@@ -27,24 +27,33 @@ export interface ResolvedSplitLine {
   payeeId: string | null;
 }
 
+/** Why the lines of a split are refused: a reference outside the budget, or a debt category. */
+export type SplitLineFailure =
+  | { error: "invalid_reference"; field: "categoryId" | "payeeId" }
+  /** A line in a debt category would have to be a transfer, which lines can't be (ADR 0014, 0020). */
+  | { error: "split_not_allowed" };
+
 /**
  * Looks up every category and payee of the lines within the budget (a payee name is matched or
- * created). Returns the field that doesn't belong, if any.
+ * created). Returns what is wrong, if anything.
  */
 export async function resolveSplitLines(
   tx: Tx,
   budgetId: string,
   lines: readonly SplitLineInput[],
-): Promise<
-  { ok: true; lines: ResolvedSplitLine[] } | { ok: false; field: "categoryId" | "payeeId" }
-> {
+): Promise<{ ok: true; lines: ResolvedSplitLine[] } | { ok: false; failure: SplitLineFailure }> {
   const categoryIds = [...new Set(lines.flatMap((l) => (l.categoryId ? [l.categoryId] : [])))];
   if (categoryIds.length > 0) {
     const found = await tx
-      .select({ id: categories.id })
+      .select({ id: categories.id, debtAccountId: categories.debtAccountId })
       .from(categories)
       .where(and(eq(categories.budgetId, budgetId), inArray(categories.id, categoryIds)));
-    if (found.length !== categoryIds.length) return { ok: false, field: "categoryId" };
+    if (found.length !== categoryIds.length) {
+      return { ok: false, failure: { error: "invalid_reference", field: "categoryId" } };
+    }
+    if (found.some((c) => c.debtAccountId !== null)) {
+      return { ok: false, failure: { error: "split_not_allowed" } };
+    }
   }
   const payeeIds = [...new Set(lines.flatMap((l) => (l.payeeId ? [l.payeeId] : [])))];
   if (payeeIds.length > 0) {
@@ -52,7 +61,9 @@ export async function resolveSplitLines(
       .select({ id: payees.id })
       .from(payees)
       .where(and(eq(payees.budgetId, budgetId), inArray(payees.id, payeeIds)));
-    if (found.length !== payeeIds.length) return { ok: false, field: "payeeId" };
+    if (found.length !== payeeIds.length) {
+      return { ok: false, failure: { error: "invalid_reference", field: "payeeId" } };
+    }
   }
   const resolved: ResolvedSplitLine[] = [];
   for (const line of lines) {

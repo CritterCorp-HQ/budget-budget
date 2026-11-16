@@ -5,7 +5,7 @@
  * Like the transaction routes, every id in a request is looked up within the budget: an id of
  * another budget is indistinguishable from one that does not exist.
  */
-import { transferCategoryAllowed } from "@budget-budget/core";
+import { resolveDebt, transferCategoryAllowed } from "@budget-budget/core";
 import { and, asc, eq, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
@@ -16,6 +16,7 @@ import { accounts, categories, payees, scheduledTransactions } from "../db/schem
 import { localToday, type Today } from "../lib/clock.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
+import { loadDebtLinks } from "../transactions/debt.ts";
 import { payeeByName, type Tx } from "../transactions/payees.ts";
 import { loadAccount, TransferRejection, transferTarget } from "../transactions/transfers.ts";
 import {
@@ -152,15 +153,22 @@ export function scheduledTransactionRoutes({
    * The rules of transactions (ADR 0011, 0012) for a schedule: references live in the budget, no
    * category in a tracking account, transfers have no payee and categories only where the
    * accounts allow one. `dropCategory` clears a category the rules no longer allow instead of
-   * rejecting it (when the user did not just ask for it).
+   * rejecting it (when the user did not just ask for it). Debt categories (ADR 0020) follow the
+   * rules of transactions: naming the category makes the schedule a transfer to its account, a
+   * transfer to a debt account takes the category (`transferChanged`: the user just named it).
    */
   async function validate(
     tx: Tx,
     budgetId: string,
     f: Fields,
-    { checkClosedAccount, dropCategory }: { checkClosedAccount: boolean; dropCategory: boolean },
+    {
+      checkClosedAccount,
+      dropCategory,
+      transferChanged,
+    }: { checkClosedAccount: boolean; dropCategory: boolean; transferChanged: boolean },
   ): Promise<
-    { failure: object; status: 400 | 409 } | { categoryId: string | null; payeeId: string | null }
+    | { failure: object; status: 400 | 409 }
+    | { categoryId: string | null; payeeId: string | null; transferAccountId: string | null }
   > {
     const account = await loadAccount(tx, budgetId, f.accountId);
     if (!account) return { failure: invalidReference("accountId"), status: 400 };
@@ -182,9 +190,23 @@ export function scheduledTransactionRoutes({
       if (!payee) return { failure: invalidReference("payeeId"), status: 400 };
     }
     let categoryId = f.categoryId;
+    let transferAccountId = f.transferAccountId;
+    if (account.onBudget) {
+      const resolved = resolveDebt(
+        {
+          categoryId,
+          categoryChanged: !dropCategory && categoryId !== null,
+          transferAccountId,
+          transferChanged,
+        },
+        await loadDebtLinks(tx, budgetId),
+      );
+      if (!resolved.ok) return { failure: { error: resolved.error }, status: 400 };
+      ({ categoryId, transferAccountId } = resolved);
+    }
     let allowed = account.onBudget;
-    if (f.transferAccountId) {
-      const target = await transferTarget(tx, budgetId, f.accountId, f.transferAccountId);
+    if (transferAccountId) {
+      const target = await transferTarget(tx, budgetId, f.accountId, transferAccountId);
       allowed = transferCategoryAllowed(account.onBudget, target.onBudget);
     }
     if (categoryId && !allowed) {
@@ -193,7 +215,7 @@ export function scheduledTransactionRoutes({
       }
       categoryId = null;
     }
-    return { categoryId, payeeId: f.transferAccountId ? null : f.payeeId };
+    return { categoryId, payeeId: transferAccountId ? null : f.payeeId, transferAccountId };
   }
 
   return new Hono<SessionEnv>()
@@ -240,10 +262,14 @@ export function scheduledTransactionRoutes({
                 categoryId: input.categoryId ?? null,
                 payeeId: input.payeeId ?? null,
               },
-              { checkClosedAccount: true, dropCategory: false },
+              {
+                checkClosedAccount: true,
+                dropCategory: false,
+                transferChanged: input.transferAccountId != null,
+              },
             );
             if ("failure" in checked) return checked;
-            const payeeId = input.transferAccountId
+            const payeeId = checked.transferAccountId
               ? null
               : input.payeeName
                 ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
@@ -253,7 +279,7 @@ export function scheduledTransactionRoutes({
               .values({
                 budgetId,
                 accountId: input.accountId,
-                transferAccountId: input.transferAccountId ?? null,
+                transferAccountId: checked.transferAccountId,
                 nextDate: input.date,
                 anchorDate: input.date,
                 frequencyUnit: input.frequency.unit,
@@ -311,10 +337,13 @@ export function scheduledTransactionRoutes({
                 checkClosedAccount:
                   input.accountId !== undefined && input.accountId !== existing.accountId,
                 dropCategory: input.categoryId === undefined,
+                transferChanged:
+                  input.transferAccountId !== undefined &&
+                  input.transferAccountId !== existing.transferAccountId,
               },
             );
             if ("failure" in checked) return checked;
-            const payeeId = transferAccountId
+            const payeeId = checked.transferAccountId
               ? null
               : input.payeeName
                 ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
@@ -335,7 +364,7 @@ export function scheduledTransactionRoutes({
               .update(scheduledTransactions)
               .set({
                 accountId,
-                transferAccountId,
+                transferAccountId: checked.transferAccountId,
                 payeeId,
                 categoryId: checked.categoryId,
                 nextDate,

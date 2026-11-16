@@ -52,6 +52,7 @@ body is limited to 16 KB.
 | Splits (subtransactions)        | Split lines ([ADR 0014](../adr/0014-split-transactions.md)); a transfer line becomes an uncategorized line with the memo "Transfer → account", and the other account's side an ordinary transaction (both reported)                                                    |
 | Scheduled transactions          | Schedules ([ADR 0013](../adr/0013-scheduled-transactions.md)), incl. transfers; see below                                                                                                                                                                              |
 | Goals                           | Targets ([ADR 0015](../adr/0015-category-targets.md)); see below                                                                                                                                                                                                       |
+| Debt categories                 | A category with a `DEBT` goal is linked to the loan ([ADR 0020](../adr/0020-debt-categories.md)) when its data already fits; see below                                                                                                                                 |
 
 Not imported: reconciliation history (cleared and reconciled states are), flags, account and
 category notes, payee locations, age of money, YNAB's loan details.
@@ -92,10 +93,24 @@ follow ADR 0012 (kept only from an on-budget to a tracking account).
 | `NEED`, refill up to (`!goal_needs_whole_amount`) | refill, every `cadence` in months (years × 12), due month = month of `goal_target_date`                    |
 | `NEED` without repetition (cadence 0)             | balance by date (month of the due date)                                                                    |
 | `NEED` weekly refill                              | refill, every N weeks (due date: `goal_target_date`, else next `goal_day` weekday)                         |
-| `DEBT`, unknown types, no amount/date/mode        | **skipped and reported**                                                                                   |
+| `DEBT` monthly debt payment                       | set aside, every month (due date: `goal_day` of the current month, last day if none), like `MF`            |
+| unknown types, no amount/date/mode                | **skipped and reported**                                                                                   |
 
 Cadence: `1` = every N months (`goal_cadence_frequency`), `2` = every N weeks, `3`…`12` = every
 2…11 months, `13` = every N years, `14` = every 2 years.
+
+### Debt categories
+
+YNAB's API doesn't say which category belongs to which loan account, so the link is derived: a
+category with a `DEBT` goal is linked to a tracking account when **all** of its transactions are
+transfers to that one account (without transactions: the account with the same name), no split
+line uses it, every transfer from an on-budget account to that account is in the category, and
+the account isn't linked to another category. That is the state the link requires
+(ADR 0020), so nothing is converted or changed. If one condition fails, the category stays an
+ordinary one, the goal is still imported as a monthly target, and the report lists "Schuldenkategorie
+nicht verknüpft" with the reason; the user can link it in the budget afterwards. Scheduled
+transfers to a linked account get its category, a schedule in the debt category that is no
+transfer to it loses the category.
 
 ## The result
 

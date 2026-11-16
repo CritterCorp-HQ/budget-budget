@@ -21,6 +21,8 @@ import type { Database } from "../db/client.ts";
 import { categories, categoryGroups, transactions } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
+import { TransferRejection } from "../transactions/transfers.ts";
+import { disableDebtCategory, enableDebtCategory } from "./debt.ts";
 import { starterSet } from "./starter.ts";
 
 const name = z.string().trim().min(1).max(100);
@@ -51,6 +53,8 @@ const updateCategory = z
   )
   .refine((v) => v.position === undefined || v.groupId !== undefined);
 const order = z.object({ ids: z.array(id).max(1000) });
+/** The tracking account a category is linked to (ADR 0020); null removes the link. */
+const debtAccount = z.object({ accountId: id.nullable() });
 const deleteQuery = z.object({ replacementId: id.optional() });
 const starter = z.object({ language: z.enum(["de", "en"]).default("de") });
 
@@ -79,6 +83,7 @@ export async function listCategories(db: Reader, budgetId: string) {
         sortOrder: categories.sortOrder,
         hidden: categories.hidden,
         paymentAccountId: categories.paymentAccountId,
+        debtAccountId: categories.debtAccountId,
       })
       .from(categories)
       .where(eq(categories.budgetId, budgetId))
@@ -91,13 +96,14 @@ export async function listCategories(db: Reader, budgetId: string) {
     ...group,
     categories: categoryRows
       .filter((row) => row.kind === "regular" && row.groupId === group.id)
-      .map(({ id, name, icon, sortOrder, hidden, paymentAccountId }) => ({
+      .map(({ id, name, icon, sortOrder, hidden, paymentAccountId, debtAccountId }) => ({
         id,
         name,
         icon,
         sortOrder,
         hidden,
         paymentAccountId,
+        debtAccountId,
       })),
   }));
   return { income: { id: income.id, name: income.name }, groups };
@@ -110,6 +116,7 @@ export async function findRegularCategory(tx: Reader, budgetId: string, category
       id: categories.id,
       groupId: categories.groupId,
       paymentAccountId: categories.paymentAccountId,
+      debtAccountId: categories.debtAccountId,
     })
     .from(categories)
     .where(
@@ -410,6 +417,51 @@ export function categoryRoutes({
         });
         return c.json(await reply(budgetId));
       })
+      // Links the category to a tracking account (a loan) or removes the link (ADR 0020). Linking
+      // turns the category's transactions into transfers to the account, in one transaction;
+      // the answer is the listing plus how many were converted or adjusted.
+      .put(
+        "/:budgetId/categories/:categoryId/debt-account",
+        requireBudgetRole("editor"),
+        jsonBody(debtAccount),
+        async (c) => {
+          const budgetId = c.get("budget").id;
+          const categoryId = c.req.param("categoryId");
+          if (!isUuid(categoryId)) return c.json(notFound, 404);
+          const { accountId } = c.req.valid("json");
+          const result = await db
+            .transaction(async (tx) => {
+              await lockBudget(tx, budgetId);
+              if (accountId === null) {
+                if (!(await findRegularCategory(tx, budgetId, categoryId))) {
+                  return { failure: notFound, status: 404 as const };
+                }
+                await disableDebtCategory(tx, categoryId);
+                return { done: { converted: 0, adjusted: 0 } };
+              }
+              const enabled = await enableDebtCategory(tx, budgetId, categoryId, accountId);
+              if (enabled.ok) return { done: enabled.result };
+              switch (enabled.error) {
+                case "category_not_found":
+                  return { failure: notFound, status: 404 as const };
+                case "account_not_found":
+                  return { failure: invalidReference("accountId"), status: 400 as const };
+                case "not_a_tracking_account":
+                  return { failure: { error: enabled.error }, status: 400 as const };
+                default:
+                  return { failure: { error: enabled.error }, status: 409 as const };
+              }
+            })
+            .catch((error) => {
+              if (error instanceof TransferRejection) {
+                return { failure: error.failure, status: error.status };
+              }
+              throw error;
+            });
+          if ("failure" in result) return c.json(result.failure, result.status);
+          return c.json({ ...(await reply(budgetId)), ...result.done });
+        },
+      )
       // `?replacementId=…`: the category that takes over transactions and assigned money.
       .delete(
         "/:budgetId/categories/:categoryId",
@@ -426,6 +478,8 @@ export function categoryRoutes({
             if (!category) return "not_found" as const;
             // A card's payment category goes with turning it off in the account (ADR 0016).
             if (category.paymentAccountId) return "payment_category" as const;
+            // Its transactions are transfers to the loan: unlink the category first (ADR 0020).
+            if (category.debtAccountId) return "debt_category" as const;
 
             if (replacementId === undefined) {
               const [usedByTransaction] = await tx
@@ -440,12 +494,10 @@ export function categoryRoutes({
                 return "replacement_required" as const;
               }
             } else {
-              if (
-                replacementId === categoryId ||
-                !(await findRegularCategory(tx, budgetId, replacementId))
-              ) {
-                return "bad_replacement" as const;
-              }
+              const replacement = await findRegularCategory(tx, budgetId, replacementId);
+              if (replacementId === categoryId || !replacement) return "bad_replacement" as const;
+              // Moving transactions into a debt category would have to turn them into transfers.
+              if (replacement.debtAccountId) return "debt_category" as const;
               await tx
                 .update(transactions)
                 .set({ categoryId: replacementId })
@@ -465,6 +517,7 @@ export function categoryRoutes({
           if (result === "payment_category") {
             return c.json({ error: "payment_category" as const }, 409);
           }
+          if (result === "debt_category") return c.json({ error: "debt_category" as const }, 409);
           if (result === "replacement_required") {
             return c.json({ error: "replacement_required" as const }, 409);
           }

@@ -394,6 +394,7 @@ export const de = {
       categoryGroups: "Kategoriegruppen",
       categories: "Kategorien",
       paymentCategories: "Kreditkartenzahlungen",
+      debtCategories: "Kreditkategorien",
       assignments: "Monatszuweisungen",
       payees: "Zahlungsempfänger",
       transactions: "Buchungen",
@@ -486,9 +487,9 @@ export const de = {
         title: "Wiederkehrende Buchung bereits fällig",
         hint: "Sie wird beim nächsten Lauf (täglich 00:02 oder Neustart) als Buchung eingetragen, mit dem alten Datum.",
       },
-      goal_debt: {
-        title: "Schuldenziel",
-        hint: "Für YNABs Schuldenziele gibt es keine Entsprechung.",
+      debt_link_skipped: {
+        title: "Schuldenkategorie nicht verknüpft",
+        hint: "Das Schuldenziel wurde als monatliches Ziel übernommen, aber die Kategorie ist mit keinem Kreditkonto verknüpft, weil ihre Buchungen nicht eindeutig zu einem Konto gehören. Verknüpfe sie bei Bedarf im Budget über das Menü der Kategorie.",
       },
       goal_unsupported: {
         title: "Ziel ohne Entsprechung",
@@ -720,6 +721,35 @@ export const de = {
     spentLast3: "Ø ausgegeben, letzte 3 Monate",
     assignedAll: "Ø zugewiesen, gesamter Verlauf",
     spentAll: "Ø ausgegeben, gesamter Verlauf",
+  },
+  debt: {
+    title: "„{{name}}“ mit einem Kredit verknüpfen",
+    body: "Verknüpfte Kategorien sind Schuldenkategorien: Jede Buchung in der Kategorie ist eine Überweisung auf das gewählte Konto, und jede Überweisung auf das Konto steht in dieser Kategorie. Vorhandene Buchungen der Kategorie werden zu Überweisungen auf das Konto umgewandelt (eine passende Gegenbuchung im Kreditkonto wird verknüpft, sonst angelegt).",
+    account: "Kreditkonto",
+    accountPlaceholder: "Konto wählen",
+    noAccounts:
+      "Es gibt kein freies Konto, das nicht im Budget geführt wird. Lege zuerst ein Kreditkonto an (Konto hinzufügen, „Im Budget führen“ ausschalten).",
+    link: "Verknüpfen",
+    unlink: "Verknüpfung lösen",
+    linked_one: "„{{name}}“ ist verknüpft. {{count}} Buchung wurde zur Überweisung.",
+    linked_other: "„{{name}}“ ist verknüpft. {{count}} Buchungen wurden zu Überweisungen.",
+    linkedPlain: "„{{name}}“ ist verknüpft.",
+    unlinked: "Die Verknüpfung von „{{name}}“ wurde gelöst.",
+    menuLink: "Mit Konto verknüpfen (Kredit)",
+    menuChange: "Kreditverknüpfung ändern",
+    marker: "Mit Kreditkonto verknüpft",
+    hint: "Schuldenkategorie: Buchungen in dieser Kategorie sind Überweisungen auf das verknüpfte Konto.",
+    locked: "Zahlungen auf dieses Konto gehören immer in die Kategorie „{{category}}“.",
+    errors: {
+      generic: "Das hat nicht geklappt.",
+      account_already_linked: "Dieses Konto ist schon mit einer anderen Kategorie verknüpft.",
+      split_lines:
+        "In aufgeteilten Buchungen kommt die Kategorie noch vor. Ändere zuerst diese Aufteilungen.",
+      account_closed: "Das Konto ist geschlossen.",
+      payment_category: "Zahlungskategorien von Kreditkarten lassen sich nicht verknüpfen.",
+      not_a_tracking_account:
+        "Nur Konten, die nicht im Budget geführt werden, lassen sich verknüpfen.",
+    },
   },
   categories: {
     addGroup: "Gruppe hinzufügen",

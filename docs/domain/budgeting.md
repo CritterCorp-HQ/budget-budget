@@ -108,6 +108,30 @@ when a category is overspent with a card. Disabling removes the link; the catego
 unless it holds assignments, transactions or other references, in which case it stays as a
 regular category.
 
+### Debt categories
+
+A **debt category** ([ADR 0020](../adr/0020-debt-categories.md)) is a regular category linked to a
+tracking account such as a loan (category menu: "Mit Konto verknüpfen (Kredit)"). It is YNAB's way
+of budgeting for a loan payment, with one rule added: **every transaction in the category is a
+transfer to the linked account, and every transfer from an on-budget account to it is in the
+category.** So the payment lowers the loan balance and the category's available amount together
+and can't be forgotten on either side.
+
+- Entering a transaction in the category makes it a transfer to the loan (a matching opposite
+  booking in the loan account is linked, else the counterpart is created; a payee is dropped).
+  Entering a transfer to the loan puts it in the category; another category is refused, so is the
+  debt category together with another transfer target.
+- Turning the transfer back into a transaction (or retargeting it) takes the category away.
+- The category can't be part of a split and can't be deleted while linked; removing the link
+  leaves the transactions as they are.
+- Linking an existing category converts its transactions into transfers, in one step, and says
+  how many; it is refused while split lines use the category.
+- Only tracking accounts can be linked, one category per account. Budget math is the ordinary one
+  (ADR 0012): the on-budget half is categorized spending, the loan half never counts.
+- The category's **target** is the monthly payment: an ordinary monthly set-aside
+  (`needed = payment − assigned this month`), as YNAB's debt goal. The YNAB import maps `DEBT`
+  goals to it.
+
 ### Targets
 
 Targets (goals) are optional, one per category. They only compute how much **still needs to be

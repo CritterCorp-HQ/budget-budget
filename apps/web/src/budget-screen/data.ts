@@ -275,6 +275,31 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
       structure.mutate(() =>
         budgetApi.categories.starter.$post({ param: { budgetId }, json: { language } }),
       ),
+    /**
+     * Links the category to a tracking account (a loan, ADR 0020) or removes the link. Resolves to
+     * how many transactions were converted into transfers, or to the server's error code.
+     */
+    setDebtAccount: async (
+      categoryId: string,
+      accountId: string | null,
+    ): Promise<{ converted: number; adjusted: number } | { error: string }> => {
+      const res = await budgetApi.categories[":categoryId"]["debt-account"].$put({
+        param: { budgetId, categoryId },
+        json: { accountId },
+      });
+      if (!res.ok) {
+        const failure = (await res.json().catch(() => null)) as { error?: string } | null;
+        return { error: failure?.error ?? "error" };
+      }
+      const { converted, adjusted, ...list } = (await res.json()) as CategoryList & {
+        converted: number;
+        adjusted: number;
+      };
+      setCategories(list);
+      // Transactions, balances and the month summary changed with the conversion.
+      await queryClient.invalidateQueries({ queryKey: base(budgetId) });
+      return { converted, adjusted };
+    },
     /** Resolves to `null` on success, or the server's error code (e.g. `replacement_required`). */
     deleteCategory: async (categoryId: string, replacementId?: string): Promise<string | null> => {
       const res = await budgetApi.categories[":categoryId"].$delete({

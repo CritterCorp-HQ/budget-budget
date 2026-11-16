@@ -48,6 +48,7 @@ describe("listing categories", () => {
               sortOrder: 0,
               hidden: true,
               paymentAccountId: null,
+              debtAccountId: null,
             },
             {
               id: expect.any(String),
@@ -56,6 +57,7 @@ describe("listing categories", () => {
               sortOrder: 1,
               hidden: false,
               paymentAccountId: null,
+              debtAccountId: null,
             },
           ],
         },
@@ -72,6 +74,7 @@ describe("listing categories", () => {
               sortOrder: 0,
               hidden: false,
               paymentAccountId: null,
+              debtAccountId: null,
             },
           ],
         },

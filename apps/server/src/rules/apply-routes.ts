@@ -13,7 +13,9 @@ import type { Database } from "../db/client.ts";
 import { accounts, categories, payeeRules, payees, transactions } from "../db/schema.ts";
 import type { Transaction } from "../integrations/enable-banking/types.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { loadDebtLinks } from "../transactions/debt.ts";
 import { hasSplits } from "../transactions/splits.ts";
+import { linkTransfer } from "../transactions/transfers.ts";
 
 const body = z.object({
   scope: z.enum(["unreviewed", "all"]).default("unreviewed"),
@@ -38,7 +40,8 @@ export function ruleApplyRoutes({
   /**
    * The same outcome an import would produce today, restricted to `ruleId` when given. Approval
    * and the payee's remembered category are left alone; transfers, splits, starting balances and
-   * hand-entered transactions are not candidates; tracking accounts get no category.
+   * hand-entered transactions are not candidates; tracking accounts get no category. A rule
+   * that sets a debt category (ADR 0020) turns the transaction into a transfer to its account.
    */
   async function apply(
     budgetId: string,
@@ -93,10 +96,13 @@ export function ruleApplyRoutes({
         )
         .orderBy(asc(transactions.date), asc(transactions.id));
 
+      const debtLinks = await loadDebtLinks(tx, budgetId);
       const changes: {
         id: string;
         payeeId: string | null;
         categoryId: string | null;
+        /** The debt account the transaction becomes a transfer to. */
+        transferTo: string | null;
         row: (typeof rows)[number];
       }[] = [];
       let matched = 0;
@@ -107,9 +113,13 @@ export function ruleApplyRoutes({
         if (outcome.payeeId === null && outcome.categoryId === null) continue;
         matched++;
         const payeeId = outcome.payeeId ?? row.payeeId;
-        const categoryId = row.onBudget ? (outcome.categoryId ?? row.categoryId) : row.categoryId;
+        let categoryId = row.onBudget ? (outcome.categoryId ?? row.categoryId) : row.categoryId;
+        const debt = debtLinks.find((l) => l.categoryId === categoryId);
+        // A closed account can't take a transfer: the category stays as it was.
+        if (debt?.closed) categoryId = row.categoryId;
+        const transferTo = debt && !debt.closed ? debt.accountId : null;
         if (payeeId === row.payeeId && categoryId === row.categoryId) continue;
-        changes.push({ id: row.id, payeeId, categoryId, row });
+        changes.push({ id: row.id, payeeId, categoryId, transferTo, row });
       }
 
       if (!dryRun) {
@@ -118,6 +128,7 @@ export function ruleApplyRoutes({
             .update(transactions)
             .set({ payeeId: change.payeeId, categoryId: change.categoryId, updatedAt: new Date() })
             .where(eq(transactions.id, change.id));
+          if (change.transferTo) await linkTransfer(tx, budgetId, change.id, change.transferTo);
         }
       }
 

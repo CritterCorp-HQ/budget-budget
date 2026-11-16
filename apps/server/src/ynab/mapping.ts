@@ -58,7 +58,7 @@ export const ITEM_LEVELS = {
   scheduled_account_missing: "skipped",
   scheduled_transfer_unlinked: "adjusted",
   scheduled_due: "info",
-  goal_debt: "skipped",
+  debt_link_skipped: "info",
   goal_unsupported: "skipped",
   goal_incomplete: "skipped",
 } as const satisfies Record<string, ItemLevel>;
@@ -96,6 +96,8 @@ export interface PlanCategory {
   sortOrder: number;
   hidden: boolean;
   paymentAccountId: string | null;
+  /** The tracking account of a debt category (ADR 0020). */
+  debtAccountId: string | null;
 }
 export interface PlanPayee {
   id: string;
@@ -149,6 +151,7 @@ export interface ImportCounts {
   categoryGroups: number;
   categories: number;
   paymentCategories: number;
+  debtCategories: number;
   payees: number;
   assignments: number;
   transactions: number;
@@ -384,6 +387,7 @@ export function mapYnabBudget(src: YnabBudget, options: MapOptions): ImportPlan 
         sortOrder: categories.filter((x) => x.groupId === group.id).length,
         hidden: c.hidden,
         paymentAccountId,
+        debtAccountId: null,
       };
       categories.push(category);
       categoryOf.set(c.id, category.id);
@@ -653,6 +657,64 @@ export function mapYnabBudget(src: YnabBudget, options: MapOptions): ImportPlan 
       })
     : [];
 
+  // --- Debt categories (ADR 0020) ----------------------------------------------------------
+  // YNAB doesn't say which category belongs to which loan. A category with a debt goal is linked
+  // to a tracking account when the data already obeys the rules of the link: all its transactions
+  // are transfers to that one account (without any, an account of the same name), no split line
+  // uses it, and every transfer from an on-budget account to the account is in the category.
+  // Otherwise nothing is changed, and the report says why.
+  const planTransaction = new Map(transactions.map((t) => [t.id, t]));
+  const otherAccountOf = (t: PlanTransaction) =>
+    t.transferTransactionId
+      ? (planTransaction.get(t.transferTransactionId)?.accountId ?? null)
+      : null;
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const debtLinked = new Map<string, string>(); // account id -> category id
+  for (const category of categories) {
+    const info = categoryInfo.get(category.id);
+    if (info?.ynab.goal_type !== "DEBT" || category.paymentAccountId) continue;
+    const subject = `${info.groupName} · ${info.name}`;
+    const used = transactions.filter((t) => t.categoryId === category.id);
+    let reason: string | null = null;
+    let candidate: PlanAccount | undefined;
+    if (transactions.some((t) => t.splits.some((l) => l.categoryId === category.id))) {
+      reason = "split lines use the category";
+    } else if (used.length > 0) {
+      const others = new Set(used.map(otherAccountOf));
+      const [only] = others;
+      if (others.size !== 1 || !only) {
+        reason = "its transactions are not all transfers to one account";
+      } else candidate = accountById.get(only);
+    } else {
+      const named = accounts.filter(
+        (a) => !a.onBudget && a.name.toLowerCase() === category.name.toLowerCase(),
+      );
+      if (named.length === 1) candidate = named[0];
+      else reason = "no transaction and no account of the same name";
+    }
+    if (candidate && !reason) {
+      const account = candidate;
+      if (account.onBudget) reason = "the account is on budget";
+      else if (debtLinked.has(account.id)) reason = "the account has a debt category already";
+      else if (
+        transactions.some(
+          (t) =>
+            accountById.get(t.accountId)?.onBudget &&
+            otherAccountOf(t) === account.id &&
+            t.categoryId !== category.id,
+        )
+      ) {
+        reason = "transfers to the account are in other categories";
+      } else {
+        category.debtAccountId = account.id;
+        debtLinked.set(account.id, category.id);
+      }
+    }
+    if (reason) items.add("debt_link_skipped", subject, reason);
+  }
+  const debtOf = (categoryId: string | null) =>
+    categories.find((c) => c.id === categoryId)?.debtAccountId ?? null;
+
   // --- Targets -----------------------------------------------------------------------------
   const targets: PlanTarget[] = [];
   for (const [categoryId, info] of categoryInfo) {
@@ -734,6 +796,14 @@ export function mapYnabBudget(src: YnabBudget, options: MapOptions): ImportPlan 
       transfer = undefined;
     }
     let categoryId = mapCategory(s.category_id, subject);
+    // A debt category belongs to the transfer to its account, and the other way round (ADR 0020).
+    if (categoryId !== null && debtOf(categoryId) !== null && debtOf(categoryId) !== transfer?.id) {
+      items.add("category_dropped", subject);
+      categoryId = null;
+    }
+    if (transfer && account.onBudget && !transfer.onBudget && debtLinked.has(transfer.id)) {
+      categoryId = debtLinked.get(transfer.id) ?? categoryId;
+    }
     if (categoryId !== null) {
       const allowed = transfer
         ? transferCategoryAllowed(account.onBudget, transfer.onBudget)
@@ -764,6 +834,7 @@ export function mapYnabBudget(src: YnabBudget, options: MapOptions): ImportPlan 
     categoryGroups: groups.length,
     categories: categories.length,
     paymentCategories: categories.filter((c) => c.paymentAccountId).length,
+    debtCategories: debtLinked.size,
     payees: payees.length,
     assignments: assignments.length,
     transactions: transactions.length,

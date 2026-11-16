@@ -5,7 +5,7 @@
  * Every id that arrives in a request (account, category, payee, transaction) is looked up
  * *within the budget* — an id of another budget is indistinguishable from one that doesn't exist.
  */
-import { transferCategoryAllowed, validateSplit } from "@budget-budget/core";
+import { resolveDebt, transferCategoryAllowed, validateSplit } from "@budget-budget/core";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
@@ -15,6 +15,7 @@ import type { Database } from "../db/client.ts";
 import { accounts, categories, payees, transactionSplits, transactions } from "../db/schema.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { loadDebtLinks } from "./debt.ts";
 import { payeeByName, type Tx } from "./payees.ts";
 import {
   hasSplits,
@@ -317,16 +318,37 @@ export function transactionRoutes({
         const result = await db
           .transaction(async (tx) => {
             const splitInput = input.splits ?? [];
-            if (input.transferAccountId) {
+            // Debt categories (ADR 0020): the debt category makes it a transfer to its account,
+            // a transfer to a debt account takes the category.
+            let transferAccountId = input.transferAccountId ?? null;
+            let categoryId = input.categoryId ?? null;
+            const own = await loadAccount(tx, budgetId, input.accountId);
+            if (own?.onBudget) {
+              const links = await loadDebtLinks(tx, budgetId);
+              const resolved = resolveDebt(
+                {
+                  categoryId,
+                  categoryChanged: categoryId !== null,
+                  transferAccountId,
+                  transferChanged: transferAccountId !== null,
+                },
+                links,
+              );
+              if (!resolved.ok) {
+                return { failure: { error: resolved.error }, status: 400 as const };
+              }
+              ({ categoryId, transferAccountId } = resolved);
+            }
+            if (transferAccountId) {
               if (splitInput.length > 0) {
                 return { failure: { error: "split_not_allowed" as const }, status: 400 as const };
               }
               const { id } = await createTransfer(tx, budgetId, {
                 accountId: input.accountId,
-                targetAccountId: input.transferAccountId,
+                targetAccountId: transferAccountId,
                 date: input.date,
                 amount: input.amount,
-                categoryId: input.categoryId,
+                categoryId,
                 memo: input.memo,
                 cleared: input.cleared,
               });
@@ -334,7 +356,7 @@ export function transactionRoutes({
             }
             const checked = await checkReferences(tx, budgetId, {
               accountId: input.accountId,
-              categoryId: input.categoryId ?? null,
+              categoryId,
               payeeId: input.payeeId ?? null,
             });
             if (!checked.ok)
@@ -342,20 +364,19 @@ export function transactionRoutes({
             if (checked.accountClosed) {
               return { failure: { error: "account_closed" as const }, status: 409 as const };
             }
-            if (input.categoryId && !checked.accountOnBudget) {
+            if (categoryId && !checked.accountOnBudget) {
               return { failure: { error: "category_not_allowed" as const }, status: 400 as const };
             }
             let lines: ResolvedSplitLine[] = [];
             if (splitInput.length > 0) {
-              if (input.categoryId || !checked.accountOnBudget) {
+              if (categoryId || !checked.accountOnBudget) {
                 return { failure: { error: "split_not_allowed" as const }, status: 400 as const };
               }
               if (validateSplit(input.amount, splitInput) !== null) {
                 return { failure: { error: "splits_mismatch" as const }, status: 400 as const };
               }
               const resolved = await resolveSplitLines(tx, budgetId, splitInput);
-              if (!resolved.ok)
-                return { failure: invalidReference(resolved.field), status: 400 as const };
+              if (!resolved.ok) return { failure: resolved.failure, status: 400 as const };
               lines = resolved.lines;
             }
             const payeeId = input.payeeName
@@ -368,14 +389,14 @@ export function transactionRoutes({
                 date: input.date,
                 amount: input.amount,
                 payeeId,
-                categoryId: input.categoryId ?? null,
+                categoryId,
                 memo: input.memo || null,
                 cleared: input.cleared ? "cleared" : "uncleared",
               })
               .returning({ id: transactions.id });
             if (!created) throw new Error("transaction insert returned nothing");
             await replaceSplits(tx, created.id, lines);
-            await rememberCategory(tx, payeeId, input.categoryId ?? null);
+            await rememberCategory(tx, payeeId, categoryId);
             return { transaction: await mustGet(tx, budgetId, created.id) };
           })
           .catch(rejected);
@@ -395,7 +416,41 @@ export function transactionRoutes({
             const existing = await getTransaction(tx, budgetId, c.req.param("transactionId"));
             if (!existing) return { failure: notFound, status: 404 as const };
             const accountId = input.accountId ?? existing.accountId;
-            const target = input.transferAccountId;
+            let target = input.transferAccountId;
+            let categoryInput = input.categoryId;
+            // Debt categories (ADR 0020): naming the debt category makes the transaction a
+            // transfer to its account, a transfer to a debt account takes the category, and a
+            // kept debt category goes when the transfer does. A payee sent along with a
+            // transfer that only follows from the category is dropped, like linking does.
+            let derivedTransfer = false;
+            const own = await loadAccount(tx, budgetId, accountId);
+            if (own?.onBudget) {
+              const links = await loadDebtLinks(tx, budgetId);
+              const stored = existing.transferAccountId ?? null;
+              const wanted = target !== undefined ? target : stored;
+              const resolved = resolveDebt(
+                {
+                  categoryId:
+                    input.categoryId !== undefined ? input.categoryId : existing.categoryId,
+                  categoryChanged:
+                    input.categoryId !== undefined && input.categoryId !== existing.categoryId,
+                  transferAccountId: wanted,
+                  transferChanged: target !== undefined && target !== stored,
+                },
+                links,
+              );
+              if (!resolved.ok) {
+                return { failure: { error: resolved.error }, status: 400 as const };
+              }
+              if (resolved.transferAccountId !== wanted) {
+                target = resolved.transferAccountId;
+                derivedTransfer = input.transferAccountId === undefined;
+              }
+              // What the category would be anyway; only a change by the debt rules counts as input.
+              const baseline =
+                input.categoryId !== undefined ? input.categoryId : existing.categoryId;
+              if (resolved.categoryId !== baseline) categoryInput = resolved.categoryId;
+            }
             // Reconciled transactions only change amount, date, account, transfer or cleared state
             // when the user unlocked them (docs/domain/data-model.md#transactions). Unchanged
             // values (the form sends everything) don't count, and neither does cleared: true.
@@ -432,7 +487,7 @@ export function transactionRoutes({
             const keepsLink =
               wasTransfer && (target === undefined || target === existing.transferAccountId);
             const isTransfer = target !== undefined ? target !== null : wasTransfer;
-            if (isTransfer && (input.payeeId || input.payeeName)) {
+            if (isTransfer && (input.payeeId || input.payeeName) && !derivedTransfer) {
               return { failure: { error: "payee_not_allowed" as const }, status: 400 as const };
             }
             const payeeId = isTransfer
@@ -442,8 +497,7 @@ export function transactionRoutes({
                 : input.payeeId !== undefined
                   ? input.payeeId
                   : existing.payeeId;
-            let categoryId =
-              input.categoryId !== undefined ? input.categoryId : existing.categoryId;
+            let categoryId = categoryInput !== undefined ? categoryInput : existing.categoryId;
             // Split lines (ADR 0014): undefined keeps them, null or [] removes them.
             const wasSplit = (await loadSplits(tx, [existing.id])).has(existing.id);
             const newLines = input.splits === undefined ? undefined : (input.splits ?? []);
@@ -451,7 +505,7 @@ export function transactionRoutes({
             const amount = input.amount ?? existing.amount;
             let resolvedLines: ResolvedSplitLine[] | undefined;
             if (staysSplit) {
-              if (isTransfer || input.categoryId) {
+              if (isTransfer || categoryInput) {
                 return { failure: { error: "split_not_allowed" as const }, status: 400 as const };
               }
               // New amount, old lines: the lines would no longer add up.
@@ -463,8 +517,7 @@ export function transactionRoutes({
                   return { failure: { error: "splits_mismatch" as const }, status: 400 as const };
                 }
                 const resolved = await resolveSplitLines(tx, budgetId, newLines);
-                if (!resolved.ok)
-                  return { failure: invalidReference(resolved.field), status: 400 as const };
+                if (!resolved.ok) return { failure: resolved.failure, status: 400 as const };
                 resolvedLines = resolved.lines;
               }
               categoryId = null;
@@ -494,7 +547,7 @@ export function transactionRoutes({
                 return { failure: { error: "same_account" as const }, status: 400 as const };
               otherOnBudget = other.onBudget;
               if (!transferCategoryAllowed(checked.accountOnBudget, other.onBudget)) {
-                if (input.categoryId) {
+                if (categoryInput) {
                   return {
                     failure: { error: "category_not_allowed" as const },
                     status: 400 as const,
