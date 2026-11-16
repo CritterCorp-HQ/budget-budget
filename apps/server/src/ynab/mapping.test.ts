@@ -121,6 +121,16 @@ describe("categories", () => {
     expect(plan.categories.filter((c) => c.paymentAccountId)).toHaveLength(1);
   });
 
+  it("recognizes YNAB's internal group by its name when the flags are missing", () => {
+    const p = map((b) => {
+      for (const g of b.category_groups) if (g.id === "g-internal") g.internal = null;
+      for (const c of b.categories) if (c.category_group_id === "g-internal") c.internal = null;
+    });
+    expect(p.groups.map((g) => g.name)).not.toContain("Internal Master Category");
+    expect(p.categories.map((c) => c.name)).not.toContain("Uncategorized");
+    expect(tx(p, "t-start").categoryId).toBe(p.budget.incomeCategoryId);
+  });
+
   it("reports a category whose group is gone", () => {
     expect(items(plan, "category_without_group").map((i) => i.subject)).toEqual(["Ohne Gruppe"]);
   });

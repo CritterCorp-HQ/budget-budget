@@ -194,6 +194,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const STARTING_BALANCE = "starting balance";
 const PAYMENT_GROUP = /^credit card payments$/i;
 const INFLOW = /^inflow:|ready to assign/i;
+const INTERNAL_GROUP = /^internal master category$/i;
 const INFLOW_EXACT = /^inflow: ready to assign$/i;
 
 function assertDate(value: string, what: string): string {
@@ -345,7 +346,7 @@ export function mapYnabBudget(src: YnabBudget, options: MapOptions): ImportPlan 
   for (const g of activeGroups) {
     const list = categoriesByGroup.get(g.id) ?? [];
     const paymentGroup = isPaymentGroup(g.id);
-    if (g.internal && !paymentGroup) {
+    if ((g.internal || INTERNAL_GROUP.test(g.name.trim())) && !paymentGroup) {
       for (const c of list) {
         categoryOf.set(c.id, INFLOW.test(c.name.trim()) ? incomeCategoryId : null);
       }
