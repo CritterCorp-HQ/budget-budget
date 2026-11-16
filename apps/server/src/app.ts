@@ -28,6 +28,7 @@ import { scheduledTransactionRoutes } from "./scheduled/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
 import { targetRoutes } from "./targets/routes.ts";
 import { transactionRoutes } from "./transactions/routes.ts";
+import { ynabRoutes } from "./ynab/routes.ts";
 
 export interface AppDeps {
   db: Database;
@@ -188,6 +189,7 @@ export function createApi({
       // Full paths inside: /budgets/:budgetId/bank/connections… and /bank/callback.
       .route("/", bankConnectionRoutes({ db, appUrl, secrets, fetch, importer: bankImporter, mw }))
       .route("/budgets", syncRoutes({ db, importer: bankImporter, mw }))
+      .route("/ynab", ynabRoutes({ db, fetch, today, mw }))
   );
 }
 
