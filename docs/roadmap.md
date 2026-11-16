@@ -60,6 +60,17 @@ Further:
 - [ ] YNAB import (migrate existing budget)
 - [ ] Published Docker image (GHCR), versioned releases
 
+## Backlog (owner's priorities)
+
+Found by the owner while testing M3. Priority 1 = as soon as possible … 5 = nice for the future.
+
+- **[1]** **Quick budgeting by target:** on a category, a group or the whole budget, assign exactly what's needed to meet the targets
+- **[2]** **Quicker budgeting by history:** on a category, a group or the whole budget, assign the average of the last 3 months / of all time, of what was assigned / spent (four options)
+- **[2]** **Target in the UI instead of the name:** the owner used to write the need into the category name ("Grundsteuer - 150,31€/Quartal"); with a target defined, the UI shows amount and period itself
+- **[2]** **Emoji per category** used as its icon (so far part of the category name)
+- **[3]** **Debt targets** (YNAB's debt goals, not imported so far): a category linked to an account; every transaction in that category is always a transfer to that account
+- **[4]** **AI integration** — MCP server, an API inside the app or something else; to be specified
+
 ## Later
 
 - OIDC login
