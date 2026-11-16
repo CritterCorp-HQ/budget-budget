@@ -213,12 +213,27 @@ be empty; move or delete its categories first.
 
 `sort_order` is rewritten for all siblings by the `order` endpoints (the client sends the full
 list); new items are appended. The UI reorders by drag and drop (a handle per row; groups, and
-categories within and between groups). Moving a category to another group at a given spot is one
+categories within and between groups) once the budget is in edit mode (see below). Moving a category to another group at a given spot is one
 atomic call: `PATCH categories/:id` with `{ groupId, position }` inserts it at the index among the
 target group's categories (hidden ones count) and renumbers that group. The row menu keeps
 "move to group" (appends) as a non-drag fallback. The income category is not part of any list and
 can't be dragged. Drops are optimistic; a failure restores the old order, a stale list (409
 `order_mismatch`) reloads the server's.
+
+### Budget screen layout
+
+Looking things up and moving money matter more than restructuring, so structure tools sit behind
+an edit mode, toggled by "Budget bearbeiten" below the table (editors only):
+
+- Edit mode (all screen sizes) shows the drag handles, turns group and category names into
+  always-open inputs (Enter saves and jumps to the next, leaving saves, Escape reverts), offers
+  "add group", and hides the targets. Outside it these tools are absent.
+- Groups collapse (chevron or tap on the name); the state is per view and not stored.
+- Narrow screens (below Mantine's `sm`, 48em) show a compact list instead of the wide table: name
+  and target progress on the left, available (large) and the month's activity (small) on the
+  right. There is no inline assigned field; tapping the name opens a dialog to set the assigned
+  amount. Tapping the available amount still opens the move form, and the row menu only shows in
+  edit mode. Wide screens keep the table with the inline assigned field and always show the menu.
 
 ## Other budgeting methods
 

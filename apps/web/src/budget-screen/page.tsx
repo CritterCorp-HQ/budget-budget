@@ -28,14 +28,19 @@ import {
   Text,
   Title,
   Tooltip,
+  UnstyledButton,
 } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import {
   IconAlertTriangle,
+  IconCheck,
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconCreditCard,
   IconGripVertical,
   IconInfoCircle,
+  IconPencil,
   IconPlus,
   IconTarget,
 } from "@tabler/icons-react";
@@ -48,6 +53,7 @@ import { useFormat } from "../i18n/format.ts";
 import { toReviewCountQuery } from "../routes/accounts/queries.ts";
 import { BankAttentionBanner } from "../routes/bank/attention-banner.tsx";
 import { useBudgetId, useCurrentBudget } from "../routes/budgets.tsx";
+import { AssignDialog } from "./assign-dialog.tsx";
 import { AssignedInput } from "./assigned-input.tsx";
 import {
   type CategoryGroup,
@@ -59,7 +65,13 @@ import {
   parseMonthParam,
   useBudgetActions,
 } from "./data.ts";
-import { DeleteCategoryDialog, DeleteGroupDialog, InlineName, MoveForm } from "./dialogs.tsx";
+import {
+  DeleteCategoryDialog,
+  DeleteGroupDialog,
+  InlineName,
+  MoveForm,
+  NameInput,
+} from "./dialogs.tsx";
 import {
   applyLayout,
   arrayMove,
@@ -75,12 +87,23 @@ import { TargetIndicator } from "./target-indicator.tsx";
 import { useTargetActions } from "./targets.ts";
 
 type Actions = ReturnType<typeof useBudgetActions>;
-type Editing = { kind: "group" | "category"; id: string } | null;
 type Adding = { kind: "group" } | { kind: "category"; groupId: string } | null;
 /** What a category row can do with its target (docs/domain/budgeting.md#targets). */
 type TargetHandlers = {
   edit: (category: { id: string; name: string }) => void;
   assignNeeded: (categoryId: string) => void;
+};
+
+/** How the table is presented: narrow screens get a compact list, the edit mode reveals the tools. */
+type View = {
+  /** Narrow screen: name and target on the left, available and activity on the right. */
+  mobile: boolean;
+  /** Reordering, renaming in place and the row menus; targets are hidden meanwhile. */
+  editMode: boolean;
+  collapsed: ReadonlySet<string>;
+  toggleCollapsed: (groupId: string) => void;
+  /** Tap on a category name (narrow screen): open the assign dialog. */
+  askAssign: (category: { id: string; name: string }) => void;
 };
 
 /** The budget screen: the home screen of the app (docs/vision.md, principle 2). */
@@ -107,7 +130,10 @@ export function BudgetOverviewPage() {
   const targetActions = useTargetActions(budgetId, month);
   const [targetFor, setTargetFor] = useState<{ id: string; name: string } | null>(null);
   const [showHidden, setShowHidden] = useState(false);
-  const [editing, setEditing] = useState<Editing>(null);
+  const mobile = useMediaQuery("(max-width: 47.99em)", false, { getInitialValueInEffect: false });
+  const [editMode, setEditMode] = useState(false);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [assignFor, setAssignFor] = useState<{ id: string; name: string } | null>(null);
   const [adding, setAdding] = useState<Adding>(null);
   const [deletingCategory, setDeletingCategory] = useState<{ id: string; name: string } | null>(
     null,
@@ -134,6 +160,19 @@ export function BudgetOverviewPage() {
 
   const ready = summary.readyToAssign;
   const overspentCount = Object.values(summary.categories).filter((c) => c.available < 0).length;
+  const toggleCollapsed = (groupId: string) =>
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(groupId)) next.add(groupId);
+      return next;
+    });
+  const view: View = {
+    mobile,
+    editMode: canEdit && editMode,
+    collapsed,
+    toggleCollapsed,
+    askAssign: canEdit ? setAssignFor : () => {},
+  };
   const hasHidden = list.groups.some((g) => g.hidden || g.categories.some((c) => c.hidden));
 
   return (
@@ -268,8 +307,7 @@ export function BudgetOverviewPage() {
           canEdit={canEdit}
           showHidden={showHidden}
           actions={actions}
-          editing={editing}
-          setEditing={setEditing}
+          view={view}
           adding={adding}
           setAdding={setAdding}
           askDeleteCategory={setDeletingCategory}
@@ -281,16 +319,29 @@ export function BudgetOverviewPage() {
         />
       )}
 
-      {canEdit && list.groups.length > 0 && adding?.kind !== "group" && (
-        <Group>
+      {canEdit && list.groups.length > 0 && (
+        <Group justify="space-between">
           <Button
-            variant="subtle"
+            variant={view.editMode ? "filled" : "light"}
             size="xs"
-            leftSection={<IconPlus size={14} />}
-            onClick={() => setAdding({ kind: "group" })}
+            leftSection={view.editMode ? <IconCheck size={14} /> : <IconPencil size={14} />}
+            onClick={() => {
+              setEditMode(!editMode);
+              setAdding(null);
+            }}
           >
-            {t("categories.addGroup")}
+            {view.editMode ? t("budgetScreen.editDone") : t("budgetScreen.edit")}
           </Button>
+          {view.editMode && adding?.kind !== "group" && (
+            <Button
+              variant="subtle"
+              size="xs"
+              leftSection={<IconPlus size={14} />}
+              onClick={() => setAdding({ kind: "group" })}
+            >
+              {t("categories.addGroup")}
+            </Button>
+          )}
         </Group>
       )}
 
@@ -299,6 +350,13 @@ export function BudgetOverviewPage() {
         list={list}
         onDelete={actions.deleteCategory}
         onClose={() => setDeletingCategory(null)}
+      />
+      <AssignDialog
+        category={assignFor}
+        assigned={(assignFor && summary.categories[assignFor.id]?.assigned) || 0}
+        currency={currency}
+        onSave={actions.assign}
+        onClose={() => setAssignFor(null)}
       />
       <TargetDialog
         category={targetFor}
@@ -318,12 +376,22 @@ export function BudgetOverviewPage() {
 }
 
 /** Colors an amount: overspent red and bold, a positive balance teal. */
-function Amount({ value, money, signal }: { value: number; money: string; signal?: boolean }) {
+function Amount({
+  value,
+  money,
+  signal,
+  size = "sm",
+}: {
+  value: number;
+  money: string;
+  signal?: boolean;
+  size?: string;
+}) {
   const negative = value < 0;
   return (
     <Text
       component="span"
-      size="sm"
+      size={size}
       {...(negative && signal && { fw: 700 })}
       {...(signal && negative && { c: "red" })}
       {...(signal && value > 0 && { c: "teal" })}
@@ -331,6 +399,38 @@ function Amount({ value, money, signal }: { value: number; money: string; signal
     >
       {money}
     </Text>
+  );
+}
+
+/** Columns of the budget table: the narrow list has two (plus the menu in the edit mode). */
+function columnCount(view: View, canEdit: boolean) {
+  if (!view.mobile) return 5;
+  return view.editMode && canEdit ? 3 : 2;
+}
+
+/** Whether rows get their "…" menu: always on wide screens, in the edit mode on narrow ones. */
+const hasMenu = (view: View, canEdit: boolean) => canEdit && (!view.mobile || view.editMode);
+
+/** Available (large) with the month's activity below, the right half of a narrow row. */
+function AvailableStack({
+  available,
+  activity,
+  money,
+  children,
+}: {
+  available: number;
+  activity: number;
+  money: (amount: number) => string;
+  /** Replaces the plain available amount (it opens the move form). */
+  children?: ReactNode;
+}) {
+  return (
+    <Stack gap={0} align="flex-end">
+      {children ?? <Amount value={available} money={money(available)} signal size="lg" />}
+      <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
+        {money(activity)}
+      </Text>
+    </Stack>
   );
 }
 
@@ -343,8 +443,7 @@ function GroupRows({
   canEdit,
   showHidden,
   actions,
-  editing,
-  setEditing,
+  view,
   adding,
   setAdding,
   askDeleteCategory,
@@ -359,8 +458,7 @@ function GroupRows({
   canEdit: boolean;
   showHidden: boolean;
   actions: Actions;
-  editing: Editing;
-  setEditing: (e: Editing) => void;
+  view: View;
   adding: Adding;
   setAdding: (a: Adding) => void;
   askDeleteCategory: (c: { id: string; name: string }) => void;
@@ -380,8 +478,12 @@ function GroupRows({
     totals.activity += row.activity;
     totals.available += row.available;
   }
-  const sortable = useSortableItem(group.id, "group", !canEdit);
-  const visibleCategories = group.categories.filter((c) => showHidden || !c.hidden);
+  const editMode = canEdit && view.editMode;
+  const menu = hasMenu(view, canEdit);
+  const cols = columnCount(view, canEdit);
+  const open = !view.collapsed.has(group.id);
+  const sortable = useSortableItem(group.id, "group", !editMode);
+  const visibleCategories = open ? group.categories.filter((c) => showHidden || !c.hidden) : [];
   const otherGroups = groups.filter((g) => g.id !== group.id);
 
   return (
@@ -390,56 +492,79 @@ function GroupRows({
         <Table.Td>
           <NameCell
             handle={
-              canEdit && (
-                <DragHandle
-                  handle={sortable.handle}
-                  label={t("dnd.handle", { name: group.name })}
-                  tabStop={false}
-                />
-              )
+              <>
+                {editMode && (
+                  <DragHandle
+                    handle={sortable.handle}
+                    label={t("dnd.handle", { name: group.name })}
+                    tabStop={false}
+                  />
+                )}
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size={28}
+                  aria-label={t(open ? "budgetScreen.collapse" : "budgetScreen.expand", {
+                    name: group.name,
+                  })}
+                  aria-expanded={open}
+                  onClick={() => view.toggleCollapsed(group.id)}
+                >
+                  <IconChevronDown
+                    size={16}
+                    style={{ transform: open ? undefined : "rotate(-90deg)" }}
+                  />
+                </ActionIcon>
+              </>
             }
           >
-            {editing?.kind === "group" && editing.id === group.id ? (
-              <InlineName
-                initial={group.name}
+            {editMode ? (
+              <NameInput
+                key={group.name}
+                value={group.name}
                 label={t("categories.groupName")}
-                onSubmit={(name) => {
-                  actions.renameGroup(group.id, name);
-                  setEditing(null);
-                }}
-                onCancel={() => setEditing(null)}
+                onSubmit={(name) => actions.renameGroup(group.id, name)}
               />
             ) : (
-              <Text fw={700} size="sm">
-                {group.name}
-              </Text>
+              <UnstyledButton onClick={() => view.toggleCollapsed(group.id)} tabIndex={-1}>
+                <Text fw={700} size="sm">
+                  {group.name}
+                </Text>
+              </UnstyledButton>
             )}
           </NameCell>
         </Table.Td>
-        <Table.Td ta="right">
-          <Text size="sm" fw={600} component="span">
-            {money(totals.assigned)}
-          </Text>
-        </Table.Td>
-        <Table.Td ta="right" visibleFrom="sm">
-          <Text size="sm" fw={600} component="span">
-            {money(totals.activity)}
-          </Text>
-        </Table.Td>
-        <Table.Td ta="right">
-          <Amount value={totals.available} money={money(totals.available)} signal />
-        </Table.Td>
-        <Table.Td>
-          {canEdit && (
+        {view.mobile ? (
+          <Table.Td ta="right">
+            <AvailableStack available={totals.available} activity={totals.activity} money={money}>
+              <Amount value={totals.available} money={money(totals.available)} signal size="md" />
+            </AvailableStack>
+          </Table.Td>
+        ) : (
+          <>
+            <Table.Td ta="right">
+              <Text size="sm" fw={600} component="span">
+                {money(totals.assigned)}
+              </Text>
+            </Table.Td>
+            <Table.Td ta="right">
+              <Text size="sm" fw={600} component="span">
+                {money(totals.activity)}
+              </Text>
+            </Table.Td>
+            <Table.Td ta="right">
+              <Amount value={totals.available} money={money(totals.available)} signal />
+            </Table.Td>
+          </>
+        )}
+        {menu && (
+          <Table.Td>
             <RowMenu label={group.name}>
               <Menu.Item
                 leftSection={<IconPlus size={14} />}
                 onClick={() => setAdding({ kind: "category", groupId: group.id })}
               >
                 {t("categories.addCategory")}
-              </Menu.Item>
-              <Menu.Item onClick={() => setEditing({ kind: "group", id: group.id })}>
-                {t("categories.rename")}
               </Menu.Item>
               <Menu.Item onClick={() => actions.hideGroup(group.id, !group.hidden)}>
                 {group.hidden ? t("categories.unhide") : t("categories.hide")}
@@ -460,8 +585,8 @@ function GroupRows({
                 </Box>
               </Tooltip>
             </RowMenu>
-          )}
-        </Table.Td>
+          </Table.Td>
+        )}
       </Table.Tr>
 
       <SortableContext
@@ -475,11 +600,56 @@ function GroupRows({
             available: 0,
             target: null,
           };
+          const availableAmount = (
+            <Amount
+              value={row.available}
+              money={money(row.available)}
+              signal
+              size={view.mobile ? "lg" : "sm"}
+            />
+          );
+          const availableCell = canEdit ? (
+            <Popover
+              opened={moveFor === category.id}
+              onChange={(isOpen) => setMoveFor(isOpen ? category.id : null)}
+              position="bottom-end"
+              withinPortal
+              trapFocus
+            >
+              <Popover.Target>
+                <Anchor
+                  component="button"
+                  type="button"
+                  underline="hover"
+                  tabIndex={-1}
+                  aria-label={t("budgetScreen.move.open", { name: category.name })}
+                  onClick={() => setMoveFor(moveFor === category.id ? null : category.id)}
+                >
+                  {availableAmount}
+                </Anchor>
+              </Popover.Target>
+              <Popover.Dropdown>
+                <MoveForm
+                  categoryId={category.id}
+                  name={category.name}
+                  available={row.available}
+                  currency={currency}
+                  list={list}
+                  busy={false}
+                  onSubmit={actions.move}
+                  onClose={() => setMoveFor(null)}
+                />
+              </Popover.Dropdown>
+            </Popover>
+          ) : (
+            availableAmount
+          );
+          const name = <Text size="sm">{category.name}</Text>;
           return (
             <SortableTr
               key={category.id}
               id={category.id}
-              disabled={!canEdit}
+              disabled={!editMode}
               opacity={category.hidden || group.hidden ? 0.6 : 1}
             >
               {(handle) => (
@@ -487,7 +657,7 @@ function GroupRows({
                   <Table.Td pl="xs">
                     <NameCell
                       handle={
-                        canEdit && (
+                        editMode && (
                           <DragHandle
                             handle={handle}
                             label={t("dnd.handle", { name: category.name })}
@@ -496,19 +666,27 @@ function GroupRows({
                         )
                       }
                     >
-                      {editing?.kind === "category" && editing.id === category.id ? (
-                        <InlineName
-                          initial={category.name}
+                      {editMode ? (
+                        <NameInput
+                          key={category.name}
+                          value={category.name}
                           label={t("categories.categoryName")}
-                          onSubmit={(name) => {
-                            actions.renameCategory(category.id, name);
-                            setEditing(null);
-                          }}
-                          onCancel={() => setEditing(null)}
+                          onSubmit={(next) => actions.renameCategory(category.id, next)}
                         />
                       ) : (
                         <>
-                          <Text size="sm">{category.name}</Text>
+                          {view.mobile && canEdit ? (
+                            <UnstyledButton
+                              onClick={() =>
+                                view.askAssign({ id: category.id, name: category.name })
+                              }
+                              aria-label={t("budgetScreen.assignedFor", { name: category.name })}
+                            >
+                              {name}
+                            </UnstyledButton>
+                          ) : (
+                            name
+                          )}
                           {category.paymentAccountId && (
                             <Tooltip
                               label={t("budgetScreen.paymentCategoryHint")}
@@ -529,67 +707,39 @@ function GroupRows({
                       )}
                     </NameCell>
                   </Table.Td>
-                  <Table.Td ta="right">
-                    {canEdit ? (
-                      <AssignedInput
-                        value={row.assigned}
-                        currency={currency}
-                        label={t("budgetScreen.assignedFor", { name: category.name })}
-                        onCommit={(amount) => actions.assign(category.id, amount)}
-                      />
-                    ) : (
-                      <Amount value={row.assigned} money={money(row.assigned)} />
-                    )}
-                  </Table.Td>
-                  <Table.Td ta="right" visibleFrom="sm">
-                    <Amount value={row.activity} money={money(row.activity)} />
-                  </Table.Td>
-                  <Table.Td ta="right">
-                    {canEdit ? (
-                      <Popover
-                        opened={moveFor === category.id}
-                        onChange={(open) => setMoveFor(open ? category.id : null)}
-                        position="bottom-end"
-                        withinPortal
-                        trapFocus
+                  {view.mobile ? (
+                    <Table.Td ta="right">
+                      <AvailableStack
+                        available={row.available}
+                        activity={row.activity}
+                        money={money}
                       >
-                        <Popover.Target>
-                          <Anchor
-                            component="button"
-                            type="button"
-                            underline="hover"
-                            tabIndex={-1}
-                            aria-label={t("budgetScreen.move.open", { name: category.name })}
-                            onClick={() => setMoveFor(moveFor === category.id ? null : category.id)}
-                          >
-                            <Amount value={row.available} money={money(row.available)} signal />
-                          </Anchor>
-                        </Popover.Target>
-                        <Popover.Dropdown>
-                          <MoveForm
-                            categoryId={category.id}
-                            name={category.name}
-                            available={row.available}
+                        {availableCell}
+                      </AvailableStack>
+                    </Table.Td>
+                  ) : (
+                    <>
+                      <Table.Td ta="right">
+                        {canEdit ? (
+                          <AssignedInput
+                            value={row.assigned}
                             currency={currency}
-                            list={list}
-                            busy={false}
-                            onSubmit={actions.move}
-                            onClose={() => setMoveFor(null)}
+                            label={t("budgetScreen.assignedFor", { name: category.name })}
+                            onCommit={(amount) => actions.assign(category.id, amount)}
                           />
-                        </Popover.Dropdown>
-                      </Popover>
-                    ) : (
-                      <Amount value={row.available} money={money(row.available)} signal />
-                    )}
-                  </Table.Td>
-                  <Table.Td>
-                    {canEdit && (
+                        ) : (
+                          <Amount value={row.assigned} money={money(row.assigned)} />
+                        )}
+                      </Table.Td>
+                      <Table.Td ta="right">
+                        <Amount value={row.activity} money={money(row.activity)} />
+                      </Table.Td>
+                      <Table.Td ta="right">{availableCell}</Table.Td>
+                    </>
+                  )}
+                  {menu && (
+                    <Table.Td>
                       <RowMenu label={category.name}>
-                        <Menu.Item
-                          onClick={() => setEditing({ kind: "category", id: category.id })}
-                        >
-                          {t("categories.rename")}
-                        </Menu.Item>
                         <Menu.Item
                           onClick={() => targets.edit({ id: category.id, name: category.name })}
                         >
@@ -633,8 +783,8 @@ function GroupRows({
                           </Menu.Item>
                         )}
                       </RowMenu>
-                    )}
-                  </Table.Td>
+                    </Table.Td>
+                  )}
                 </>
               )}
             </SortableTr>
@@ -642,9 +792,9 @@ function GroupRows({
         })}
       </SortableContext>
 
-      {adding?.kind === "category" && adding.groupId === group.id && (
+      {open && adding?.kind === "category" && adding.groupId === group.id && (
         <Table.Tr>
-          <Table.Td colSpan={5} pl="lg">
+          <Table.Td colSpan={cols} pl="lg">
             <InlineName
               label={t("categories.categoryName")}
               onSubmit={(name) => {
@@ -716,8 +866,7 @@ function CategoryTable({
   canEdit,
   showHidden,
   actions,
-  editing,
-  setEditing,
+  view,
   adding,
   setAdding,
   askDeleteCategory,
@@ -730,8 +879,7 @@ function CategoryTable({
   canEdit: boolean;
   showHidden: boolean;
   actions: Actions;
-  editing: Editing;
-  setEditing: (e: Editing) => void;
+  view: View;
   adding: Adding;
   setAdding: (a: Adding) => void;
   askDeleteCategory: (c: { id: string; name: string }) => void;
@@ -829,62 +977,63 @@ function CategoryTable({
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <Table.ScrollContainer minWidth={380}>
-        <Table verticalSpacing={6} highlightOnHover={false} stickyHeader>
-          <Table.Thead>
+      <Table verticalSpacing={6} highlightOnHover={false} stickyHeader>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>{t("budgetScreen.category")}</Table.Th>
+            {view.mobile ? (
+              <Table.Th ta="right">{t("budgetScreen.availableActivity")}</Table.Th>
+            ) : (
+              <>
+                <Table.Th ta="right">{t("budgetScreen.assigned")}</Table.Th>
+                <Table.Th ta="right">{t("budgetScreen.activity")}</Table.Th>
+                <Table.Th ta="right">{t("budgetScreen.available")}</Table.Th>
+              </>
+            )}
+            {hasMenu(view, canEdit) && <Table.Th w={36} />}
+          </Table.Tr>
+        </Table.Thead>
+        <SortableContext
+          items={visibleGroups.map((g) => g.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          {visibleGroups.map((group) => (
+            <GroupRows
+              key={group.id}
+              group={group}
+              groups={shown.groups}
+              list={list}
+              summary={summary}
+              currency={currency}
+              canEdit={canEdit}
+              showHidden={showHidden}
+              actions={actions}
+              view={view}
+              adding={adding}
+              setAdding={setAdding}
+              askDeleteCategory={askDeleteCategory}
+              askDeleteGroup={askDeleteGroup}
+              targets={targets}
+            />
+          ))}
+        </SortableContext>
+        {adding?.kind === "group" && (
+          <Table.Tbody>
             <Table.Tr>
-              <Table.Th>{t("budgetScreen.category")}</Table.Th>
-              <Table.Th ta="right">{t("budgetScreen.assigned")}</Table.Th>
-              <Table.Th ta="right" visibleFrom="sm">
-                {t("budgetScreen.activity")}
-              </Table.Th>
-              <Table.Th ta="right">{t("budgetScreen.available")}</Table.Th>
-              <Table.Th w={36} />
+              <Table.Td colSpan={columnCount(view, canEdit)}>
+                <InlineName
+                  label={t("categories.groupName")}
+                  onSubmit={(name) => {
+                    actions.addGroup(name);
+                    setAdding(null);
+                  }}
+                  onCancel={() => setAdding(null)}
+                />
+              </Table.Td>
             </Table.Tr>
-          </Table.Thead>
-          <SortableContext
-            items={visibleGroups.map((g) => g.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            {visibleGroups.map((group) => (
-              <GroupRows
-                key={group.id}
-                group={group}
-                groups={shown.groups}
-                list={list}
-                summary={summary}
-                currency={currency}
-                canEdit={canEdit}
-                showHidden={showHidden}
-                actions={actions}
-                editing={editing}
-                setEditing={setEditing}
-                adding={adding}
-                setAdding={setAdding}
-                askDeleteCategory={askDeleteCategory}
-                askDeleteGroup={askDeleteGroup}
-                targets={targets}
-              />
-            ))}
-          </SortableContext>
-          {adding?.kind === "group" && (
-            <Table.Tbody>
-              <Table.Tr>
-                <Table.Td colSpan={5}>
-                  <InlineName
-                    label={t("categories.groupName")}
-                    onSubmit={(name) => {
-                      actions.addGroup(name);
-                      setAdding(null);
-                    }}
-                    onCancel={() => setAdding(null)}
-                  />
-                </Table.Td>
-              </Table.Tr>
-            </Table.Tbody>
-          )}
-        </Table>
-      </Table.ScrollContainer>
+          </Table.Tbody>
+        )}
+      </Table>
       <DragOverlay>
         {activeGroup || activeCategory ? (
           <Paper withBorder shadow="md" radius="sm" p="xs">

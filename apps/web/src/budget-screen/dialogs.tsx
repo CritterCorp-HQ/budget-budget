@@ -57,6 +57,54 @@ export function InlineName({
   );
 }
 
+/**
+ * Always-open name field of the edit mode, for renaming many rows quickly: Enter saves and jumps
+ * to the next name, leaving the field saves, Escape reverts.
+ */
+export function NameInput({
+  value,
+  label,
+  onSubmit,
+}: {
+  value: string;
+  label: string;
+  onSubmit: (name: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const reverted = useRef(false);
+  const commit = () => {
+    const name = draft.trim();
+    if (reverted.current || name === "" || name === value) {
+      reverted.current = false;
+      setDraft(value);
+    } else onSubmit(name);
+  };
+  return (
+    <TextInput
+      data-name-input
+      size="xs"
+      aria-label={label}
+      maxLength={100}
+      value={draft}
+      onChange={(e) => setDraft(e.currentTarget.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          reverted.current = true;
+          e.currentTarget.blur();
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          const inputs = [...document.querySelectorAll<HTMLInputElement>("input[data-name-input]")];
+          const next = inputs[inputs.indexOf(e.currentTarget) + 1];
+          if (next) next.focus();
+          else e.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
 /** Select data: Ready to Assign (optional) followed by the categories, grouped. */
 export function categoryOptions(
   list: CategoryList,

@@ -517,6 +517,14 @@ export const en: Translation = {
       "Sum of all accounts, including investment and closed accounts, at the end of each month. Accounts in the red count as debts.",
   },
   budgetScreen: {
+    edit: "Edit budget",
+    editDone: "Done",
+    collapse: "Collapse group “{{name}}”",
+    expand: "Expand group “{{name}}”",
+    availableActivity: "Available / Activity",
+    assignTitle: "Assign: {{name}}",
+    assignHint: "The amount assigned to this category for this month.",
+    assignSave: "Save",
     paymentCategory: "Payment category",
     paymentCategoryHint:
       "Credit card payment: collects what was spent with the card. Assign money to cover the statement.",
@@ -607,7 +615,6 @@ export const en: Translation = {
     groupName: "Group name",
     categoryName: "Category name",
     actions: "Actions for {{name}}",
-    rename: "Rename",
     hide: "Hide",
     unhide: "Unhide",
     moveToGroup: "Move to group",
