@@ -15,9 +15,9 @@ doesn't tempt anyone to treat targets as money.
 - **One current definition per category**: table `category_targets` with `category_id` as primary
   key (`ON DELETE CASCADE`), `type` (`balance`, `balance_by_date`, `set_aside`, `refill`), `amount`
   (> 0, minor units), `target_month` (`balance_by_date`, first day of the month), `period_unit`
-  (`weeks`/`months`/`years`; always `months` for refill), `period_count` (≥ 1) and `due_date`
-  (`set_aside`: next due date; `refill`: a date in the first month of a period, the UI stores the
-  first of the month). A check constraint ties the nullable columns to the type, so no row can be
+  (`weeks`/`months`/`years`; `weeks` or `months` for refill), `period_count` (≥ 1) and `due_date`
+  (`set_aside`: next due date; `refill` in months: a date in the first month of a period, the UI
+  stores the first of the month; `refill` in weeks: a refill date). A check constraint ties the nullable columns to the type, so no row can be
   half-filled. Columns instead of a JSON blob: the shape is small, fixed and checkable.
 - **No history.** Changing or removing a target recomputes `needed` and progress of **past months**
   too, since they are derived from the current definition and the recorded assignments. That is
@@ -41,7 +41,13 @@ doesn't tempt anyone to treat targets as money.
   - Balance by date uses the whole remaining months including the current one, at least 1 (a past
     target month asks for everything at once). Balance has no monthly need; `funded` means
     balance reached.
-  - A refill period is "every N months counted from the month of `due_date`", also backwards.
+  - A monthly refill period is "every N months counted from the month of `due_date`", also
+    backwards.
+  - **Amendment: weekly refill.** Refill also takes `weeks` (YNAB's weekly "refill up to" goals;
+    migration 0012 relaxes the check constraint). The category has to hold `amount` for every
+    refill date of the month, counted like the due dates of a weekly set-aside, so
+    `needed = amount × dates − start` (a month without a date needs nothing); progress is
+    `available ÷ (amount × dates)`, null without a date.
 - **API**: `PUT/DELETE /api/budgets/:budgetId/categories/:categoryId/target` (editor; validated per
   type with zod; the income category and foreign categories are 404) and
   `POST …/months/:month/assign-needed` (`{ categoryIds? }`). Reading is part of the month summary

@@ -66,7 +66,13 @@ export async function listTargets(
         });
         break;
       case "refill":
-        targets.set(row.categoryId, { type: "refill", amount, count, due });
+        targets.set(row.categoryId, {
+          type: "refill",
+          amount,
+          unit: row.periodUnit === "weeks" ? "weeks" : "months",
+          count,
+          due,
+        });
         break;
     }
   }

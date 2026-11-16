@@ -9,8 +9,8 @@
  * | MF (monthly funding)                        | set aside, every month                           |
  * | NEED, "set aside" (needs whole amount)      | set aside, every cadence                         |
  * | NEED, "refill up to"                        | refill, every cadence (months; years x 12)       |
+ * | NEED, weekly "refill up to"                 | refill, every N weeks (due: target date/weekday) |
  * | NEED without repetition (cadence 0)         | balance by date (month of the due date)          |
- * | NEED, weekly "refill up to"                 | skipped (refill is monthly only)                 |
  * | DEBT, unknown types, no amount or due date  | skipped                                          |
  */
 import { addDays } from "@budget-budget/core";
@@ -25,7 +25,7 @@ export type PlanTargetDefinition =
       count: number;
       due: string;
     }
-  | { type: "refill"; amount: number; count: number; due: string };
+  | { type: "refill"; amount: number; unit: "weeks" | "months"; count: number; due: string };
 
 export type GoalResult =
   | { ok: true; target: PlanTargetDefinition }
@@ -147,15 +147,29 @@ export function mapGoal(goal: GoalInput, amount: number | null, today: string): 
     return { ok: true, target: { type: "set_aside", amount, unit: p.unit, count: p.count, due } };
   }
 
-  // Refill: monthly periods only.
   if (p.unit === "weeks") {
-    return { ok: false, code: "goal_unsupported", detail: "weekly refill goals" };
+    if (p.count > MAX_SET_ASIDE_COUNT) {
+      return { ok: false, code: "goal_unsupported", detail: "period too long" };
+    }
+    let due = targetDate;
+    if (!due && goal.goal_day !== null && goal.goal_day !== undefined) {
+      due = nextWeekday(today, goal.goal_day);
+    }
+    if (!due) return { ok: false, code: "goal_incomplete", detail: "no due date" };
+    return {
+      ok: true,
+      target: { type: "refill", amount, unit: "weeks", count: p.count, due },
+    };
   }
+  // Refill in months: the first month of a period.
   const months = p.unit === "years" ? p.count * 12 : p.count;
   if (months > MAX_REFILL_COUNT) {
     return { ok: false, code: "goal_unsupported", detail: "period too long" };
   }
   const month = targetDate ? targetDate.slice(0, 7) : months === 1 ? currentMonth : null;
   if (!month) return { ok: false, code: "goal_incomplete", detail: "no due date" };
-  return { ok: true, target: { type: "refill", amount, count: months, due: `${month}-01` } };
+  return {
+    ok: true,
+    target: { type: "refill", amount, unit: "months", count: months, due: `${month}-01` },
+  };
 }

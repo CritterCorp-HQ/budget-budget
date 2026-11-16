@@ -40,7 +40,8 @@ const body = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("refill"),
     amount,
-    count: z.number().int().min(1).max(120),
+    unit: z.enum(["weeks", "months"]).default("months"),
+    count: z.number().int().min(1).max(520),
     due: date,
   }),
 ]);
@@ -70,8 +71,7 @@ export function targetRoutes({
           type: input.type,
           amount: input.amount,
           targetMonth: input.type === "balance_by_date" ? `${input.month}-01` : null,
-          periodUnit:
-            input.type === "set_aside" ? input.unit : input.type === "refill" ? "months" : null,
+          periodUnit: input.type === "set_aside" || input.type === "refill" ? input.unit : null,
           periodCount: input.type === "set_aside" || input.type === "refill" ? input.count : null,
           dueDate: input.type === "set_aside" || input.type === "refill" ? input.due : null,
         } as const;

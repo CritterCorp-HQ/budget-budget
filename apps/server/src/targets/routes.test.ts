@@ -227,7 +227,13 @@ describe("month summary with targets", () => {
       count: 1,
       due: "2026-11-06",
     });
-    await setTarget(ids.Essen, { type: "refill", amount: 5000, count: 1, due: "2026-11-01" });
+    await setTarget(ids.Essen, {
+      type: "refill",
+      amount: 5000,
+      unit: "months",
+      count: 1,
+      due: "2026-11-01",
+    });
     const nov = await month("2026-11");
     expect(nov.categories[ids.Miete]?.target?.needed).toBe(4000);
     expect(nov.categories[ids.Essen]?.target?.needed).toBe(5000);
@@ -260,7 +266,13 @@ describe("month summary with targets", () => {
 
   it("refill: first month of the period, overspending is caught up", async () => {
     const { setTarget, ids, month, assign, spend } = await setup();
-    await setTarget(ids.Essen, { type: "refill", amount: 50000, count: 1, due: "2026-11-01" });
+    await setTarget(ids.Essen, {
+      type: "refill",
+      amount: 50000,
+      unit: "months",
+      count: 1,
+      due: "2026-11-01",
+    });
     await assign("2026-11", ids.Essen, 50000);
     await spend("2026-11-05", -55000, ids.Essen);
     const dec = await month("2026-12");
@@ -268,10 +280,55 @@ describe("month summary with targets", () => {
   });
 });
 
+describe("weekly refill", () => {
+  it("is stored with its unit and counts the refill dates of the month", async () => {
+    const { setTarget, ids, month } = await setup();
+    // Fridays: 4 in November 2026, 5 in January 2027.
+    const res = await setTarget(ids.Essen, {
+      type: "refill",
+      amount: 5000,
+      unit: "weeks",
+      count: 1,
+      due: "2026-11-06",
+    });
+    expect(res.status).toBe(200);
+    expect((await month("2026-11")).categories[ids.Essen]?.target).toMatchObject({
+      type: "refill",
+      unit: "weeks",
+      due: "2026-11-06",
+      needed: 20000,
+      progress: 0,
+    });
+    expect((await month("2027-01")).categories[ids.Essen]?.target?.needed).toBe(25000);
+  });
+
+  it("defaults to months and rejects other units", async () => {
+    const { setTarget, ids, month } = await setup();
+    await setTarget(ids.Essen, { type: "refill", amount: 5000, count: 1, due: "2026-11-01" });
+    expect((await month("2026-11")).categories[ids.Essen]?.target).toMatchObject({
+      unit: "months",
+    });
+    const bad = await setTarget(ids.Essen, {
+      type: "refill",
+      amount: 5000,
+      unit: "years",
+      count: 1,
+      due: "2026-11-01",
+    });
+    expect(bad.status).toBe(400);
+  });
+});
+
 describe("assign needed", () => {
   async function withTargets() {
     const s = await setup();
-    await s.setTarget(s.ids.Essen, { type: "refill", amount: 5000, count: 1, due: "2026-11-01" });
+    await s.setTarget(s.ids.Essen, {
+      type: "refill",
+      amount: 5000,
+      unit: "months",
+      count: 1,
+      due: "2026-11-01",
+    });
     await s.setTarget(s.ids.Urlaub, { type: "balance_by_date", amount: 30000, month: "2027-02" });
     await s.setTarget(s.ids.Sparen, { type: "balance", amount: 99999 });
     return s;

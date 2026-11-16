@@ -10,6 +10,7 @@ type Type = TargetInput["type"];
 type Unit = "weeks" | "months" | "years";
 const TYPES: Type[] = ["balance", "balance_by_date", "set_aside", "refill"];
 const UNITS: Unit[] = ["weeks", "months", "years"];
+const REFILL_UNITS: Unit[] = ["weeks", "months"];
 
 /** The "Ziel" editor of a category: type, amount and the fields of the type. */
 export function TargetDialog({
@@ -76,13 +77,19 @@ function TargetForm({
   const [month, setMonth] = useState(
     target?.type === "balance_by_date" ? target.month : addMonths(currentMonth(), 12),
   );
-  const [unit, setUnit] = useState<Unit>(target?.type === "set_aside" ? target.unit : "months");
+  const [unit, setUnit] = useState<Unit>(
+    target?.type === "set_aside" || target?.type === "refill" ? target.unit : "months",
+  );
   const [count, setCount] = useState<number | string>(
     target?.type === "set_aside" || target?.type === "refill" ? target.count : 1,
   );
-  const [due, setDue] = useState(target?.type === "set_aside" ? target.due : todayIso);
+  const [due, setDue] = useState(
+    target?.type === "set_aside" || (target?.type === "refill" && target.unit === "weeks")
+      ? target.due
+      : todayIso,
+  );
   const [periodStart, setPeriodStart] = useState(
-    target?.type === "refill" ? target.due.slice(0, 7) : currentMonth(),
+    target?.type === "refill" && target.unit === "months" ? target.due.slice(0, 7) : currentMonth(),
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -108,8 +115,13 @@ function TargetForm({
           ? { type, amount: minor, unit, count: n, due }
           : t("targets.invalidDate");
       case "refill":
+        if (unit === "weeks") {
+          return /^\d{4}-\d{2}-\d{2}$/.test(due)
+            ? { type, amount: minor, unit: "weeks", count: n, due }
+            : t("targets.invalidDate");
+        }
         return isMonthKey(periodStart)
-          ? { type, amount: minor, count: n, due: `${periodStart}-01` }
+          ? { type, amount: minor, unit: "months", count: n, due: `${periodStart}-01` }
           : t("targets.invalidDate");
     }
   };
@@ -192,13 +204,22 @@ function TargetForm({
         )}
         {type === "refill" && (
           <>
-            {periodFields(["months"])}
-            <TextInput
-              type="month"
-              label={t("targets.periodStart")}
-              value={periodStart}
-              onChange={(e) => setPeriodStart(e.currentTarget.value)}
-            />
+            {periodFields(REFILL_UNITS)}
+            {unit === "weeks" ? (
+              <TextInput
+                type="date"
+                label={t("targets.refillDate")}
+                value={due}
+                onChange={(e) => setDue(e.currentTarget.value)}
+              />
+            ) : (
+              <TextInput
+                type="month"
+                label={t("targets.periodStart")}
+                value={periodStart}
+                onChange={(e) => setPeriodStart(e.currentTarget.value)}
+              />
+            )}
           </>
         )}
         {error && <Alert color="red">{error}</Alert>}

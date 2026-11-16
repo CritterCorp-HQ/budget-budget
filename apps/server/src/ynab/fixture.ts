@@ -396,7 +396,7 @@ export function ynabFixture(): YnabBudget {
       category(OLDCAT, "g-old", "Altlast", {
         goal_type: "NEED",
         goal_needs_whole_amount: false,
-        goal_cadence: 2,
+        goal_cadence: 99,
         goal_cadence_frequency: 1,
         goal_target: 10,
         goal_target_date: "2026-11-20",

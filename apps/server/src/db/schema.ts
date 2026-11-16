@@ -307,10 +307,10 @@ export const categoryTargets = pgTable(
     amount: money().notNull(),
     /** `balance_by_date`: first day of the month by whose end the balance is wanted. */
     targetMonth: date(),
-    /** `set_aside`: weeks, months or years; `refill`: always months. */
+    /** `set_aside`: weeks, months or years; `refill`: weeks or months. */
     periodUnit: targetPeriodUnit(),
     periodCount: integer(),
-    /** `set_aside`: next due date; `refill`: a date in the first month of a period. */
+    /** `set_aside`: next due date; `refill`: months: a date in the first month of a period; weeks: a refill date. */
     dueDate: date(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -323,7 +323,7 @@ export const categoryTargets = pgTable(
         (${t.type} = 'balance' and ${t.targetMonth} is null and ${t.periodUnit} is null and ${t.periodCount} is null and ${t.dueDate} is null)
         or (${t.type} = 'balance_by_date' and ${t.targetMonth} is not null and ${t.periodUnit} is null and ${t.periodCount} is null and ${t.dueDate} is null)
         or (${t.type} = 'set_aside' and ${t.targetMonth} is null and ${t.periodUnit} is not null and ${t.periodCount} >= 1 and ${t.dueDate} is not null)
-        or (${t.type} = 'refill' and ${t.targetMonth} is null and ${t.periodUnit} = 'months' and ${t.periodCount} >= 1 and ${t.dueDate} is not null)
+        or (${t.type} = 'refill' and ${t.targetMonth} is null and ${t.periodUnit} in ('weeks', 'months') and ${t.periodCount} >= 1 and ${t.dueDate} is not null)
       )`,
     ),
   ],

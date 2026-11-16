@@ -91,7 +91,7 @@ follow ADR 0012 (kept only from an on-budget to a tracking account).
 | `NEED`, set aside (`goal_needs_whole_amount`)     | set aside, every `cadence` (due date: `goal_target_date`, else derived from `goal_day` for monthly/weekly) |
 | `NEED`, refill up to (`!goal_needs_whole_amount`) | refill, every `cadence` in months (years × 12), due month = month of `goal_target_date`                    |
 | `NEED` without repetition (cadence 0)             | balance by date (month of the due date)                                                                    |
-| `NEED` weekly refill                              | **skipped and reported** (refill is monthly only)                                                          |
+| `NEED` weekly refill                              | refill, every N weeks (due date: `goal_target_date`, else next `goal_day` weekday)                         |
 | `DEBT`, unknown types, no amount/date/mode        | **skipped and reported**                                                                                   |
 
 Cadence: `1` = every N months (`goal_cadence_frequency`), `2` = every N weeks, `3`…`12` = every

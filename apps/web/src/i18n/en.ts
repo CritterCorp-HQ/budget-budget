@@ -555,6 +555,7 @@ export const en: Translation = {
     unit: "Unit",
     units: { weeks: "weeks", months: "months", years: "years" },
     nextDue: "Next due date",
+    refillDate: "A refill date (sets the weekday)",
     periodStart: "First period starts in month",
     save: "Save",
     remove: "Remove target",
