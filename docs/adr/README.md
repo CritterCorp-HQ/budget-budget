@@ -21,3 +21,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0014](0014-split-transactions.md)                        | Split transactions: lines in a child table                  | Accepted |
 | [0015](0015-category-targets.md)                          | Category targets: one current definition per category       | Accepted |
 | [0016](0016-credit-card-payment-categories.md)            | Credit card payment categories: opt-in, order independent   | Accepted |
+| [0017](0017-ynab-import.md)                               | YNAB import: via the API, always into a new budget          | Accepted |
