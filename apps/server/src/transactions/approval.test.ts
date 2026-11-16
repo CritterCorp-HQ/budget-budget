@@ -9,6 +9,7 @@ import {
   ignoredImports,
   transactions,
 } from "../db/schema.ts";
+import { localToday } from "../lib/clock.ts";
 import { createTestDatabase } from "../test/harness.ts";
 import { createWorld, json, type World } from "../test/world.ts";
 
@@ -249,7 +250,7 @@ describe("bank balance", () => {
       .from(transactions)
       .where(eq(transactions.accountId, id));
     expect(row).toMatchObject({ amount: -20_000, categoryId: null, memo: "Balance adjustment" });
-    expect(row?.date).toBe(new Date().toISOString().slice(0, 10));
+    expect(row?.date).toBe(localToday());
   });
 
   it("is limited to editors and the budget's own accounts", async () => {
