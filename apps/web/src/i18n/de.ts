@@ -318,7 +318,7 @@ export const de = {
     },
     differences: {
       title: "Bekannte Unterschiede zu YNAB",
-      body: "Kontostände und Buchungen sind identisch. Die verfügbaren Beträge der Kategorien können abweichen, weil diese App zwei Regeln anders handhabt: Überzogene Kategorien behalten ihr Minus, statt das Bereit zum Verteilen des Folgemonats zu mindern (ADR 0010), und Kreditkartenzahlungen werden anders gerechnet (ADR 0016).",
+      body: "Kontostände und Buchungen sind identisch. Die verfügbaren Beträge der Kategorien können abweichen, weil diese App zwei Regeln anders handhabt: Überzogene Kategorien behalten ihr Minus, statt das Bereit zum Verteilen des Folgemonats zu mindern, und Kreditkartenzahlungen werden anders gerechnet.",
       none: "Im Monat {{month}} stimmen alle {{count}} verglichenen Kategorien mit YNAB überein.",
       some: "Im Monat {{month}} weichen {{count}} von {{total}} verglichenen Kategorien ab:",
       category: "Kategorie",
