@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery } from "../session.ts";
 import { AccountsNav } from "./accounts/accounts-nav.tsx";
+import { YnabImport } from "./ynab-import.tsx";
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
 
@@ -63,7 +64,10 @@ export function BudgetsPage() {
 
   return (
     <Stack gap="lg" maw={640} mx="auto">
-      <Title order={2}>{t("budgets.title")}</Title>
+      <Group justify="space-between">
+        <Title order={2}>{t("budgets.title")}</Title>
+        <YnabImport />
+      </Group>
       {me.isError && <Alert color="red">{t("budgets.loadFailed")}</Alert>}
       {me.data?.budgets.length === 0 && <Text c="dimmed">{t("budgets.empty")}</Text>}
       {me.data?.budgets.map((budget) => (

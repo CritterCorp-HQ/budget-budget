@@ -262,6 +262,160 @@ export const en: Translation = {
     loadFailed: "The budgets could not be loaded.",
     createFailed: "The budget could not be created.",
   },
+  ynab: {
+    action: "Import from YNAB",
+    title: "Import a budget from YNAB",
+    steps: { token: "Access", budget: "Budget", preview: "Review", done: "Done" },
+    tokenIntro:
+      "The import always creates a new budget; existing budgets are left alone. The app reads your YNAB budget through the YNAB API.",
+    howTo: {
+      title: "How to get a token",
+      steps:
+        "In YNAB: Account Settings → Developer Settings → New Token → confirm your password → copy the token.",
+      link: "Open YNAB developer settings",
+    },
+    token: "Personal access token",
+    tokenHint:
+      "The token is only used for this import. It is neither stored nor logged. You can delete it in YNAB afterwards.",
+    next: "Next",
+    back: "Back",
+    cancel: "Cancel",
+    close: "Close",
+    chooseBudget: "YNAB budget",
+    noBudgets: "This token has no budgets.",
+    lastModified: "Last modified {{date}}",
+    newName: "Name of the new budget",
+    reading: "Reading and checking YNAB. This can take a while for big budgets …",
+    importing: "Creating the budget …",
+    check: "Review",
+    run: "Import",
+    previewIntro:
+      "This is what the new budget “{{name}}” would look like. Nothing was created yet.",
+    doneIntro: "The budget “{{name}}” was created.",
+    open: "Open budget",
+    counts: {
+      title: "What gets imported",
+      accounts: "Accounts",
+      categoryGroups: "Category groups",
+      categories: "Categories",
+      paymentCategories: "Card payments",
+      assignments: "Monthly assignments",
+      payees: "Payees",
+      transactions: "Transactions",
+      transfers: "Transfers (pairs)",
+      splitTransactions: "Splits",
+      scheduledTransactions: "Scheduled transactions",
+      targets: "Targets",
+    },
+    balances: {
+      ok: "All {{count}} account balances match YNAB.",
+      show: "Show balances",
+      account: "Account",
+      ours: "Here",
+      ynab: "YNAB",
+    },
+    differences: {
+      title: "Known differences to YNAB",
+      body: "Balances and transactions are identical. The available amounts of categories can differ because this app handles two rules differently: overspent categories keep their negative amount instead of reducing next month's Ready to Assign (ADR 0010), and credit card payments are calculated differently (ADR 0016).",
+      none: "In {{month}}, all {{count}} compared categories match YNAB.",
+      some: "In {{month}}, {{count}} of {{total}} compared categories differ:",
+      category: "Category",
+      readyToAssign: "Ready to Assign",
+    },
+    itemsTitle: "Not imported, or imported with changes",
+    noItems: "Everything was imported as is.",
+    more: "… and {{count}} more",
+    levels: { skipped: "not imported", adjusted: "adjusted", info: "note" },
+    items: {
+      account_type_unknown: {
+        title: "Unknown account type",
+        hint: "The account was created as “Other”.",
+      },
+      category_without_group: {
+        title: "Category without a group",
+        hint: "The category was not imported; its transactions are uncategorized.",
+      },
+      category_unknown: {
+        title: "Transaction with a deleted category",
+        hint: "The transaction is uncategorized and waits for your review.",
+      },
+      category_dropped: {
+        title: "Category removed",
+        hint: "Tracking accounts and transfers between budget accounts have no category here.",
+      },
+      transfer_unlinked: {
+        title: "Transfer without a counterpart",
+        hint: "Imported as an ordinary, unlinked transaction.",
+      },
+      transfer_split_counterpart: {
+        title: "Counterpart of a split line",
+        hint: "The other side of a transfer inside a split is an ordinary transaction.",
+      },
+      split_transfer_line: {
+        title: "Split line that is a transfer",
+        hint: "Splits can't have transfer lines here. The line is uncategorized, with a note in its memo.",
+      },
+      split_single_line: {
+        title: "Split with a single line",
+        hint: "Imported as an ordinary categorized transaction.",
+      },
+      split_in_tracking_account: {
+        title: "Split in a tracking account",
+        hint: "Imported as an ordinary transaction without a category.",
+      },
+      assignment_removed_category: {
+        title: "Assignment to a deleted category",
+        hint: "The amount was not imported and shows up in Ready to Assign again.",
+      },
+      scheduled_twice_a_month: {
+        title: "Scheduled “twice a month”",
+        hint: "There is no equivalent. Create two monthly schedules by hand if you need them.",
+      },
+      scheduled_split: {
+        title: "Scheduled split",
+        hint: "Scheduled transactions can't be split here. Create them again if you need them.",
+      },
+      scheduled_frequency_unknown: {
+        title: "Unknown repetition",
+        hint: "The scheduled transaction was not imported.",
+      },
+      scheduled_account_missing: {
+        title: "Scheduled transaction without an account",
+        hint: "Its account was deleted in YNAB.",
+      },
+      scheduled_transfer_unlinked: {
+        title: "Scheduled transfer without a target account",
+        hint: "Imported as an ordinary scheduled transaction.",
+      },
+      scheduled_due: {
+        title: "Scheduled transaction already due",
+        hint: "It will be entered as a transaction at the next run (daily at 00:02 or on restart), with its old date.",
+      },
+      goal_debt: {
+        title: "Debt goal",
+        hint: "YNAB's debt goals have no equivalent.",
+      },
+      goal_unsupported: {
+        title: "Goal without an equivalent",
+        hint: "This goal can't be expressed as a target of this app.",
+      },
+      goal_incomplete: {
+        title: "Incomplete goal",
+        hint: "The amount, date or kind was missing in YNAB.",
+      },
+    },
+    errors: {
+      invalid_token: "YNAB rejected the token. Check that it was copied completely.",
+      ynab_forbidden: "YNAB denies access with this token.",
+      ynab_budget_not_found: "The budget was not found in YNAB.",
+      ynab_rate_limited: "YNAB limits requests (200 per hour). Try again later.",
+      ynab_unavailable: "YNAB is unreachable or answered unexpectedly.",
+      invalid_request: "The input is invalid.",
+      payload_too_large: "The request is too large.",
+      import_failed: "The import was aborted, nothing was created: {{message}}",
+      generic: "That didn't work.",
+    },
+  },
   budget: {
     overview: "Overview",
     bank: "Bank import",

@@ -40,11 +40,14 @@ apps/
                      transactions), scheduler.ts (pg-boss), importer.ts (interface for routes),
                      sync-routes.ts ("Sync now", run history), credentials.ts
       budget-months/ /api/budgets/:id/months/:month: month summary, assign, move money
+      ynab/          /api/ynab: import a YNAB budget as a new budget — mapping.ts (pure, YNAB export →
+                     plan), goals.ts, import.ts (one transaction, batched), routes.ts
       db/            Drizzle schema, client, migrations runner
       test/          test harness: real app + real migrations on PGlite
       integrations/
         enable-banking/   JWT auth, API client, API types
         healthchecks/     ping client
+        ynab/             YNAB API client and response types (injected fetch)
       lib/           cross-cutting helpers (SecretBox for stored credentials)
     drizzle/         generated SQL migrations (committed)
   updater/           sidecar that updates the deployment (Docker CLI + Compose), no dependencies
