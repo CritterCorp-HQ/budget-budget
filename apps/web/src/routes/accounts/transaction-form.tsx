@@ -4,7 +4,7 @@
  * fields, Escape clears (or cancels an edit), +/− move the date.
  */
 
-import { transferCategoryAllowed } from "@budget-budget/core";
+import { categoryLabel, transferCategoryAllowed } from "@budget-budget/core";
 import {
   ActionIcon,
   Autocomplete,
@@ -230,7 +230,7 @@ export function TransactionForm(props: Props) {
           group: group.name,
           items: group.categories
             .filter((c) => !c.hidden || c.id === keep)
-            .map((c) => ({ value: c.id, label: c.name })),
+            .map((c) => ({ value: c.id, label: categoryLabel(c) })),
         }))
         .filter((group) => group.items.length > 0),
     ];

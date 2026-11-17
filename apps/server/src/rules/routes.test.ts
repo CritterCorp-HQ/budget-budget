@@ -209,6 +209,7 @@ describe("trying rules", () => {
       payeeName: "REWE",
       categoryId: c.food,
       categoryName: "Essen",
+      categoryIcon: null,
       appliedRuleIds: [rename.id, categorize.id],
     });
     expect(await test({ payee: "Edeka" })).toEqual({
@@ -216,6 +217,7 @@ describe("trying rules", () => {
       payeeName: null,
       categoryId: null,
       categoryName: null,
+      categoryIcon: null,
       appliedRuleIds: [],
     });
     expect(

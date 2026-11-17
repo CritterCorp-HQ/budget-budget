@@ -44,6 +44,7 @@ describe("listing categories", () => {
             {
               id: expect.any(String),
               name: "Tanken",
+              icon: null,
               sortOrder: 0,
               hidden: true,
               paymentAccountId: null,
@@ -51,6 +52,7 @@ describe("listing categories", () => {
             {
               id: expect.any(String),
               name: "Lebensmittel",
+              icon: null,
               sortOrder: 1,
               hidden: false,
               paymentAccountId: null,
@@ -66,6 +68,7 @@ describe("listing categories", () => {
             {
               id: expect.any(String),
               name: "Miete",
+              icon: null,
               sortOrder: 0,
               hidden: false,
               paymentAccountId: null,

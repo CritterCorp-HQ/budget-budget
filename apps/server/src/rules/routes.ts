@@ -68,6 +68,7 @@ export function ruleRoutes({
         setPayeeName: payees.name,
         setCategoryId: payeeRules.setCategoryId,
         setCategoryName: categories.name,
+        setCategoryIcon: categories.icon,
         sortOrder: payeeRules.sortOrder,
       })
       .from(payeeRules)
@@ -206,6 +207,8 @@ export function ruleRoutes({
           categoryId: outcome.categoryId,
           categoryName:
             applied.find((r) => r.setCategoryId === outcome.categoryId)?.setCategoryName ?? null,
+          categoryIcon:
+            applied.find((r) => r.setCategoryId === outcome.categoryId)?.setCategoryIcon ?? null,
           appliedRuleIds: outcome.appliedRuleIds,
         });
       })

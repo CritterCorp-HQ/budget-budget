@@ -244,6 +244,19 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
           json: { name },
         }),
       ),
+    /** `null` removes the icon. */
+    setCategoryIcon: (categoryId: string, icon: string | null) =>
+      structure.mutate(() =>
+        budgetApi.categories[":categoryId"].$patch({
+          param: { budgetId, categoryId },
+          json: { icon },
+        }),
+      ),
+    /** Moves the leading emoji of every category name into its icon (whole budget). */
+    iconsFromNames: () =>
+      structure.mutate(() =>
+        budgetApi.categories["icons-from-names"].$post({ param: { budgetId } }),
+      ),
     hideCategory: (categoryId: string, hidden: boolean) =>
       structure.mutate(() =>
         budgetApi.categories[":categoryId"].$patch({

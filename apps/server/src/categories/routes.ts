@@ -12,6 +12,7 @@
  *   that takes both over (docs/domain/budgeting.md#deleting-a-category).
  * - Writes lock the budget row, which serializes concurrent structure changes of one budget.
  */
+import { iconsFromNames, isCategoryIcon } from "@budget-budget/core";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -24,6 +25,8 @@ import { starterSet } from "./starter.ts";
 
 const name = z.string().trim().min(1).max(100);
 const id = z.uuid();
+// One emoji; null clears it.
+const icon = z.string().refine(isCategoryIcon, "not a single emoji").nullable();
 
 const createGroup = z.object({ name });
 const updateGroup = z
@@ -33,12 +36,19 @@ const createCategory = z.object({ groupId: id, name });
 const updateCategory = z
   .object({
     name: name.optional(),
+    icon: icon.optional(),
     hidden: z.boolean().optional(),
     groupId: id.optional(),
     // Index among the target group's categories (hidden ones included); needs `groupId`.
     position: z.number().int().min(0).max(1000).optional(),
   })
-  .refine((v) => v.name !== undefined || v.hidden !== undefined || v.groupId !== undefined)
+  .refine(
+    (v) =>
+      v.name !== undefined ||
+      v.icon !== undefined ||
+      v.hidden !== undefined ||
+      v.groupId !== undefined,
+  )
   .refine((v) => v.position === undefined || v.groupId !== undefined);
 const order = z.object({ ids: z.array(id).max(1000) });
 const deleteQuery = z.object({ replacementId: id.optional() });
@@ -65,6 +75,7 @@ export async function listCategories(db: Reader, budgetId: string) {
         kind: categories.kind,
         groupId: categories.groupId,
         name: categories.name,
+        icon: categories.icon,
         sortOrder: categories.sortOrder,
         hidden: categories.hidden,
         paymentAccountId: categories.paymentAccountId,
@@ -80,9 +91,10 @@ export async function listCategories(db: Reader, budgetId: string) {
     ...group,
     categories: categoryRows
       .filter((row) => row.kind === "regular" && row.groupId === group.id)
-      .map(({ id, name, sortOrder, hidden, paymentAccountId }) => ({
+      .map(({ id, name, icon, sortOrder, hidden, paymentAccountId }) => ({
         id,
         name,
+        icon,
         sortOrder,
         hidden,
         paymentAccountId,
@@ -334,7 +346,7 @@ export function categoryRoutes({
           const budgetId = c.get("budget").id;
           const categoryId = c.req.param("categoryId");
           if (!isUuid(categoryId)) return c.json(notFound, 404);
-          const { name, hidden, groupId, position } = c.req.valid("json");
+          const { name, icon, hidden, groupId, position } = c.req.valid("json");
           const result = await db.transaction(async (tx) => {
             await lockBudget(tx, budgetId);
             // The income category is not "regular": it can't be changed at all.
@@ -347,6 +359,7 @@ export function categoryRoutes({
             }
             const changes = {
               ...(name !== undefined && { name }),
+              ...(icon !== undefined && { icon }),
               ...(hidden !== undefined && { hidden }),
               ...moveTo,
             };
@@ -371,6 +384,32 @@ export function categoryRoutes({
           return c.json(await reply(budgetId));
         },
       )
+      // Moves the leading emoji of every category name without an icon to `icon` (whole budget, one
+      // transaction). Answers with the listing; categories without such a name are untouched.
+      .post("/:budgetId/categories/icons-from-names", requireBudgetRole("editor"), async (c) => {
+        const budgetId = c.get("budget").id;
+        await db.transaction(async (tx) => {
+          await lockBudget(tx, budgetId);
+          const rows = await tx
+            .select({
+              id: categories.id,
+              name: categories.name,
+              icon: categories.icon,
+              paymentAccountId: categories.paymentAccountId,
+            })
+            .from(categories)
+            // A card's payment category is matched to the account by name (ADR 0016): leave it.
+            .where(and(eq(categories.budgetId, budgetId), eq(categories.kind, "regular")));
+          const changes = iconsFromNames(rows.filter((row) => row.paymentAccountId === null));
+          for (const change of changes) {
+            await tx
+              .update(categories)
+              .set({ icon: change.icon, name: change.name })
+              .where(eq(categories.id, change.id));
+          }
+        });
+        return c.json(await reply(budgetId));
+      })
       // `?replacementId=…`: the category that takes over transactions and assigned money.
       .delete(
         "/:budgetId/categories/:categoryId",

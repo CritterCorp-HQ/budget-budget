@@ -135,6 +135,20 @@ describe("categories", () => {
     expect(items(plan, "category_without_group").map((i) => i.subject)).toEqual(["Ohne Gruppe"]);
   });
 
+  it("moves an emoji at the start of a category name into the icon", () => {
+    const p = map((b) => {
+      for (const c of b.categories) {
+        if (c.name === "Strom") c.name = "💡 Strom";
+        if (c.name === "Miete") c.name = "🏠Miete";
+        if (c.name === "Tanken") c.name = "Tanken ⛽";
+      }
+    });
+    expect(category(p, "Strom").icon).toBe("💡");
+    expect(category(p, "Miete").icon).toBe("🏠");
+    expect(category(p, "Tanken ⛽").icon).toBeNull();
+    expect(category(p, "Lebensmittel").icon).toBeNull();
+  });
+
   it("keeps a category named like a card in an ordinary group a regular one", () => {
     const p = map((b) => {
       const cat = b.categories.find((c) => c.name === "Strom");

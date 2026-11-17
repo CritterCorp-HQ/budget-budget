@@ -97,6 +97,7 @@ export function reportRoutes({
             .select({
               id: categories.id,
               name: categories.name,
+              icon: categories.icon,
               kind: categories.kind,
               groupId: categoryGroups.id,
               groupName: categoryGroups.name,
@@ -124,6 +125,7 @@ export function reportRoutes({
             return {
               ...series,
               name: category?.name ?? null,
+              icon: category?.icon ?? null,
               groupId: category?.groupId ?? null,
               groupName: category?.groupName ?? null,
             };

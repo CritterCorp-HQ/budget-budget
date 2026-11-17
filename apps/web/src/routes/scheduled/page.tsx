@@ -1,4 +1,5 @@
 /** `/budgets/$budgetId/scheduled`: all scheduled (recurring and future-dated) transactions. */
+import { categoryLabel } from "@budget-budget/core";
 import { Alert, Badge, Button, Group, Skeleton, Stack, Table, Text, Title } from "@mantine/core";
 import { IconArrowsExchange, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
@@ -92,7 +93,10 @@ export function ScheduledPage() {
                         schedule.payeeName
                       )}
                     </Table.Td>
-                    <Table.Td>{schedule.categoryName}</Table.Td>
+                    <Table.Td>
+                      {schedule.categoryName &&
+                        categoryLabel({ name: schedule.categoryName, icon: schedule.categoryIcon })}
+                    </Table.Td>
                     <Table.Td>
                       {frequencyLabel(schedule.frequency)}
                       {schedule.endDate && (

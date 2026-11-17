@@ -1,5 +1,5 @@
 /** Spending report: donut by group (drill-down to categories), stacked bars per month, table. */
-import { averagePerMonth, shareBasisPoints } from "@budget-budget/core";
+import { averagePerMonth, categoryLabel, shareBasisPoints } from "@budget-budget/core";
 import { BarChart, DonutChart } from "@mantine/charts";
 import {
   Alert,
@@ -68,7 +68,10 @@ function groupRows(report: SpendingReport, uncategorizedLabel: string) {
     group.categories.push({
       key: category.categoryId ?? "none",
       groupId: category.groupId,
-      name: category.name ?? uncategorizedLabel,
+      name:
+        category.name === null
+          ? uncategorizedLabel
+          : categoryLabel({ name: category.name, icon: category.icon }),
       perMonth: category.perMonth,
       total: category.total,
       average: category.average,
@@ -151,7 +154,7 @@ export function SpendingTab() {
   }));
   const categoryOptions = (categoryList.data?.groups ?? []).map((g) => ({
     group: g.name,
-    items: g.categories.map((c) => ({ value: c.id, label: c.name })),
+    items: g.categories.map((c) => ({ value: c.id, label: categoryLabel(c) })),
   }));
 
   return (

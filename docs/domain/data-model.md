@@ -129,6 +129,9 @@ into it is income. It belongs to no group (`group_id` is null exactly for it, en
 constraint), can't be assigned to and isn't listed on the budget screen. It's created together with
 the budget.
 
+`categories.icon` (nullable text) is a single emoji shown in front of the name
+([budgeting.md](budgeting.md#category-icons)); the name itself stays free of it.
+
 `categories.payment_account_id` (unique, references `accounts`, cascade) marks the **payment
 category** of a credit card account ([ADR 0016](../adr/0016-credit-card-payment-categories.md)).
 Such a category is otherwise `regular` (check constraint), so the group rule above holds: it lives

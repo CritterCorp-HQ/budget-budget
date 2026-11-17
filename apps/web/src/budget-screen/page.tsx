@@ -1,4 +1,4 @@
-import { addMonths, type MonthKey } from "@budget-budget/core";
+import { addMonths, categoryLabel, iconsFromNames, type MonthKey } from "@budget-budget/core";
 import {
   type CollisionDetection,
   closestCenter,
@@ -80,6 +80,7 @@ import {
   parseFilterParam,
 } from "./filter.ts";
 import { FilterControl } from "./filter-control.tsx";
+import { IconPicker } from "./icon-picker.tsx";
 import {
   type QuickAssign,
   QuickAssignItems,
@@ -98,6 +99,7 @@ import {
 import { RowMenu } from "./row-menu.tsx";
 import { TargetDialog } from "./target-dialog.tsx";
 import { TargetIndicator } from "./target-indicator.tsx";
+import { targetSummary } from "./target-summary.ts";
 import { useTargetActions } from "./targets.ts";
 
 type Actions = ReturnType<typeof useBudgetActions>;
@@ -321,6 +323,8 @@ export function BudgetOverviewPage() {
         </Alert>
       )}
 
+      {view.editMode && <IconsFromNamesHint list={list} onConvert={actions.iconsFromNames} />}
+
       {list.groups.length === 0 && adding?.kind !== "group" ? (
         <Card withBorder padding="lg">
           <Stack gap="sm" align="flex-start">
@@ -426,6 +430,26 @@ export function BudgetOverviewPage() {
         onClose={() => setDeletingGroup(null)}
       />
     </Stack>
+  );
+}
+
+/** Edit mode: offers to turn emojis at the start of category names into icons (user-triggered). */
+function IconsFromNamesHint({ list, onConvert }: { list: CategoryList; onConvert: () => void }) {
+  const { t } = useTranslation();
+  // The server leaves card payment categories alone (they are matched to the card by name).
+  const count = iconsFromNames(
+    list.groups.flatMap((g) => g.categories).filter((c) => !c.paymentAccountId),
+  ).length;
+  if (count === 0) return null;
+  return (
+    <Alert color="blue" icon={<IconInfoCircle size={16} />} data-testid="icons-from-names">
+      <Group justify="space-between" gap="sm">
+        <Text size="sm">{t("categories.iconsFromNames", { count })}</Text>
+        <Button size="xs" variant="light" onClick={onConvert}>
+          {t("categories.iconsFromNamesAction")}
+        </Button>
+      </Group>
+    </Alert>
   );
 }
 
@@ -683,6 +707,7 @@ function GroupRows({
             available: 0,
             target: null,
           };
+          const label = categoryLabel(category);
           const availableAmount = (
             <Amount
               value={row.available}
@@ -714,7 +739,7 @@ function GroupRows({
               <Popover.Dropdown>
                 <MoveForm
                   categoryId={category.id}
-                  name={category.name}
+                  name={label}
                   available={row.available}
                   currency={currency}
                   list={list}
@@ -727,7 +752,12 @@ function GroupRows({
           ) : (
             availableAmount
           );
-          const name = <Text size="sm">{category.name}</Text>;
+          const name = (
+            <Text size="sm">
+              {category.icon && <span aria-hidden="true">{category.icon} </span>}
+              {category.name}
+            </Text>
+          );
           return (
             <SortableTr
               key={category.id}
@@ -750,19 +780,26 @@ function GroupRows({
                       }
                     >
                       {editMode ? (
-                        <NameInput
-                          key={category.name}
-                          value={category.name}
-                          label={t("categories.categoryName")}
-                          onSubmit={(next) => actions.renameCategory(category.id, next)}
-                        />
+                        <Group gap={4} wrap="nowrap">
+                          <IconPicker
+                            icon={category.icon}
+                            name={category.name}
+                            onChange={(icon) => actions.setCategoryIcon(category.id, icon)}
+                          />
+                          <Box style={{ flex: 1, minWidth: 0 }}>
+                            <NameInput
+                              key={category.name}
+                              value={category.name}
+                              label={t("categories.categoryName")}
+                              onSubmit={(next) => actions.renameCategory(category.id, next)}
+                            />
+                          </Box>
+                        </Group>
                       ) : (
                         <>
                           {view.mobile && canEdit ? (
                             <UnstyledButton
-                              onClick={() =>
-                                view.askAssign({ id: category.id, name: category.name })
-                              }
+                              onClick={() => view.askAssign({ id: category.id, name: label })}
                               aria-label={t("budgetScreen.assignedFor", { name: category.name })}
                             >
                               {name}
@@ -784,7 +821,14 @@ function GroupRows({
                             </Tooltip>
                           )}
                           {row.target && (
-                            <TargetIndicator target={row.target} money={money(row.target.needed)} />
+                            <TargetIndicator
+                              target={row.target}
+                              money={money(row.target.needed)}
+                              summary={targetSummary(row.target, t, {
+                                money,
+                                month: format.month,
+                              })}
+                            />
                           )}
                         </>
                       )}
@@ -824,9 +868,7 @@ function GroupRows({
                     <Table.Td>
                       <RowMenu label={category.name} onOpen={targets.quick.request}>
                         {structure && (
-                          <Menu.Item
-                            onClick={() => targets.edit({ id: category.id, name: category.name })}
-                          >
+                          <Menu.Item onClick={() => targets.edit({ id: category.id, name: label })}>
                             {row.target ? t("targets.edit") : t("targets.set")}
                           </Menu.Item>
                         )}
@@ -864,9 +906,7 @@ function GroupRows({
                         {structure && !category.paymentAccountId && (
                           <Menu.Item
                             color="red"
-                            onClick={() =>
-                              askDeleteCategory({ id: category.id, name: category.name })
-                            }
+                            onClick={() => askDeleteCategory({ id: category.id, name: label })}
                           >
                             {t("categories.delete")}
                           </Menu.Item>
@@ -1150,7 +1190,7 @@ function CategoryTable({
             <Group gap="xs" wrap="nowrap">
               <IconGripVertical size={16} />
               <Text size="sm" fw={activeGroup ? 700 : 400} truncate>
-                {(activeGroup ?? activeCategory)?.name}
+                {activeGroup ? activeGroup.name : activeCategory && categoryLabel(activeCategory)}
               </Text>
             </Group>
           </Paper>

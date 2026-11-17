@@ -2,11 +2,26 @@ import { Progress, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import type { TargetView } from "./targets.ts";
 
-/** Thin progress bar of a category's target with "benötigt: X" below it when something is missing. */
-export function TargetIndicator({ target, money }: { target: TargetView; money: string }) {
+/**
+ * A category's target: a one-line description, a thin progress bar and "benötigt: X" below it when
+ * something is missing.
+ */
+export function TargetIndicator({
+  target,
+  money,
+  summary,
+}: {
+  target: TargetView;
+  money: string;
+  /** One-line description of the target ("150,31 € / Quartal"). */
+  summary: string;
+}) {
   const { t } = useTranslation();
   return (
     <div data-testid="target-indicator">
+      <Text size="xs" c="dimmed" data-testid="target-summary">
+        {summary}
+      </Text>
       {target.progress !== null && (
         <Progress
           size={4}
