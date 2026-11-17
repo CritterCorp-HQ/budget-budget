@@ -82,6 +82,10 @@ export async function enableDebtCategory(
     .set({ debtAccountId: accountId })
     .where(eq(categories.id, categoryId));
 
+  // Only on-budget accounts of this budget are touched: an account that was switched to
+  // tracking may still hold categorized history, and the loan itself must not link to itself.
+  const onBudget = sql`(select ${accounts.id} from ${accounts} where ${accounts.onBudget} and ${accounts.budgetId} = ${budgetId})`;
+
   // Transactions in the category that are not transfers (oldest first, so the result doesn't
   // depend on the order they come out of the database).
   const loose = await tx
@@ -91,6 +95,7 @@ export async function enableDebtCategory(
       and(
         eq(transactions.categoryId, categoryId),
         sql`${transactions.transferTransactionId} is null`,
+        sql`${transactions.accountId} in ${onBudget}`,
         eq(transactions.startingBalance, false),
       ),
     )
@@ -99,7 +104,6 @@ export async function enableDebtCategory(
 
   // Transfers of on-budget accounts to the account all carry the category.
   const half = sql`(select ${transactions.id} from ${transactions} where ${transactions.accountId} = ${accountId})`;
-  const onBudget = sql`(select ${accounts.id} from ${accounts} where ${accounts.onBudget})`;
   const recategorized = await tx
     .update(transactions)
     .set({ categoryId, updatedAt: new Date() })
@@ -118,6 +122,7 @@ export async function enableDebtCategory(
     .where(
       and(
         eq(transactions.categoryId, categoryId),
+        sql`${transactions.accountId} in ${onBudget}`,
         sql`${transactions.transferTransactionId} is not null`,
         sql`${transactions.transferTransactionId} not in ${half}`,
       ),

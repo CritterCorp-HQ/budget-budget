@@ -247,6 +247,22 @@ describe("linking a category to an account", () => {
       .where(eq(transactions.categoryId, s.debt));
     expect(inDebt.every((r) => r.transferTransactionId !== null)).toBe(true);
   });
+  it("leaves categorized transactions of tracking accounts alone", async () => {
+    const w = await createWorld(database);
+    const s = await setup(w);
+    // History in an account that is a tracking account now, and in the loan itself.
+    const old = await seedRow({ accountId: s.loan2, categoryId: s.debt, amount: -4000 });
+    const inLoan = await seedRow({ accountId: s.loan, categoryId: s.debt, amount: -2000 });
+    const res = await link(w, s, s.debt, s.loan);
+    expect(res.status).toBe(200);
+    expect(await json<Linked>(res)).toMatchObject({ converted: 0, adjusted: 0 });
+    for (const id of [old, inLoan]) {
+      const [row] = await database.db.select().from(transactions).where(eq(transactions.id, id));
+      expect(row).toMatchObject({ categoryId: s.debt, transferTransactionId: null });
+    }
+    expect(await rows(s.loan)).toHaveLength(1);
+    expect(await rows(s.loan2)).toHaveLength(1);
+  });
 });
 
 describe("a transaction in the debt category", () => {
