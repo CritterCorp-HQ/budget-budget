@@ -72,7 +72,6 @@ import {
   MoveForm,
   NameInput,
 } from "./dialogs.tsx";
-import { IconPicker } from "./icon-picker.tsx";
 import {
   type CategoryFilter,
   countCategories,
@@ -81,6 +80,7 @@ import {
   parseFilterParam,
 } from "./filter.ts";
 import { FilterControl } from "./filter-control.tsx";
+import { IconPicker } from "./icon-picker.tsx";
 import {
   type QuickAssign,
   QuickAssignItems,
@@ -868,9 +868,7 @@ function GroupRows({
                     <Table.Td>
                       <RowMenu label={category.name} onOpen={targets.quick.request}>
                         {structure && (
-                          <Menu.Item
-                            onClick={() => targets.edit({ id: category.id, name: label })}
-                          >
+                          <Menu.Item onClick={() => targets.edit({ id: category.id, name: label })}>
                             {row.target ? t("targets.edit") : t("targets.set")}
                           </Menu.Item>
                         )}
