@@ -45,7 +45,7 @@ describe("IconPicker", () => {
 });
 
 describe("TargetIndicator", () => {
-  it("shows the summary, the progress and what is needed", () => {
+  it("shows the progress and what is needed", () => {
     wrap(
       <TargetIndicator
         target={{
@@ -59,10 +59,8 @@ describe("TargetIndicator", () => {
           funded: false,
         }}
         money="50,00 €"
-        summary="150,31 € / Quartal"
       />,
     );
-    expect(screen.getByText("150,31 € / Quartal")).toBeTruthy();
     expect(screen.getByText("benötigt: 50,00 €")).toBeTruthy();
     expect(screen.getByRole("progressbar")).toBeTruthy();
   });

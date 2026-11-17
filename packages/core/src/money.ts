@@ -38,11 +38,20 @@ export function parseDecimal(input: string, currency: string): MinorUnits {
   return sign === "-" && minor !== 0 ? -minor : minor;
 }
 
-export function formatMoney(amount: MinorUnits, currency: string, locale?: string): string {
+export function formatMoney(
+  amount: MinorUnits,
+  currency: string,
+  locale?: string,
+  options: { trimWholeFraction?: boolean } = {},
+): string {
   const exponent = currencyExponent(currency);
-  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(
-    amount / 10 ** exponent,
-  );
+  // "100 €" instead of "100,00 €" for whole amounts, if asked for.
+  const whole = options.trimWholeFraction && amount % 10 ** exponent === 0;
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+    ...(whole && { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+  }).format(amount / 10 ** exponent);
 }
 
 /** Decimal separator of a locale, restricted to the two characters people actually type. */

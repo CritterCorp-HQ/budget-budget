@@ -682,12 +682,12 @@ export const en: Translation = {
     invalidDate: "Invalid date",
     needed: "needed: {{amount}}",
     summary: {
-      balance: "Balance {{amount}}",
+      balance: "{{amount}}",
       balanceByDate: "{{amount}} by {{month}}",
       setAside: "{{amount}} / {{period}}",
       setAsideEvery: "{{amount}} every {{every}}",
-      refill: "refill to {{amount}} / {{period}}",
-      refillEvery: "refill to {{amount}} every {{every}}",
+      refill: "{{amount}} / {{period}}",
+      refillEvery: "{{amount}} every {{every}}",
     },
     period: {
       week: "week",

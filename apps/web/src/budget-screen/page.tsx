@@ -771,6 +771,15 @@ function GroupRows({
             <Text size="sm">
               {category.icon && <span aria-hidden="true">{category.icon} </span>}
               {category.name}
+              {row.target && (
+                <span data-testid="target-summary">
+                  {" "}
+                  {targetSummary(row.target, t, {
+                    money: (amount) => format.money(amount, currency, { trimWholeFraction: true }),
+                    month: format.month,
+                  })}
+                </span>
+              )}
             </Text>
           );
           return (
@@ -841,14 +850,7 @@ function GroupRows({
                             </Tooltip>
                           )}
                           {row.target && (
-                            <TargetIndicator
-                              target={row.target}
-                              money={money(row.target.needed)}
-                              summary={targetSummary(row.target, t, {
-                                money,
-                                month: format.month,
-                              })}
-                            />
+                            <TargetIndicator target={row.target} money={money(row.target.needed)} />
                           )}
                         </>
                       )}
