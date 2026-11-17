@@ -24,4 +24,5 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0017](0017-ynab-import.md)                               | YNAB import: via the API, always into a new budget                 | Accepted |
 | [0018](0018-release-channels.md)                          | Releases and update channels: moving tags, notes in the image      | Accepted |
 | [0019](0019-migration-path-check.md)                      | Updates only with a valid migration path, rollback if DB unchanged | Accepted |
+| [0020](0020-debt-categories.md)                           | Debt categories: a category linked to a loan account               | Accepted |
 | [0021](0021-two-factor-authentication-with-totp.md)       | Two-factor authentication with TOTP (optional, per user)           | Accepted |

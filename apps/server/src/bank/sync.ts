@@ -35,7 +35,9 @@ import {
   pendingForAccount,
   type ScheduleRow,
 } from "../scheduled/materialize.ts";
+import { loadDebtLinks } from "../transactions/debt.ts";
 import { payeeByName, type Tx } from "../transactions/payees.ts";
+import { linkTransfer } from "../transactions/transfers.ts";
 import { type BankDeps, loadEnableBankingClient } from "./credentials.ts";
 import { chooseBalance, mapTransactions, ruleSubject } from "./mapping.ts";
 
@@ -409,6 +411,9 @@ async function importTransactions(
     .where(eq(payeeRules.budgetId, budgetId))
     .orderBy(asc(payeeRules.sortOrder), asc(payeeRules.createdAt));
 
+  // A debt category (ADR 0020) turns an import into a transfer to its account, once inserted.
+  const debtLinks = account.onBudget ? await loadDebtLinks(tx, budgetId) : [];
+
   const rememberedCategory = new Map<string, string | null>();
   async function lastCategoryOf(payeeId: string) {
     if (!rememberedCategory.has(payeeId)) {
@@ -470,9 +475,12 @@ async function importTransactions(
       outcome.payeeId ??
       (item.payee ? ((await payeeByName(tx, budgetId, item.payee)) ?? null) : null);
     // Tracking accounts have no categories (docs/domain/data-model.md).
-    const categoryId = account.onBudget
+    let categoryId = account.onBudget
       ? (outcome.categoryId ?? (payeeId ? await lastCategoryOf(payeeId) : null))
       : null;
+    const debt = categoryId ? debtLinks.find((l) => l.categoryId === categoryId) : undefined;
+    // Nothing can be transferred to a closed account: the import waits in the review instead.
+    if (debt?.closed) categoryId = null;
     const inserted = await tx
       .insert(transactions)
       .values({
@@ -489,8 +497,11 @@ async function importTransactions(
       })
       .onConflictDoNothing()
       .returning({ id: transactions.id });
-    if (inserted.length > 0) stats.imported++;
-    else stats.skipped++;
+    const [created] = inserted;
+    if (created) {
+      stats.imported++;
+      if (debt && !debt.closed) await linkTransfer(tx, budgetId, created.id, debt.accountId);
+    } else stats.skipped++;
   }
 }
 

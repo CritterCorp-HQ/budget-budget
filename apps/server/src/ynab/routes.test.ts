@@ -160,20 +160,22 @@ describe("POST /api/ynab/import", () => {
       categoryGroups: 4,
       categories: 9,
       paymentCategories: 1,
+      debtCategories: 1,
       payees: 4,
       transactions: 27,
       transfers: 4,
       splitTransactions: 2,
       splitLines: 4,
       scheduledTransactions: 9,
-      targets: 6,
+      targets: 7,
       assignments: 15,
     });
     expect(await count("budgets")).toBe(1);
     expect(await count("transactions")).toBe(27);
     expect(await count("transaction_splits")).toBe(4);
     expect(await count("scheduled_transactions")).toBe(9);
-    expect(await count("category_targets")).toBe(6);
+    expect(await count("category_targets")).toBe(7);
+    expect(await count("categories where debt_account_id is not null")).toBe(1);
   });
 
   it("takes the name from the request and falls back to YNAB's", async () => {
@@ -302,7 +304,6 @@ describe("POST /api/ynab/import", () => {
       scheduled_account_missing: 1,
       split_transfer_line: 1,
       transfer_split_counterpart: 1,
-      goal_debt: 1,
       goal_unsupported: 1,
       category_without_group: 1,
       assignment_removed_category: 1,

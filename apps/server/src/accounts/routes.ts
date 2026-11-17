@@ -74,6 +74,9 @@ export function accountRoutes({
         paymentCategoryId: sql<
           string | null
         >`(select ${categories.id} from ${categories} where ${categories.paymentAccountId} = ${accounts.id})`,
+        debtCategoryId: sql<
+          string | null
+        >`(select ${categories.id} from ${categories} where ${categories.debtAccountId} = ${accounts.id})`,
         lastReconciledAt: sql<
           string | null
         >`(select max(${reconciliations.reconciledAt}) from ${reconciliations} where ${reconciliations.accountId} = ${accounts.id})`,
@@ -248,6 +251,14 @@ export function accountRoutes({
           }
           const type = input.type ?? existing.type;
           const onBudget = input.onBudget ?? existing.onBudget;
+          // A debt category (ADR 0020) needs its account to stay a tracking account.
+          if (onBudget && !existing.onBudget) {
+            const [debt] = await db
+              .select({ id: categories.id })
+              .from(categories)
+              .where(eq(categories.debtAccountId, id));
+            if (debt) return c.json({ error: "has_debt_category" as const }, 409);
+          }
           if (input.paymentCategory === true && (type !== "credit_card" || !onBudget)) {
             return c.json({ error: "not_a_credit_card" as const }, 400);
           }

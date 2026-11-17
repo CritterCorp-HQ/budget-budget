@@ -213,7 +213,18 @@ export function TransactionForm(props: Props) {
     ? transferCategoryAllowed(onBudget, transferTarget.onBudget)
     : onBudget;
 
-  const splitActive = fields.splits !== null && categoryAllowed;
+  // Debt categories (ADR 0020): a transfer to a loan account is always in its category, and the
+  // category is a transfer to the loan.
+  const debtCategories = useMemo(
+    () => categories?.groups.flatMap((g) => g.categories).filter((c) => c.debtAccountId) ?? [],
+    [categories],
+  );
+  const lockedDebt =
+    transferTarget && onBudget
+      ? debtCategories.find((c) => c.debtAccountId === transferTarget.id)
+      : undefined;
+
+  const splitActive = fields.splits !== null && categoryAllowed && !lockedDebt;
   const splitState = splitActive
     ? evaluateSplit(fields.splits ?? [], total, direction, (text) => parseMoney(text, currency))
     : null;
@@ -221,7 +232,7 @@ export function TransactionForm(props: Props) {
 
   const categoryData = useMemo(() => {
     if (!categories) return [];
-    const keep = fields.categoryId;
+    const keep = lockedDebt?.id ?? fields.categoryId;
     return [
       { value: categories.income.id, label: t("transactions.readyToAssign") },
       ...categories.groups
@@ -234,7 +245,7 @@ export function TransactionForm(props: Props) {
         }))
         .filter((group) => group.items.length > 0),
     ];
-  }, [categories, fields.categoryId, t]);
+  }, [categories, fields.categoryId, lockedDebt?.id, t]);
 
   const payeeData = useMemo(() => {
     const names = payees.map((p) => p.name);
@@ -248,10 +259,19 @@ export function TransactionForm(props: Props) {
 
   const changePayee = (value: string) => {
     const known = payees.find((p) => p.name.toLowerCase() === value.trim().toLowerCase());
-    set({
-      payee: value,
-      ...(!categoryTouched && onBudget && { categoryId: known?.lastCategoryId ?? null }),
-    });
+    const target = transferOptions.find((o) => o.label === value)?.account;
+    const targetDebt =
+      target && onBudget ? debtCategories.find((c) => c.debtAccountId === target.id) : undefined;
+    const remembered = debtCategories.some((c) => c.id === known?.lastCategoryId)
+      ? null
+      : (known?.lastCategoryId ?? null);
+    if (targetDebt) set({ payee: value, categoryId: targetDebt.id });
+    // A debt category needs its transfer: leaving the transfer leaves the category.
+    else if (debtCategories.some((c) => c.id === fields.categoryId)) {
+      set({ payee: value, categoryId: null });
+    } else {
+      set({ payee: value, ...(!categoryTouched && onBudget && { categoryId: remembered }) });
+    }
   };
 
   const reset = () => {
@@ -288,7 +308,11 @@ export function TransactionForm(props: Props) {
       amount: amount === 0 ? 0 : amount, // no "-0"
       payeeName: transferTarget ? null : fields.payee.trim() || null,
       transferAccountId: transferTarget?.id ?? null,
-      categoryId: categoryAllowed && !splitActive ? fields.categoryId : null,
+      categoryId: lockedDebt
+        ? lockedDebt.id
+        : categoryAllowed && !splitActive
+          ? fields.categoryId
+          : null,
       // A split sends its lines; an edit that dissolves one sends null (ADR 0014).
       ...(splitState
         ? { splits: splitState.lines }
@@ -407,15 +431,21 @@ export function TransactionForm(props: Props) {
                     ? t("transactions.noCategoryForTransfer")
                     : t("transactions.noCategoryNeeded")
               }
-              disabled={!categoryAllowed}
+              disabled={!categoryAllowed || Boolean(lockedDebt)}
+              {...(lockedDebt && {
+                description: t("debt.locked", { category: categoryLabel(lockedDebt) }),
+              })}
               data={categoryData}
-              value={categoryAllowed ? fields.categoryId : null}
+              value={lockedDebt ? lockedDebt.id : categoryAllowed ? fields.categoryId : null}
               onChange={(value) => {
                 setCategoryTouched(true);
-                set({ categoryId: value });
+                // The debt category is a transfer to its loan account.
+                const debt = debtCategories.find((c) => c.id === value);
+                const option = transferOptions.find((o) => o.account.id === debt?.debtAccountId);
+                set({ categoryId: value, ...(option && { payee: option.label }) });
               }}
             />
-            {categoryAllowed && !scheduleBlocked && (
+            {categoryAllowed && !scheduleBlocked && !lockedDebt && (
               <Tooltip label={t("splits.hint")}>
                 <Button
                   type="button"

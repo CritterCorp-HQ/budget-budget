@@ -18,6 +18,7 @@ export interface CategoryList {
       sortOrder: number;
       hidden: boolean;
       paymentAccountId: string | null;
+      debtAccountId: string | null;
     }[];
   }[];
 }

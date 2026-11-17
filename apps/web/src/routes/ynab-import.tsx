@@ -335,6 +335,7 @@ const COUNT_KEYS = [
   "categoryGroups",
   "categories",
   "paymentCategories",
+  "debtCategories",
   "assignments",
   "payees",
   "transactions",

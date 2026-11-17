@@ -33,6 +33,7 @@ import {
 import { useMediaQuery } from "@mantine/hooks";
 import {
   IconAlertTriangle,
+  IconBuildingBank,
   IconCheck,
   IconChevronDown,
   IconChevronLeft,
@@ -65,6 +66,7 @@ import {
   parseMonthParam,
   useBudgetActions,
 } from "./data.ts";
+import { DebtDialog } from "./debt-dialog.tsx";
 import {
   DeleteCategoryDialog,
   DeleteGroupDialog,
@@ -126,6 +128,8 @@ type View = {
   toggleCollapsed: (groupId: string) => void;
   /** Tap on a category name (narrow screen): open the assign dialog. */
   askAssign: (category: { id: string; name: string }) => void;
+  /** Menu: link the category to a loan account or change the link (ADR 0020). */
+  askDebt: (category: { id: string; name: string; debtAccountId: string | null }) => void;
 };
 
 /** The budget screen: the home screen of the app (docs/vision.md, principle 2). */
@@ -163,6 +167,11 @@ export function BudgetOverviewPage() {
   const [editMode, setEditMode] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [assignFor, setAssignFor] = useState<{ id: string; name: string } | null>(null);
+  const [debtFor, setDebtFor] = useState<{
+    id: string;
+    name: string;
+    debtAccountId: string | null;
+  } | null>(null);
   const [adding, setAdding] = useState<Adding>(null);
   const [deletingCategory, setDeletingCategory] = useState<{ id: string; name: string } | null>(
     null,
@@ -205,6 +214,7 @@ export function BudgetOverviewPage() {
     clearFilter: () => goTo(month, "all"),
     toggleCollapsed,
     askAssign: canEdit ? setAssignFor : () => {},
+    askDebt: setDebtFor,
   };
   const matches = countCategories(
     filterGroups(list.groups, filter, summary.categories, showHidden),
@@ -415,6 +425,11 @@ export function BudgetOverviewPage() {
         currency={currency}
         onSave={actions.assign}
         onClose={() => setAssignFor(null)}
+      />
+      <DebtDialog
+        category={debtFor}
+        onSave={actions.setDebtAccount}
+        onClose={() => setDebtFor(null)}
       />
       <TargetDialog
         category={targetFor}
@@ -820,6 +835,11 @@ function GroupRows({
                               />
                             </Tooltip>
                           )}
+                          {category.debtAccountId && (
+                            <Tooltip label={t("debt.hint")} multiline w={260} withArrow>
+                              <IconBuildingBank size={14} aria-label={t("debt.marker")} />
+                            </Tooltip>
+                          )}
                           {row.target && (
                             <TargetIndicator
                               target={row.target}
@@ -879,6 +899,19 @@ function GroupRows({
                           quick={targets.quick}
                           money={money}
                         />
+                        {structure && !category.paymentAccountId && (
+                          <Menu.Item
+                            onClick={() =>
+                              view.askDebt({
+                                id: category.id,
+                                name: label,
+                                debtAccountId: category.debtAccountId,
+                              })
+                            }
+                          >
+                            {category.debtAccountId ? t("debt.menuChange") : t("debt.menuLink")}
+                          </Menu.Item>
+                        )}
                         {structure && (
                           <Menu.Item
                             onClick={() => actions.hideCategory(category.id, !category.hidden)}
@@ -903,7 +936,7 @@ function GroupRows({
                             </Menu.Sub.Dropdown>
                           </Menu.Sub>
                         )}
-                        {structure && !category.paymentAccountId && (
+                        {structure && !category.paymentAccountId && !category.debtAccountId && (
                           <Menu.Item
                             color="red"
                             onClick={() => askDeleteCategory({ id: category.id, name: label })}

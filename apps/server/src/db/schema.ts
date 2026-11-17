@@ -285,12 +285,24 @@ export const categories = pgTable(
     paymentAccountId: uuid()
       .unique()
       .references(() => accounts.id, { onDelete: "cascade" }),
+    /**
+     * Set on the debt category of a tracking account such as a loan (ADR 0020): every transaction
+     * of an on-budget account in this category is a transfer to the account, and every transfer to
+     * it carries the category. Deleting the account only drops the link.
+     */
+    debtAccountId: uuid()
+      .unique()
+      .references(() => accounts.id, { onDelete: "set null" }),
   },
   (t) => [
     check("categories_group_matches_kind", sql`(${t.kind} = 'income') = (${t.groupId} is null)`),
     check(
       "categories_payment_account_is_regular",
       sql`${t.paymentAccountId} is null or ${t.kind} = 'regular'`,
+    ),
+    check(
+      "categories_debt_account_is_regular",
+      sql`${t.debtAccountId} is null or (${t.kind} = 'regular' and ${t.paymentAccountId} is null)`,
     ),
     uniqueIndex("categories_one_income_per_budget").on(t.budgetId).where(sql`${t.kind} = 'income'`),
   ],

@@ -249,6 +249,45 @@ describe("applying rules to existing transactions", () => {
     expect(lines.map((l) => l.categoryId).sort()).toEqual([fun, null].sort());
   });
 
+  it("turns a row into a transfer when a rule sets a debt category (ADR 0020)", async () => {
+    const { w, giro, account } = await setup();
+    const loan = await account("Darlehen", "loan", false);
+    const [group] = await database.db.select().from(categoryGroups);
+    const [debt] = await database.db
+      .insert(categories)
+      .values({ budgetId: w.home, groupId: group?.id, name: "Kredit" })
+      .returning({ id: categories.id });
+    const linked = await w.owner.request(
+      "PUT",
+      `/budgets/${w.home}/categories/${debt?.id}/debt-account`,
+      { accountId: loan },
+    );
+    expect(linked.status).toBe(200);
+    const id = await importedRow(giro, bank("MEINE BANK", "Rate"), { amount: -50000 });
+    const ruleId = await rule(w, {
+      field: "payee",
+      operator: "contains",
+      value: "meine bank",
+      setCategoryId: debt?.id,
+    });
+
+    const dry = await json<Result>(
+      await applyTo(w, `/${ruleId}/apply`, { scope: "unreviewed", dryRun: true }),
+    );
+    expect(dry).toMatchObject({ changed: 1 });
+    expect((await rowOf(id))?.transferTransactionId).toBeNull();
+
+    await applyTo(w, `/${ruleId}/apply`, { scope: "unreviewed" });
+    const row = await rowOf(id);
+    expect(row).toMatchObject({ categoryId: debt?.id, approved: false });
+    expect(row?.transferTransactionId).not.toBeNull();
+    const [half] = await database.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.accountId, loan));
+    expect(half).toMatchObject({ amount: 50000, transferTransactionId: id });
+  });
+
   it("scopes to the budget, and viewers may only dry-run", async () => {
     const { w, giro, food } = await setup();
     const id = await importedRow(giro, bank("REWE", "x"));

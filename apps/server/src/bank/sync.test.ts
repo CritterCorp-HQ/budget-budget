@@ -543,6 +543,74 @@ describe("categorization", () => {
     await sync(bank, connection.id);
     expect((await txRows(account.id))[0]?.categoryId).toBeNull();
   });
+
+  async function loanAccount(w: World, debt: string) {
+    const [loan] = await database.db
+      .insert(accounts)
+      .values({
+        budgetId: w.home,
+        name: "Darlehen",
+        type: "loan",
+        onBudget: false,
+        currency: "EUR",
+      })
+      .returning();
+    const linked = await w.owner.request(
+      "PUT",
+      `/budgets/${w.home}/categories/${debt}/debt-account`,
+      { accountId: loan?.id },
+    );
+    expect(linked.status).toBe(200);
+    return loan?.id ?? "";
+  }
+
+  it("turns an import in a debt category into a transfer to the loan (ADR 0020)", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const debt = await category(w, "Kredit");
+    const loan = await loanAccount(w, debt);
+    await database.db.insert(payeeRules).values({
+      budgetId: w.home,
+      field: "payee",
+      operator: "contains",
+      value: "bank",
+      setCategoryId: debt,
+    });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [
+      [bookTx("a", "200", "2026-03-01", { creditor: { name: "Meine Bank" } })],
+    ];
+    await sync(bank, connection.id);
+
+    const [paid] = await txRows(account.id);
+    expect(paid).toMatchObject({ categoryId: debt, approved: false, payeeId: null });
+    expect(paid?.transferTransactionId).not.toBeNull();
+    // The booking is the bank's and waits for approval; the loan side is created.
+    expect(paid?.importId).not.toBeNull();
+    const [other] = await txRows(loan);
+    expect(other).toMatchObject({ amount: -(paid?.amount ?? 0), categoryId: null });
+    expect(other?.transferTransactionId).toBe(paid?.id);
+  });
+
+  it("keeps the import uncategorized when the loan is closed", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const debt = await category(w, "Kredit");
+    const loan = await loanAccount(w, debt);
+    await w.owner.post(`/budgets/${w.home}/accounts/${loan}/close`);
+    await database.db.insert(payeeRules).values({
+      budgetId: w.home,
+      field: "memo",
+      operator: "contains",
+      value: "einkauf",
+      setCategoryId: debt,
+    });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "1", "2026-03-01")]];
+    await sync(bank, connection.id);
+    const [row] = await txRows(account.id);
+    expect(row).toMatchObject({ categoryId: null, transferTransactionId: null });
+  });
 });
 
 describe("failures", () => {

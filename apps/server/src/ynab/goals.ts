@@ -11,7 +11,8 @@
  * | NEED, "refill up to"                        | refill, every cadence (months; years x 12)       |
  * | NEED, weekly "refill up to"                 | refill, every N weeks (due: target date/weekday) |
  * | NEED without repetition (cadence 0)         | balance by date (month of the due date)          |
- * | DEBT, unknown types, no amount or due date  | skipped                                          |
+ * | DEBT (monthly payment)                      | set aside, every month (ADR 0020)                |
+ * | unknown types, no amount or due date        | skipped                                          |
  */
 import { addDays } from "@budget-budget/core";
 
@@ -29,7 +30,7 @@ export type PlanTargetDefinition =
 
 export type GoalResult =
   | { ok: true; target: PlanTargetDefinition }
-  | { ok: false; code: "goal_debt" | "goal_unsupported" | "goal_incomplete"; detail: string };
+  | { ok: false; code: "goal_unsupported" | "goal_incomplete"; detail: string };
 
 export interface GoalInput {
   goal_type?: string | null | undefined;
@@ -82,10 +83,7 @@ function period(cadence: number, frequency: number): Period {
  */
 export function mapGoal(goal: GoalInput, amount: number | null, today: string): GoalResult {
   const type = goal.goal_type;
-  if (type === "DEBT") {
-    return { ok: false, code: "goal_debt", detail: "debt goals have no equivalent" };
-  }
-  if (type !== "TB" && type !== "TBD" && type !== "MF" && type !== "NEED") {
+  if (type !== "TB" && type !== "TBD" && type !== "MF" && type !== "DEBT" && type !== "NEED") {
     return { ok: false, code: "goal_unsupported", detail: `goal type ${type}` };
   }
   if (amount === null || amount <= 0) {
@@ -106,7 +104,8 @@ export function mapGoal(goal: GoalInput, amount: number | null, today: string): 
     };
   }
 
-  if (type === "MF") {
+  // A debt goal is the monthly payment: the same arithmetic as a monthly set-aside.
+  if (type === "MF" || type === "DEBT") {
     const due = dayInMonth(currentMonth, goal.goal_day);
     return { ok: true, target: { type: "set_aside", amount, unit: "months", count: 1, due } };
   }

@@ -542,10 +542,18 @@ describe("goals", () => {
     expect(target("Urlaub")).toMatchObject({ type: "balance_by_date", month: "2027-05" });
   });
 
-  it("reports debt goals and goals without equivalent", () => {
-    expect(items(plan, "goal_debt").map((i) => i.subject)).toEqual(["Fixkosten · Kredit"]);
+  it("maps a debt goal to a monthly set-aside", () => {
+    expect(target("Kredit")).toMatchObject({
+      type: "set_aside",
+      amount: 30000,
+      unit: "months",
+      count: 1,
+    });
+  });
+
+  it("reports goals without equivalent", () => {
     expect(items(plan, "goal_unsupported").map((i) => i.subject)).toEqual(["Altlasten · Altlast"]);
-    expect(plan.counts.targets).toBe(6);
+    expect(plan.counts.targets).toBe(7);
   });
 });
 
@@ -653,9 +661,13 @@ describe("mapGoal", () => {
       code: "goal_incomplete",
     });
     expect(need({ goal_cadence: 1 })).toMatchObject({ ok: false, code: "goal_incomplete" });
-    expect(mapGoal({ goal_type: "DEBT" }, 100, today)).toMatchObject({
+    expect(mapGoal({ goal_type: "DEBT" }, null, today)).toMatchObject({
       ok: false,
-      code: "goal_debt",
+      code: "goal_incomplete",
+    });
+    expect(mapGoal({ goal_type: "DEBT", goal_day: 5 }, 100, today)).toMatchObject({
+      ok: true,
+      target: { type: "set_aside", amount: 100, unit: "months", count: 1, due: "2026-11-05" },
     });
     expect(mapGoal({ goal_type: "WHAT" }, 100, today)).toMatchObject({
       ok: false,
@@ -688,5 +700,43 @@ describe("milliToMinor", () => {
     expect(() => milliToMinor(12_345, 2, "a payment")).toThrow(/a payment.*exactly/);
     expect(() => milliToMinor(-1, 2, "x")).toThrow(YnabMappingError);
     expect(() => milliToMinor(1_500, 0, "x")).toThrow(YnabMappingError);
+  });
+});
+
+describe("debt categories", () => {
+  it("links a category with a debt goal to the account its transfers go to", () => {
+    const plan = map();
+    const kredit = category(plan, "Kredit");
+    expect(kredit.debtAccountId).toBe(account(plan, "Autokredit").id);
+    expect(plan.counts.debtCategories).toBe(1);
+    expect(items(plan, "debt_link_skipped")).toEqual([]);
+    expect(category(plan, "Miete").debtAccountId).toBeNull();
+  });
+
+  it("keeps the scheduled loan payment a transfer in the debt category", () => {
+    const plan = map();
+    const loan = plan.schedules.find((s) => s.transferAccountId === account(plan, "Autokredit").id);
+    expect(loan?.categoryId).toBe(category(plan, "Kredit").id);
+  });
+
+  it("doesn't link when a transaction of the category is not a transfer", () => {
+    const plan = map((b) => {
+      const groceries = b.transactions.find((t) => t.payee_id === "p-rewe-upper");
+      if (groceries) groceries.category_id = "cat-credit";
+    });
+    expect(category(plan, "Kredit").debtAccountId).toBeNull();
+    expect(items(plan, "debt_link_skipped").map((i) => i.subject)).toEqual(["Fixkosten · Kredit"]);
+    expect(plan.counts.debtCategories).toBe(0);
+    // The goal is a target all the same.
+    expect(plan.targets.some((t) => t.categoryId === category(plan, "Kredit").id)).toBe(true);
+  });
+
+  it("doesn't link a category without transactions and without an account of its name", () => {
+    const plan = map((b) => {
+      const half = b.transactions.find((t) => t.id === "t-loan-out");
+      if (half) half.category_id = null;
+    });
+    expect(category(plan, "Kredit").debtAccountId).toBeNull();
+    expect(items(plan, "debt_link_skipped")).toHaveLength(1);
   });
 });
