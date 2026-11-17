@@ -432,7 +432,9 @@ export function TransactionForm(props: Props) {
                     : t("transactions.noCategoryNeeded")
               }
               disabled={!categoryAllowed || Boolean(lockedDebt)}
-              {...(lockedDebt && { description: t("debt.locked", { category: lockedDebt.name }) })}
+              {...(lockedDebt && {
+                description: t("debt.locked", { category: categoryLabel(lockedDebt) }),
+              })}
               data={categoryData}
               value={lockedDebt ? lockedDebt.id : categoryAllowed ? fields.categoryId : null}
               onChange={(value) => {

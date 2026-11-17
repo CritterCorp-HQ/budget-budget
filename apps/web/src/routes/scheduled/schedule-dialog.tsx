@@ -323,7 +323,9 @@ export function ScheduleDialog({
                   : t("transactions.noCategoryForTransfer")
             }
             disabled={!categoryAllowed || Boolean(lockedDebt)}
-            {...(lockedDebt && { description: t("debt.locked", { category: lockedDebt.name }) })}
+            {...(lockedDebt && {
+              description: t("debt.locked", { category: categoryLabel(lockedDebt) }),
+            })}
             data={categoryData}
             value={lockedDebt ? lockedDebt.id : categoryAllowed ? categoryId : null}
             onChange={(value) => {

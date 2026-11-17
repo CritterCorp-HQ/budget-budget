@@ -904,7 +904,7 @@ function GroupRows({
                             onClick={() =>
                               view.askDebt({
                                 id: category.id,
-                                name: category.name,
+                                name: label,
                                 debtAccountId: category.debtAccountId,
                               })
                             }

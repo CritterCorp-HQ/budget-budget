@@ -1,0 +1,4 @@
+ALTER TABLE "categories" ADD COLUMN "debt_account_id" uuid;--> statement-breakpoint
+ALTER TABLE "categories" ADD CONSTRAINT "categories_debt_account_id_accounts_id_fk" FOREIGN KEY ("debt_account_id") REFERENCES "public"."accounts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "categories" ADD CONSTRAINT "categories_debtAccountId_unique" UNIQUE("debt_account_id");--> statement-breakpoint
+ALTER TABLE "categories" ADD CONSTRAINT "categories_debt_account_is_regular" CHECK ("categories"."debt_account_id" is null or ("categories"."kind" = 'regular' and "categories"."payment_account_id" is null));
