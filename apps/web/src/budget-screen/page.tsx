@@ -587,6 +587,20 @@ function GroupRows({
         (c) => (showHidden || !c.hidden) && matchesFilter(view.filter, summary.categories[c.id]),
       )
     : [];
+  // Why an open group shows no rows: nothing in it, or everything is hidden / filtered out.
+  const hiddenCount = showHidden ? 0 : group.categories.filter((c) => c.hidden).length;
+  const filteredCount = group.categories.filter(
+    (c) => (showHidden || !c.hidden) && !matchesFilter(view.filter, summary.categories[c.id]),
+  ).length;
+  const emptyNote =
+    group.categories.length === 0
+      ? t("budgetScreen.noCategory")
+      : [
+          filteredCount > 0 && t("budgetScreen.filteredOut", { count: filteredCount }),
+          hiddenCount > 0 && t("budgetScreen.hiddenCategories", { count: hiddenCount }),
+        ]
+          .filter(Boolean)
+          .join(", ");
   const otherGroups = groups.filter((g) => g.id !== group.id);
   // What the group's quick assign options act on: its categories that are not hidden.
   const assignable = group.categories.filter((c) => !c.hidden).map((c) => c.id);
@@ -710,6 +724,16 @@ function GroupRows({
           </Table.Td>
         )}
       </Table.Tr>
+
+      {open && visibleCategories.length === 0 && (
+        <Table.Tr>
+          <Table.Td colSpan={cols}>
+            <Text size="sm" c="dimmed">
+              {emptyNote}
+            </Text>
+          </Table.Td>
+        </Table.Tr>
+      )}
 
       <SortableContext
         items={visibleCategories.map((c) => c.id)}
