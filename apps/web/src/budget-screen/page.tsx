@@ -796,13 +796,22 @@ function GroupRows({
               {category.icon && <span aria-hidden="true">{category.icon} </span>}
               {category.name}
               {row.target && (
-                <span data-testid="target-summary">
+                <>
                   {" "}
-                  {targetSummary(row.target, t, {
-                    money: (amount) => format.money(amount, currency, { trimWholeFraction: true }),
-                    month: format.month,
-                  })}
-                </span>
+                  {/* Never wrap inside the target ("100 € / Quartal"); it moves to the next line as a whole. */}
+                  <Text
+                    span
+                    c="dimmed"
+                    style={{ whiteSpace: "nowrap" }}
+                    data-testid="target-summary"
+                  >
+                    {targetSummary(row.target, t, {
+                      money: (amount) =>
+                        format.money(amount, currency, { trimWholeFraction: true }),
+                      month: format.month,
+                    })}
+                  </Text>
+                </>
               )}
             </Text>
           );
