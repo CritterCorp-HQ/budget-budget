@@ -685,12 +685,12 @@ export const de = {
     invalidDate: "Ungültiges Datum",
     needed: "benötigt: {{amount}}",
     summary: {
-      balance: "Guthaben {{amount}}",
+      balance: "{{amount}}",
       balanceByDate: "{{amount}} bis {{month}}",
       setAside: "{{amount}} / {{period}}",
       setAsideEvery: "{{amount}} alle {{every}}",
-      refill: "auffüllen auf {{amount}} / {{period}}",
-      refillEvery: "auffüllen auf {{amount}} alle {{every}}",
+      refill: "{{amount}} / {{period}}",
+      refillEvery: "{{amount}} alle {{every}}",
     },
     period: {
       week: "Woche",

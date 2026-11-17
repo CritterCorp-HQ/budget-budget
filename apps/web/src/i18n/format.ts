@@ -36,7 +36,8 @@ export function useFormat() {
       locale,
       /** A calendar date such as a transaction's `"2026-03-01"`. */
       calendarDate: (value: string) => calendarDate.format(new Date(`${value}T00:00:00Z`)),
-      money: (amount: MinorUnits, currency: string) => formatMoney(amount, currency, locale),
+      money: (amount: MinorUnits, currency: string, options?: { trimWholeFraction?: boolean }) =>
+        formatMoney(amount, currency, locale, options),
       /**
        * Evaluates what the user typed into an amount field (a plain amount or a formula such as
        * `12,50 + 3,20`); throws like `evaluateAmount`.
