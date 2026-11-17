@@ -92,9 +92,15 @@ docs/                you are here
 
 Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
 
-- **Authentication**: better-auth (email + password, cookie sessions in PostgreSQL) under
+- **Authentication**: better-auth (email + password, optional TOTP second factor, cookie sessions
+  in PostgreSQL) under
   `/api/auth/*`. The first account becomes the instance owner; afterwards sign-up needs an
   invitation. OIDC (Authelia, Authentik, Pocket ID …) is planned.
+- **Two-factor authentication** (optional per user, [ADR 0021](adr/0021-two-factor-authentication-with-totp.md)):
+  better-auth's `twoFactor` plugin (TOTP + backup codes). After the password, a user with 2FA gets
+  no session until the code is verified, so `requireSession` never sees a half-authenticated
+  request. Users manage it on `/account`; the admin recovers lost devices with
+  `src/auth/disable-2fa-cli.ts`.
 - **Every `/api/*` route needs a session**, except `/api/health`, `/api/auth/*`, `/api/setup` (is
   first-run setup pending?) and the public half of the invitation flow
   (`/api/invitations/:token`, `…/sign-up`). `/api/admin/*` additionally needs the **instance

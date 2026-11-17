@@ -15,6 +15,7 @@ Use [better-auth](https://www.better-auth.com) with its Drizzle adapter:
 
 - email + password at first; the first user to sign up becomes the instance owner, later sign-ups
   only by invitation,
+- optional TOTP two-factor authentication per user ([ADR 0021](0021-two-factor-authentication-with-totp.md)),
 - generic OIDC as a plugin later,
 - database sessions in PostgreSQL, cookie-based, mounted under `/api/auth/*`.
 

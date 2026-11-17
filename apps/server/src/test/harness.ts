@@ -86,6 +86,7 @@ export function createTestApp(
     webDist,
     fetch = unexpectedFetch,
     today,
+    rateLimit,
   }: {
     updater?: UpdaterClient | undefined;
     version?: string;
@@ -94,12 +95,15 @@ export function createTestApp(
     fetch?: typeof globalThis.fetch;
     /** Pins today's date ("YYYY-MM-DD") for scheduled transactions. */
     today?: (() => string) | undefined;
+    /** better-auth's rate limiter, off in tests unless asked for. */
+    rateLimit?: { enabled: boolean };
   } = {},
 ) {
   const auth = createAuth({
     db,
     secret: "test-secret-test-secret-test-secret-00",
     baseURL: APP_URL,
+    ...(rateLimit && { rateLimit }),
   });
   const secrets = new SecretBox("test-secret-test-secret-test-secret-00");
   const app = createApp({

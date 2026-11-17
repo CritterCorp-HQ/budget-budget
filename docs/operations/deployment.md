@@ -63,6 +63,43 @@ owner creates on the budget's **Members** page; opening the link lets them creat
 There is no password reset yet (it needs email or a CLI command, both not built); keep the owner's
 password safe.
 
+## Two-factor authentication
+
+Every user can turn on a TOTP second factor for their own account under **Konto & Sicherheit** in
+the user menu ([ADR 0021](../adr/0021-two-factor-authentication-with-totp.md)); nothing is
+enforced. Operators should know:
+
+- The TOTP secrets and backup codes are encrypted with a key derived from `APP_SECRET`. If
+  `APP_SECRET` changes, users with 2FA can't pass the second step until you disable it for them
+  (below). Keep `APP_SECRET` with the backups.
+- Brute-force protection relies on better-auth's rate limiter, which is on in the image
+  (`NODE_ENV=production`) and keyed by the client IP. Make the reverse proxy send
+  `X-Forwarded-For` (Caddy, Traefik and nginx's `proxy_set_header X-Forwarded-For
+  $proxy_add_x_forwarded_for` do). In addition, five wrong codes void the login attempt and ten in
+  a row lock the account for 15 minutes.
+
+### Lost two-factor device
+
+A user who lost the authenticator app **and** the backup codes can't sign in. As the operator,
+disable their second factor (this also signs them out everywhere); they then log in with the
+password and can set up 2FA again:
+
+```sh
+docker compose exec app node src/auth/disable-2fa-cli.ts person@example.com
+```
+
+Without the CLI, the same in SQL (`docker compose exec db psql -U budget -d budget`):
+
+```sql
+begin;
+update users set two_factor_enabled = false where email = 'person@example.com';
+delete from two_factors where user_id = (select id from users where email = 'person@example.com');
+delete from sessions where user_id = (select id from users where email = 'person@example.com');
+commit;
+```
+
+If the owner themselves is locked out, this is also the way back in.
+
 ## Updating
 
 ### From the admin page

@@ -37,6 +37,8 @@ export interface SessionUser {
   name: string;
   email: string;
   instanceRole: InstanceRole;
+  /** Whether the user has to pass a second factor when signing in (ADR 0021). */
+  twoFactorEnabled: boolean;
 }
 
 export interface SessionEnv {
@@ -60,6 +62,7 @@ export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
       name,
       email,
       instanceRole: instanceRole === "owner" ? "owner" : "member",
+      twoFactorEnabled: session.user.twoFactorEnabled === true,
     });
     await next();
   });

@@ -5,8 +5,8 @@ import { useParams, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
-import { authErrorMessage, meQuery, refreshSession, signIn, signOut } from "../session.ts";
-import { CredentialsForm } from "./auth.tsx";
+import { authErrorMessage, meQuery, refreshSession, signOut } from "../session.ts";
+import { CredentialsForm, SignInForm } from "./auth.tsx";
 
 /** What an invitation link leads to: sign up (the only way once the instance is closed) or join. */
 export function InvitePage() {
@@ -100,14 +100,10 @@ export function InvitePage() {
         </Stack>
       ) : (
         <Stack gap="sm">
-          <CredentialsForm
-            withName={false}
+          <SignInForm
             submitLabel={t("invite.loginAndJoin")}
             initialEmail={info.email ?? undefined}
-            onSubmit={async ({ email, password }) => {
-              await signIn({ email, password });
-              await accept();
-            }}
+            onSignedIn={accept}
           />
           <Anchor component="button" type="button" size="sm" onClick={() => setMode("new")}>
             {t("invite.needAccount")}

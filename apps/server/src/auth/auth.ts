@@ -12,9 +12,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
+import { twoFactor } from "better-auth/plugins";
 import { count } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { authAccounts, sessions, users, verifications } from "../db/schema.ts";
+import { authAccounts, sessions, twoFactors, users, verifications } from "../db/schema.ts";
 import { findOpenInvitation } from "./invitations.ts";
 
 export interface AuthOptions {
@@ -22,6 +23,11 @@ export interface AuthOptions {
   secret: string;
   /** Public URL (`APP_URL`). */
   baseURL: string;
+  /**
+   * better-auth's rate limiter is on in production (`NODE_ENV=production`) and off otherwise;
+   * tests switch it on explicitly to check the limits of the two-factor endpoints.
+   */
+  rateLimit?: { enabled: boolean };
 }
 
 /** The invitation token a sign-up is currently running under (set by the invitation routes only). */
@@ -33,11 +39,12 @@ export function withInvitation<T>(token: string, run: () => Promise<T>): Promise
 
 export const SIGNUP_CLOSED = "SIGNUP_CLOSED";
 
-export function createAuth({ db, secret, baseURL }: AuthOptions) {
+export function createAuth({ db, secret, baseURL, rateLimit }: AuthOptions) {
   return betterAuth({
     baseURL,
     basePath: "/api/auth",
     secret,
+    ...(rateLimit && { rateLimit }),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {
@@ -45,8 +52,16 @@ export function createAuth({ db, secret, baseURL }: AuthOptions) {
         session: sessions,
         account: authAccounts,
         verification: verifications,
+        twoFactor: twoFactors,
       },
     }),
+    plugins: [
+      // Optional TOTP second factor with backup codes (ADR 0021). After a correct password a user
+      // with 2FA gets no session, only a short-lived challenge cookie; `/two-factor/verify-*`
+      // turn it into a session. The plugin rate limits these paths and locks an account after
+      // repeated wrong codes. Secrets and backup codes are stored encrypted with `secret`.
+      twoFactor({ issuer: "Budget Budget" }),
+    ],
     emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
     user: {
       additionalFields: {
