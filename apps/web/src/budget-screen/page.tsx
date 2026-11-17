@@ -81,6 +81,12 @@ import {
 } from "./filter.ts";
 import { FilterControl } from "./filter-control.tsx";
 import {
+  type QuickAssign,
+  QuickAssignItems,
+  QuickAssignMenu,
+  useQuickAssign,
+} from "./quick-assign.tsx";
+import {
   applyLayout,
   arrayMove,
   containerOf,
@@ -96,10 +102,13 @@ import { useTargetActions } from "./targets.ts";
 
 type Actions = ReturnType<typeof useBudgetActions>;
 type Adding = { kind: "group" } | { kind: "category"; groupId: string } | null;
-/** What a category row can do with its target (docs/domain/budgeting.md#targets). */
+/** What a category row can do with its target (docs/domain/budgeting.md#targets) and quick assign. */
 type TargetHandlers = {
   edit: (category: { id: string; name: string }) => void;
-  assignNeeded: (categoryId: string) => void;
+  /** Assigns what the targets need to these categories. */
+  assignNeeded: (categoryIds: string[]) => void;
+  /** History averages for the quick assign menus. */
+  quick: QuickAssign;
 };
 
 /** How the table is presented: narrow screens get a compact list, the edit mode reveals the tools. */
@@ -145,6 +154,7 @@ export function BudgetOverviewPage() {
   const reviewCount = useQuery(toReviewCountQuery(budgetId)).data?.count ?? 0;
   const actions = useBudgetActions(budgetId, month);
   const targetActions = useTargetActions(budgetId, month);
+  const quick = useQuickAssign(budgetId, month);
   const [targetFor, setTargetFor] = useState<{ id: string; name: string } | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const mobile = useMediaQuery("(max-width: 47.99em)", false, { getInitialValueInEffect: false });
@@ -237,6 +247,15 @@ export function BudgetOverviewPage() {
             >
               {t("targets.assignAll", { amount: money(summary.neededTotal) })}
             </Button>
+          )}
+          {canEdit && (
+            <QuickAssignMenu
+              ids={list.groups.flatMap((g) =>
+                g.hidden ? [] : g.categories.filter((c) => !c.hidden).map((c) => c.id),
+              )}
+              quick={quick}
+              money={money}
+            />
           )}
           {hasHidden && (
             <Switch
@@ -347,7 +366,8 @@ export function BudgetOverviewPage() {
             askDeleteGroup={setDeletingGroup}
             targets={{
               edit: setTargetFor,
-              assignNeeded: (id) => void targetActions.assignNeeded([id]),
+              assignNeeded: (ids) => void targetActions.assignNeeded(ids),
+              quick,
             }}
           />
         </Stack>
@@ -436,14 +456,19 @@ function Amount({
   );
 }
 
-/** Columns of the budget table: the narrow list has two (plus the menu in the edit mode). */
+/** Columns of the budget table: the narrow list has two (plus the menu for editors). */
 function columnCount(view: View, canEdit: boolean) {
   if (!view.mobile) return 5;
-  return view.editMode && canEdit ? 3 : 2;
+  return canEdit ? 3 : 2;
 }
 
-/** Whether rows get their "…" menu: always on wide screens, in the edit mode on narrow ones. */
-const hasMenu = (view: View, canEdit: boolean) => canEdit && (!view.mobile || view.editMode);
+/**
+ * Whether rows get their "…" menu: for editors. On narrow screens it only offers assigning
+ * (what's needed, quick assign) until the edit mode adds the structure tools.
+ */
+const hasMenu = (canEdit: boolean) => canEdit;
+/** Whether the menus offer the structure tools (targets, hide, move, delete): not on narrow screens outside the edit mode. */
+const hasStructureMenu = (view: View) => !view.mobile || view.editMode;
 
 /** Available (large) with the month's activity below, the right half of a narrow row. */
 function AvailableStack({
@@ -513,7 +538,8 @@ function GroupRows({
     totals.available += row.available;
   }
   const editMode = canEdit && view.editMode;
-  const menu = hasMenu(view, canEdit);
+  const menu = hasMenu(canEdit);
+  const structure = hasStructureMenu(view);
   const cols = columnCount(view, canEdit);
   const open = !view.collapsed.has(group.id);
   const sortable = useSortableItem(group.id, "group", !editMode);
@@ -523,6 +549,12 @@ function GroupRows({
       )
     : [];
   const otherGroups = groups.filter((g) => g.id !== group.id);
+  // What the group's quick assign options act on: its categories that are not hidden.
+  const assignable = group.categories.filter((c) => !c.hidden).map((c) => c.id);
+  const neededInGroup = assignable.reduce(
+    (sum, id) => sum + (summary.categories[id]?.target?.needed ?? 0),
+    0,
+  );
 
   return (
     <Table.Tbody ref={sortable.ref} style={sortable.style}>
@@ -597,31 +629,44 @@ function GroupRows({
         )}
         {menu && (
           <Table.Td>
-            <RowMenu label={group.name}>
-              <Menu.Item
-                leftSection={<IconPlus size={14} />}
-                onClick={() => setAdding({ kind: "category", groupId: group.id })}
-              >
-                {t("categories.addCategory")}
-              </Menu.Item>
-              <Menu.Item onClick={() => actions.hideGroup(group.id, !group.hidden)}>
-                {group.hidden ? t("categories.unhide") : t("categories.hide")}
-              </Menu.Item>
-              <Tooltip
-                label={t("categories.groupNotEmpty")}
-                disabled={group.categories.length === 0}
-                position="left"
-              >
-                <Box>
+            <RowMenu label={group.name} onOpen={targets.quick.request}>
+              {assignable.length > 0 && (
+                <QuickAssignItems
+                  scope={{ ids: assignable, request: assignable }}
+                  needed={neededInGroup}
+                  onAssignNeeded={() => targets.assignNeeded(assignable)}
+                  quick={targets.quick}
+                  money={money}
+                />
+              )}
+              {structure && (
+                <>
                   <Menu.Item
-                    color="red"
-                    disabled={group.categories.length > 0}
-                    onClick={() => askDeleteGroup({ id: group.id, name: group.name })}
+                    leftSection={<IconPlus size={14} />}
+                    onClick={() => setAdding({ kind: "category", groupId: group.id })}
                   >
-                    {t("categories.delete")}
+                    {t("categories.addCategory")}
                   </Menu.Item>
-                </Box>
-              </Tooltip>
+                  <Menu.Item onClick={() => actions.hideGroup(group.id, !group.hidden)}>
+                    {group.hidden ? t("categories.unhide") : t("categories.hide")}
+                  </Menu.Item>
+                  <Tooltip
+                    label={t("categories.groupNotEmpty")}
+                    disabled={group.categories.length === 0}
+                    position="left"
+                  >
+                    <Box>
+                      <Menu.Item
+                        color="red"
+                        disabled={group.categories.length > 0}
+                        onClick={() => askDeleteGroup({ id: group.id, name: group.name })}
+                      >
+                        {t("categories.delete")}
+                      </Menu.Item>
+                    </Box>
+                  </Tooltip>
+                </>
+              )}
             </RowMenu>
           </Table.Td>
         )}
@@ -777,23 +822,29 @@ function GroupRows({
                   )}
                   {menu && (
                     <Table.Td>
-                      <RowMenu label={category.name}>
-                        <Menu.Item
-                          onClick={() => targets.edit({ id: category.id, name: category.name })}
-                        >
-                          {row.target ? t("targets.edit") : t("targets.set")}
-                        </Menu.Item>
-                        {row.target && row.target.needed > 0 && (
-                          <Menu.Item onClick={() => targets.assignNeeded(category.id)}>
-                            {t("targets.assignNeeded", { amount: money(row.target.needed) })}
+                      <RowMenu label={category.name} onOpen={targets.quick.request}>
+                        {structure && (
+                          <Menu.Item
+                            onClick={() => targets.edit({ id: category.id, name: category.name })}
+                          >
+                            {row.target ? t("targets.edit") : t("targets.set")}
                           </Menu.Item>
                         )}
-                        <Menu.Item
-                          onClick={() => actions.hideCategory(category.id, !category.hidden)}
-                        >
-                          {category.hidden ? t("categories.unhide") : t("categories.hide")}
-                        </Menu.Item>
-                        {otherGroups.length > 0 && (
+                        <QuickAssignItems
+                          scope={{ ids: [category.id], request: [category.id] }}
+                          needed={row.target?.needed ?? 0}
+                          onAssignNeeded={() => targets.assignNeeded([category.id])}
+                          quick={targets.quick}
+                          money={money}
+                        />
+                        {structure && (
+                          <Menu.Item
+                            onClick={() => actions.hideCategory(category.id, !category.hidden)}
+                          >
+                            {category.hidden ? t("categories.unhide") : t("categories.hide")}
+                          </Menu.Item>
+                        )}
+                        {structure && otherGroups.length > 0 && (
                           <Menu.Sub>
                             <Menu.Sub.Target>
                               <Menu.Sub.Item>{t("categories.moveToGroup")}</Menu.Sub.Item>
@@ -810,7 +861,7 @@ function GroupRows({
                             </Menu.Sub.Dropdown>
                           </Menu.Sub>
                         )}
-                        {!category.paymentAccountId && (
+                        {structure && !category.paymentAccountId && (
                           <Menu.Item
                             color="red"
                             onClick={() =>
@@ -1033,7 +1084,7 @@ function CategoryTable({
                 <Table.Th ta="right">{t("budgetScreen.available")}</Table.Th>
               </>
             )}
-            {hasMenu(view, canEdit) && <Table.Th w={36} />}
+            {hasMenu(canEdit) && <Table.Th w={36} />}
           </Table.Tr>
         </Table.Thead>
         <SortableContext

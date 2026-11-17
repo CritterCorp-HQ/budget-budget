@@ -261,3 +261,141 @@ describe("moving money", () => {
     expect(theirMonth.assigned).toBe(0);
   });
 });
+
+describe("quick budgeting by history", () => {
+  type Setup = Awaited<ReturnType<typeof setup>>;
+  interface Averages {
+    months: { last3: number; all: number };
+    categories: Record<
+      string,
+      { last3: { assigned: number; spent: number }; all: { assigned: number; spent: number } }
+    >;
+  }
+  const averages = async (s: Setup, key = "2026-11"): Promise<Averages> =>
+    json<Averages>(await s.owner.get(`${s.base}/${key}/averages`));
+  const average = (s: Setup, body: Record<string, unknown>, key = "2026-11") =>
+    s.owner.post(`${s.base}/${key}/assign-average`, body);
+  const budgetPath = (s: Setup) => `/budgets/${s.budget.id}`;
+
+  /** Spending and assignments from July to October; Essen is the interesting one. */
+  async function withHistory() {
+    const s = await setup();
+    const { tx, giro, ids, assign } = s;
+    await tx(giro, "2026-07-03", -9000, ids.Essen);
+    await tx(giro, "2026-08-03", -6000, ids.Essen);
+    await tx(giro, "2026-09-03", -3000, ids.Essen);
+    await tx(giro, "2026-10-03", -2000, ids.Essen);
+    await tx(giro, "2026-10-04", 500, ids.Essen); // refund nets out
+    await tx(giro, "2026-10-05", -100, ids.Tanken);
+    await tx(giro, "2026-11-02", -7777, ids.Essen); // the month itself does not count
+    await assign("2026-08", ids.Essen, 10000);
+    await assign("2026-09", ids.Essen, 20000);
+    await assign("2026-10", ids.Essen, 20000);
+    await assign("2026-11", ids.Miete, 50000);
+    return s;
+  }
+
+  it("lists the averages per category, over the months before the shown one", async () => {
+    const s = await withHistory();
+    const a = await averages(s);
+    // History starts with the first transaction in July: 4 months, the last 3 are Aug-Oct.
+    expect(a.months).toEqual({ last3: 3, all: 4 });
+    expect(a.categories[s.ids.Essen]).toEqual({
+      // assigned 50000 ÷ 3 up; spent (6000 + 3000 + 1500) ÷ 3
+      last3: { assigned: 16667, spent: 3500 },
+      all: { assigned: 12500, spent: 4875 }, // 50000 ÷ 4; (9000 + 10500) ÷ 4
+    });
+    expect(a.categories[s.ids.Tanken]?.last3).toEqual({ assigned: 0, spent: 34 });
+    expect(a.categories[s.ids.Miete]?.all).toEqual({ assigned: 0, spent: 0 });
+    expect(a.categories[s.ids.income]).toBeUndefined();
+    // Further back there is less history, none at the first month.
+    expect((await averages(s, "2026-08")).months).toEqual({ last3: 1, all: 1 });
+    expect((await averages(s, "2026-07")).months).toEqual({ last3: 0, all: 0 });
+    expect((await averages(s, "2025-01")).months).toEqual({ last3: 0, all: 0 });
+  });
+
+  it("starts the history at the first assignment when it is older than any transaction", async () => {
+    const s = await setup();
+    await s.assign("2026-09", s.ids.Miete, 30000);
+    const a = await averages(s);
+    expect(a.months).toEqual({ last3: 2, all: 2 });
+    expect(a.categories[s.ids.Miete]?.last3.assigned).toBe(15000);
+  });
+
+  it("sets the chosen average on the given categories in one go", async () => {
+    const s = await withHistory();
+    const res = await average(s, {
+      source: "spent",
+      period: "last3",
+      categoryIds: [s.ids.Essen, s.ids.Tanken],
+    });
+    expect(res.status).toBe(200);
+    const m = await json<Summary>(res);
+    expect(m.categories[s.ids.Essen]?.assigned).toBe(3500);
+    expect(m.categories[s.ids.Tanken]?.assigned).toBe(34);
+    expect(m.categories[s.ids.Miete]?.assigned).toBe(50000); // not listed: untouched
+    expect(m.readyToAssign).toBe(-(3500 + 34 + 50000 + 50000));
+    // Setting, not adding: repeating gives the same result.
+    const again = await json<Summary>(
+      await average(s, { source: "spent", period: "last3", categoryIds: [s.ids.Essen] }),
+    );
+    expect(again.categories[s.ids.Essen]?.assigned).toBe(3500);
+  });
+
+  it("without ids sets every visible regular category: hidden ones stay, the income category too", async () => {
+    const s = await withHistory();
+    await s.owner.patch(`${budgetPath(s)}/categories/${s.ids.Tanken}`, { hidden: true });
+    await s.assign("2026-11", s.ids.Tanken, 222);
+    const m = await json<Summary>(await average(s, { source: "assigned", period: "all" }));
+    expect(m.categories[s.ids.Essen]?.assigned).toBe(12500);
+    expect(m.categories[s.ids.Miete]?.assigned).toBe(0); // no history: reset to the average 0
+    expect(m.categories[s.ids.Tanken]?.assigned).toBe(222);
+    expect(s.ids.income in m.categories).toBe(false);
+    // A hidden group is skipped as a whole.
+    await s.assign("2026-11", s.ids.Essen, 111);
+    await s.owner.patch(`${budgetPath(s)}/category-groups/${s.ids.Alltag}`, { hidden: true });
+    const skipped = await json<Summary>(await average(s, { source: "assigned", period: "all" }));
+    expect(skipped.categories[s.ids.Essen]?.assigned).toBe(111);
+  });
+
+  it("answers 409 without history and 400 for foreign or income categories, changing nothing", async () => {
+    const s = await withHistory();
+    expect((await average(s, { source: "spent", period: "all" }, "2026-07")).status).toBe(409);
+    const other = await s.createBudget("Other");
+    const theirs = await s.seed(other.id, { G: ["X"] });
+    for (const categoryIds of [[s.ids.income], [s.ids.Essen, theirs.X]]) {
+      const res = await average(s, { source: "spent", period: "last3", categoryIds });
+      expect(res.status).toBe(400);
+    }
+    expect((await average(s, { source: "nope", period: "last3" })).status).toBe(400);
+    expect((await average(s, { source: "spent", period: "last3" }, "2026-13")).status).toBe(404);
+    expect((await s.month("2026-11")).categories[s.ids.Essen]?.assigned).toBe(0);
+  });
+
+  it("needs editor rights for writing, viewers may read the averages", async () => {
+    const s = await withHistory();
+    const viewer = await s.join("viewer", "viewer@example.com");
+    expect((await viewer.get(`${s.base}/2026-11/averages`)).status).toBe(200);
+    const res = await viewer.post(`${s.base}/2026-11/assign-average`, {
+      source: "spent",
+      period: "last3",
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("reads activity through the credit card payment mapping", async () => {
+    const s = await setup();
+    const created = await json<{ id: string }>(
+      await s.owner.post(`${budgetPath(s)}/accounts`, { name: "Visa", type: "credit_card" }),
+    );
+    const enabled = await s.owner.patch(`${budgetPath(s)}/accounts/${created.id}`, {
+      paymentCategory: true,
+    });
+    const paymentId = (await json<{ paymentCategoryId: string }>(enabled)).paymentCategoryId;
+    await s.tx(created.id, "2026-10-05", -5000, s.ids.Essen);
+    const a = await averages(s);
+    expect(a.categories[s.ids.Essen]?.last3.spent).toBe(5000); // the history starts in October
+    // The card's category receives the spending (+5000 activity): nothing was spent from it.
+    expect(a.categories[paymentId]?.last3.spent).toBe(0);
+  });
+});

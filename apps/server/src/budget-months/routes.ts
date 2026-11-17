@@ -15,10 +15,16 @@ import { findRegularCategory } from "../categories/routes.ts";
 import type { Database } from "../db/client.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { loadAverages, visibleCategoryIds } from "./averages.ts";
 import { monthSummary } from "./summary.ts";
 
 const amount = z.number().int().safe();
 const assign = z.object({ assigned: amount });
+const assignAverage = z.object({
+  source: z.enum(["assigned", "spent"]),
+  period: z.enum(["last3", "all"]),
+  categoryIds: z.array(z.uuid()).max(1000).optional(),
+});
 const READY_TO_ASSIGN = "ready_to_assign";
 const endpoint = z.union([z.literal(READY_TO_ASSIGN), z.uuid()]);
 const move = z
@@ -54,6 +60,11 @@ export function budgetMonthRoutes({
       if (!isMonthKey(month)) return c.json(notFound, 404);
       return c.json(await monthSummary(db, c.get("budget").id, month));
     })
+    .get("/:budgetId/months/:month/averages", requireBudgetRole("viewer"), async (c) => {
+      const month = c.req.param("month");
+      if (!isMonthKey(month)) return c.json(notFound, 404);
+      return c.json((await loadAverages(db, c.get("budget").id, month)).averages);
+    })
     .put(
       "/:budgetId/months/:month/categories/:categoryId",
       requireBudgetRole("editor"),
@@ -75,6 +86,40 @@ export function budgetMonthRoutes({
         });
         if (!found) return c.json(notFound, 404);
         return c.json(await monthSummary(db, budgetId, month));
+      },
+    )
+    .post(
+      "/:budgetId/months/:month/assign-average",
+      requireBudgetRole("editor"),
+      jsonBody(assignAverage),
+      async (c) => {
+        const budgetId = c.get("budget").id;
+        const month = c.req.param("month");
+        if (!isMonthKey(month)) return c.json(notFound, 404);
+        const { source, period, categoryIds } = c.req.valid("json");
+        const result = await db.transaction(async (tx) => {
+          // Serializes concurrent quick budgeting of one budget.
+          await tx.execute(sql`select 1 from budgets where id = ${budgetId} for update`);
+          for (const id of new Set(categoryIds)) {
+            if (!(await findRegularCategory(tx, budgetId, id))) return "invalid_reference" as const;
+          }
+          const { averages, assignedNow } = await loadAverages(tx, budgetId, month);
+          if (averages.months[period] === 0) return "no_history" as const;
+          // Without ids: the visible regular categories (not hidden, group not hidden).
+          const ids = categoryIds ?? (await visibleCategoryIds(tx, budgetId));
+          for (const id of new Set(ids)) {
+            const value = averages.categories[id]?.[period][source] ?? 0;
+            if (value === (assignedNow.get(id) ?? 0)) continue;
+            await tx.execute(sql`
+              insert into category_months (category_id, month, assigned)
+              values (${id}::uuid, ${`${month}-01`}::date, ${value})
+              on conflict (category_id, month) do update set assigned = excluded.assigned`);
+          }
+          return await monthSummary(tx, budgetId, month);
+        });
+        if (result === "invalid_reference") return c.json({ error: result }, 400);
+        if (result === "no_history") return c.json({ error: result }, 409);
+        return c.json(result);
       },
     )
     .post(

@@ -3,14 +3,22 @@ import { IconDots } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-/** The "…" menu at the end of a group or category row. */
-export function RowMenu({ label, children }: { label: string; children: ReactNode }) {
+/** The "…" menu at the end of a group or category row. `onOpen` runs when the menu opens. */
+export function RowMenu({
+  label,
+  onOpen,
+  children,
+}: {
+  label: string;
+  onOpen?: () => void;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   return (
     // No focus return: "Umbenennen" mounts an autofocused input, and Mantine would move the focus
     // back to the "…" button once the menu has closed. That blur made InlineName cancel at once.
     // The button is no tab stop anyway.
-    <Menu position="bottom-end" withinPortal returnFocus={false}>
+    <Menu position="bottom-end" withinPortal returnFocus={false} {...(onOpen && { onOpen })}>
       <Menu.Target>
         {/* Not a tab stop: Tab should flow through the assigned fields. */}
         <ActionIcon

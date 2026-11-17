@@ -626,6 +626,15 @@ export const en: Translation = {
     assignNeeded: "Assign what's needed ({{amount}})",
     assignAll: "Assign everything needed ({{amount}})",
   },
+  quickAssign: {
+    title: "Quick assign",
+    loading: "Loading …",
+    noHistory: "No history before this month yet",
+    assignedLast3: "Avg. assigned, last 3 months",
+    spentLast3: "Avg. spent, last 3 months",
+    assignedAll: "Avg. assigned, all time",
+    spentAll: "Avg. spent, all time",
+  },
   categories: {
     addGroup: "Add group",
     addCategory: "Add category",
