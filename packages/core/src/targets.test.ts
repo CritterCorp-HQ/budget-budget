@@ -266,6 +266,16 @@ describe("refill", () => {
     expect(needed(quarterly, "2026-08")).toBe(50000); // before the anchor
     expect(needed(quarterly, "2026-10")).toBe(0);
   });
+  it("tops up once a year, in the month of the date", () => {
+    const yearly: TargetDefinition = { ...monthly, unit: "years", due: "2026-03-01" };
+    expect(needed(yearly, "2026-03", { start: 10000 })).toBe(40000);
+    expect(needed(yearly, "2026-11")).toBe(0);
+    expect(needed(yearly, "2027-02")).toBe(0);
+    expect(needed(yearly, "2027-03")).toBe(50000);
+    expect(needed(yearly, "2025-03")).toBe(50000); // before the anchor
+    expect(needed({ ...yearly, count: 2 }, "2027-03")).toBe(0);
+    expect(needed({ ...yearly, count: 2 }, "2028-03")).toBe(50000);
+  });
   it("uses only the month of the date", () => {
     const biMonthly: TargetDefinition = { ...monthly, count: 2, due: "2026-11-30" };
     expect(needed(biMonthly, "2027-01", { start: 10000 })).toBe(40000);

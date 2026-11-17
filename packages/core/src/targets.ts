@@ -17,7 +17,7 @@ type SetAside = {
   count: number;
   due: string;
 };
-export type RefillUnit = "weeks" | "months";
+export type RefillUnit = "weeks" | "months" | "years";
 type Refill = {
   type: "refill";
   amount: MinorUnits;
@@ -34,8 +34,8 @@ export type TargetDefinition =
   /** Set `amount` aside every `count` `unit`s; `due` is the next due date (YYYY-MM-DD). */
   | SetAside
   /**
-   * Top up to `amount`. Months: in the first month of each `count`-month period, `due` lies in
-   * such a month. Weeks: `amount` for every refill date (`due` plus multiples of `count` weeks)
+   * Top up to `amount`. Months/years: in the first month of each `count`-month (`count`-year)
+   * period, `due` lies in such a month. Weeks: `amount` for every refill date (`due` plus multiples of `count` weeks)
    * of the month.
    */
   | Refill;
@@ -126,7 +126,8 @@ const monthsLeftUntil = (dueMonth: string, month: MonthKey) =>
 
 function isRefillMonth(t: Refill, month: MonthKey) {
   if (t.unit === "weeks") return dueDatesIn(t, month) > 0;
-  return ((monthsBetween(t.due, month) % t.count) + t.count) % t.count === 0;
+  const period = (t.unit === "years" ? 12 : 1) * t.count;
+  return ((monthsBetween(t.due, month) % period) + period) % period === 0;
 }
 
 /** What has to be assigned in `month` in total (before subtracting what already was). */

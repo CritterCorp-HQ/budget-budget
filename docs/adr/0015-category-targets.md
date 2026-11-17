@@ -15,8 +15,8 @@ doesn't tempt anyone to treat targets as money.
 - **One current definition per category**: table `category_targets` with `category_id` as primary
   key (`ON DELETE CASCADE`), `type` (`balance`, `balance_by_date`, `set_aside`, `refill`), `amount`
   (> 0, minor units), `target_month` (`balance_by_date`, first day of the month), `period_unit`
-  (`weeks`/`months`/`years`; `weeks` or `months` for refill), `period_count` (≥ 1) and `due_date`
-  (`set_aside`: next due date; `refill` in months: a date in the first month of a period, the UI
+  (`weeks`/`months`/`years`, also for refill), `period_count` (≥ 1) and `due_date`
+  (`set_aside`: next due date; `refill` in months/years: a date in the first month of a period, the UI
   stores the first of the month; `refill` in weeks: a refill date). A check constraint ties the nullable columns to the type, so no row can be
   half-filled. Columns instead of a JSON blob: the shape is small, fixed and checkable.
 - **No history.** Changing or removing a target recomputes `needed` and progress of **past months**
@@ -48,6 +48,9 @@ doesn't tempt anyone to treat targets as money.
     refill date of the month, counted like the due dates of a weekly set-aside, so
     `needed = amount × dates − start` (a month without a date needs nothing); progress is
     `available ÷ (amount × dates)`, null without a date.
+  - **Amendment: yearly refill.** Refill also takes `years` (migration 0016 relaxes the check
+    constraint again): a period of 12 × `count` months, anchored like the monthly one (stored as
+    the first of a month); `needed = amount − start` in the first month of each period.
 - **API**: `PUT/DELETE /api/budgets/:budgetId/categories/:categoryId/target` (editor; validated per
   type with zod; the income category and foreign categories are 404) and
   `POST …/months/:month/assign-needed` (`{ categoryIds? }`). Reading is part of the month summary

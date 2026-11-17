@@ -40,7 +40,7 @@ const body = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("refill"),
     amount,
-    unit: z.enum(["weeks", "months"]).default("months"),
+    unit: z.enum(["weeks", "months", "years"]).default("months"),
     count: z.number().int().min(1).max(520),
     due: date,
   }),
