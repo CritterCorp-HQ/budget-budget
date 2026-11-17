@@ -11,7 +11,7 @@ type Type = TargetInput["type"];
 type Unit = "weeks" | "months" | "years";
 const TYPES: Type[] = ["balance", "balance_by_date", "set_aside", "refill"];
 const UNITS: Unit[] = ["weeks", "months", "years"];
-const REFILL_UNITS: Unit[] = ["weeks", "months"];
+const REFILL_UNITS: Unit[] = ["weeks", "months", "years"];
 
 /** The "Ziel" editor of a category: type, amount and the fields of the type. */
 export function TargetDialog({
@@ -90,7 +90,7 @@ function TargetForm({
       : todayIso,
   );
   const [periodStart, setPeriodStart] = useState(
-    target?.type === "refill" && target.unit === "months" ? target.due.slice(0, 7) : currentMonth(),
+    target?.type === "refill" && target.unit !== "weeks" ? target.due.slice(0, 7) : currentMonth(),
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -122,7 +122,7 @@ function TargetForm({
             : t("targets.invalidDate");
         }
         return isMonthKey(periodStart)
-          ? { type, amount: minor, unit: "months", count: n, due: `${periodStart}-01` }
+          ? { type, amount: minor, unit, count: n, due: `${periodStart}-01` }
           : t("targets.invalidDate");
     }
   };

@@ -19,7 +19,7 @@ const en = (target: TargetDefinition) => summary("en", target).replace(/ /g, " 
 
 const setAside = (unit: "weeks" | "months" | "years", count: number, amount = 15031) =>
   ({ type: "set_aside", amount, unit, count, due: "2026-12-01" }) as const;
-const refill = (unit: "weeks" | "months", count: number, amount = 40000) =>
+const refill = (unit: "weeks" | "months" | "years", count: number, amount = 40000) =>
   ({ type: "refill", amount, unit, count, due: "2026-12-01" }) as const;
 
 describe("targetSummary", () => {

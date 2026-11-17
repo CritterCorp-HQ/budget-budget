@@ -280,6 +280,27 @@ describe("month summary with targets", () => {
   });
 });
 
+describe("yearly refill", () => {
+  it("is stored with its unit and needs the amount once a year", async () => {
+    const { setTarget, ids, month } = await setup();
+    const res = await setTarget(ids.Essen, {
+      type: "refill",
+      amount: 120000,
+      unit: "years",
+      count: 1,
+      due: "2026-12-01",
+    });
+    expect(res.status).toBe(200);
+    expect((await month("2026-12")).categories[ids.Essen]?.target).toMatchObject({
+      type: "refill",
+      unit: "years",
+      needed: 120000,
+    });
+    expect((await month("2027-01")).categories[ids.Essen]?.target?.needed).toBe(0);
+    expect((await month("2027-12")).categories[ids.Essen]?.target?.needed).toBe(120000);
+  });
+});
+
 describe("weekly refill", () => {
   it("is stored with its unit and counts the refill dates of the month", async () => {
     const { setTarget, ids, month } = await setup();
@@ -311,7 +332,7 @@ describe("weekly refill", () => {
     const bad = await setTarget(ids.Essen, {
       type: "refill",
       amount: 5000,
-      unit: "years",
+      unit: "days",
       count: 1,
       due: "2026-11-01",
     });

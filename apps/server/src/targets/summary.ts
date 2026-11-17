@@ -69,7 +69,8 @@ export async function listTargets(
         targets.set(row.categoryId, {
           type: "refill",
           amount,
-          unit: row.periodUnit === "weeks" ? "weeks" : "months",
+          unit:
+            row.periodUnit === "weeks" || row.periodUnit === "years" ? row.periodUnit : "months",
           count,
           due,
         });
