@@ -65,12 +65,17 @@ Further:
 
 Found by the owner while testing M3. Priority 1 = as soon as possible … 5 = nice for the future.
 
-- **[1]** **Quick budgeting by target:** on a category, a group or the whole budget, assign exactly what's needed to meet the targets
-- **[2]** **Quicker budgeting by history:** on a category, a group or the whole budget, assign the average of the last 3 months / of all time, of what was assigned / spent (four options)
-- **[2]** **Target in the UI instead of the name:** the owner used to write the need into the category name ("Grundsteuer - 150,31€/Quartal"); with a target defined, the UI shows amount and period itself
-- **[2]** **Emoji per category** used as its icon (so far part of the category name)
-- **[3]** **Debt targets** (YNAB's debt goals, not imported so far): a category linked to an account; every transaction in that category is always a transfer to that account
-- **[4]** **AI integration** — MCP server, an API inside the app or something else; to be specified
+- [x] **[1]** **Quick budgeting by target:** on a category, a group or the whole budget, assign exactly what's needed to meet the targets (#42)
+- [x] **[2]** **Quicker budgeting by history:** on a category, a group or the whole budget, assign the average of the last 3 months / of all time, of what was assigned / spent (four options) (#42, [budgeting.md](domain/budgeting.md#quick-budgeting-by-history))
+- [x] **[2]** **Target in the UI instead of the name:** the owner used to write the need into the category name ("Grundsteuer - 150,31€/Quartal"); with a target defined, the UI shows amount and period itself (#43)
+- [x] **[2]** **Emoji per category** used as its icon (so far part of the category name); existing names are converted with "Als Symbol übernehmen" in the edit mode (#43, [budgeting.md](domain/budgeting.md#category-icons))
+- [x] **[3]** **Debt targets** (YNAB's debt goals, not imported so far): a category linked to an account; every transaction in that category is always a transfer to that account (#45, [ADR 0020](adr/0020-debt-categories.md))
+- [ ] **[4]** **AI integration** — MCP server, an API inside the app or something else; to be specified
+
+Also requested by the owner:
+
+- [x] **Two-factor authentication** with TOTP and backup codes, optional per user (#44, [ADR 0021](adr/0021-two-factor-authentication-with-totp.md))
+- [x] **Filter the budget screen**, e.g. to categories with shortfalls (#41)
 
 ## Later
 
