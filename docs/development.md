@@ -38,17 +38,18 @@ via the admin API, then to v3 on the Dev channel) on every push and PR. Every pu
 publishes the `edge` image (Dev channel), which the real installation may run, so **`main` is
 always deployable**: work on branches, merge when green. Releases for the Stable and Beta channels
 are cut separately ([releasing.md](operations/releasing.md)). Give pull requests user-facing
-titles and the `type:` label of their issue (or `skip-changelog`), because they become the release
+titles and a `type:` label (or `skip-changelog`), because they become the release
 notes ([releasing.md](operations/releasing.md#release-notes)).
 
 ## Workflow
 
 Work is planned and tracked in GitHub issues, in English. There is no roadmap file.
 
-**Development starts from an issue.** Every change, human or agent, is done for an issue; no work
-is started from an ad-hoc prompt. If there is none, create the issue first (what and why, open
-questions, acceptance criteria) and then work on it. Small things found on the way get their own
-issue instead of growing the current change.
+**An issue is not required.** Work that is planned, needs discussion, or is not done right now
+goes into an issue (what and why, open questions, acceptance criteria). A request that can be
+implemented immediately may exist as a pull request alone; the pull request description then
+explains what it is about and why. Small things found on the way get their own issue (or their
+own pull request) instead of growing the current change.
 
 **Labels.** Every issue gets exactly one `type:`, one `priority:` and at least one `topic:` label.
 
@@ -72,17 +73,19 @@ and `skip-changelog` are used as GitHub defines them.
   If it cannot be understood, ask and label `bug: information needed`; if it cannot be reproduced,
   say what was tried and label `bug: cannot reproduce`.
 
-**From issue to merge.**
+**From change to merge.**
 
-1. Branch off `main`, named after the issue (`feat/42-quick-budgeting`, `fix/57-register-layout`).
+1. Branch off `main`, named after the issue if there is one (`feat/42-quick-budgeting`,
+   `fix/57-register-layout`), otherwise after the change (`feat/quick-budgeting`).
 2. Implement it with tests and docs ([Conventions](#conventions)); run `pnpm test`, `pnpm typecheck`
    and `pnpm check`.
-3. Open a pull request whose title is user-facing and whose description contains `Closes #<n>`.
-   The pull request carries the labels of its issue. Merging closes the issue.
+3. Open a pull request whose title is user-facing. The description explains what the change is
+   about and why. With an issue it contains `Closes #<n>` and the pull request carries the issue's
+   labels; without one it gets a `type:` label (or `skip-changelog`). Merging closes the issue.
 4. Merge only when CI is green. `main` is deployed.
 
 Issues that are done are closed by their pull request, never left open as a to-do. What turned out
-differently than described in the issue is written into the issue or the pull request.
+differently than described is written into the issue or the pull request.
 
 ## Conventions
 
