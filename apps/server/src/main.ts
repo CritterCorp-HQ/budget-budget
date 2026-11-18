@@ -35,7 +35,17 @@ await materializeAll(db, localToday, log);
 const updater = config.UPDATER_URL
   ? new UpdaterClient(config.UPDATER_URL, deriveUpdaterToken(config.APP_SECRET))
   : undefined;
-const auth = createAuth({ db, secret: config.APP_SECRET, baseURL: config.APP_URL });
+const auth = createAuth({
+  db,
+  secret: config.APP_SECRET,
+  baseURL: config.APP_URL,
+  breachCheck: config.PASSWORD_BREACH_CHECK
+    ? {
+        fetch: globalThis.fetch,
+        onError: (error) => log.warn({ error }, "breached-password check unavailable, allowing"),
+      }
+    : undefined,
+});
 const secrets = new SecretBox(config.APP_SECRET);
 const scheduler = createScheduler(
   { db, secrets, fetch: globalThis.fetch, appUrl: config.APP_URL, log },

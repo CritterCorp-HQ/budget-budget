@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@budget-budget/core";
 import {
   Alert,
   Badge,
@@ -22,6 +23,7 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import {
+  changePassword,
   confirmTwoFactor,
   disableTwoFactor,
   enableTwoFactor,
@@ -70,6 +72,8 @@ export function AccountPage() {
           {t("account.signedInAs", { name: me.data.user.name, email: me.data.user.email })}
         </Text>
       )}
+
+      <ChangePassword />
 
       <Paper withBorder p="lg" radius="md">
         <Stack gap="md">
@@ -166,6 +170,77 @@ export function AccountPage() {
         </Stack>
       </Paper>
     </Stack>
+  );
+}
+
+/** Current + new password; signs out the other devices. */
+export function ChangePassword() {
+  const { t } = useTranslation();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const mismatch = repeat !== "" && repeat !== next;
+  const change = useMutation({
+    mutationFn: () => changePassword(current, next),
+    onSuccess: () => {
+      setCurrent("");
+      setNext("");
+      setRepeat("");
+    },
+  });
+  return (
+    <Paper withBorder p="lg" radius="md">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!mismatch) change.mutate();
+        }}
+      >
+        <Stack gap="sm">
+          <Title order={3}>{t("account.password.title")}</Title>
+          <Text size="sm">{t("account.password.intro")}</Text>
+          <PasswordInput
+            label={t("account.password.current")}
+            autoComplete="current-password"
+            required
+            value={current}
+            onChange={(e) => setCurrent(e.currentTarget.value)}
+          />
+          <PasswordInput
+            label={t("account.password.new")}
+            description={t("auth.passwordHint")}
+            autoComplete="new-password"
+            minLength={MIN_PASSWORD_LENGTH}
+            required
+            value={next}
+            onChange={(e) => setNext(e.currentTarget.value)}
+          />
+          <PasswordInput
+            label={t("account.password.confirm")}
+            autoComplete="new-password"
+            required
+            error={mismatch ? t("account.password.mismatch") : undefined}
+            value={repeat}
+            onChange={(e) => setRepeat(e.currentTarget.value)}
+          />
+          {change.isError && (
+            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              {change.error.message}
+            </Alert>
+          )}
+          {change.isSuccess && (
+            <Alert color="teal" icon={<IconCheck size={16} />}>
+              {t("account.password.done")}
+            </Alert>
+          )}
+          <Group>
+            <Button type="submit" loading={change.isPending} disabled={mismatch}>
+              {t("account.password.submit")}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Paper>
   );
 }
 

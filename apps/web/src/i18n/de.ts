@@ -264,7 +264,7 @@ export const de = {
     name: "Name",
     email: "E-Mail",
     password: "Passwort",
-    passwordHint: "Mindestens 8 Zeichen",
+    passwordHint: "Mindestens 12 Zeichen",
     twoFactorTitle: "Zwei-Faktor-Code",
     twoFactorIntro: "Gib den 6-stelligen Code aus deiner Authenticator-App ein.",
     backupIntro: "Gib einen deiner Backup-Codes ein. Jeder Code funktioniert nur einmal.",
@@ -277,7 +277,9 @@ export const de = {
     errors: {
       invalidCredentials: "E-Mail oder Passwort stimmt nicht.",
       emailTaken: "Mit dieser E-Mail gibt es schon ein Konto.",
-      passwordTooShort: "Das Passwort ist zu kurz (mindestens 8 Zeichen).",
+      passwordTooShort: "Das Passwort ist zu kurz (mindestens 12 Zeichen).",
+      passwordCompromised:
+        "Dieses Passwort taucht in bekannten Datenlecks auf. Bitte wähle ein anderes.",
       signupClosed: "Die Registrierung ist geschlossen. Du brauchst eine Einladung.",
       generic: "Das hat nicht geklappt. Bitte versuche es noch einmal.",
       invalidCode: "Der Code stimmt nicht.",
@@ -293,6 +295,17 @@ export const de = {
   account: {
     title: "Konto & Sicherheit",
     signedInAs: "Angemeldet als {{name}} ({{email}})",
+    password: {
+      title: "Passwort ändern",
+      intro:
+        "Beim Ändern werden alle anderen Geräte abgemeldet. Das neue Passwort braucht mindestens 12 Zeichen und darf nicht in bekannten Datenlecks vorkommen.",
+      current: "Aktuelles Passwort",
+      new: "Neues Passwort",
+      confirm: "Neues Passwort wiederholen",
+      mismatch: "Die beiden neuen Passwörter stimmen nicht überein.",
+      submit: "Passwort ändern",
+      done: "Das Passwort wurde geändert. Alle anderen Geräte sind abgemeldet.",
+    },
     twoFactor: {
       title: "Zwei-Faktor-Authentifizierung",
       intro:

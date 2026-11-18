@@ -6,6 +6,7 @@ export * from "./formula.ts";
 export * from "./matching.ts";
 export * from "./money.ts";
 export * from "./month.ts";
+export * from "./password.ts";
 export * from "./recurrence.ts";
 export * from "./report-presets.ts";
 export * from "./reports.ts";

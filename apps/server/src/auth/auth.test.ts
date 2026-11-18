@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { users } from "../db/schema.ts";
@@ -259,5 +260,119 @@ describe("sign-in rate limit", () => {
     ]);
     // Another client behind the same proxy has a bucket of its own.
     expect(await signIns([via("203.0.113.31")])).toEqual([401]);
+  });
+});
+
+describe("password rules and change", () => {
+  const OLD = "correct horse battery";
+  const NEW = "another long passphrase";
+
+  /** Fake HIBP range API: answers with the suffix of every password in `breached`. */
+  function pwnedFetch(breached: string[]) {
+    const calls: string[] = [];
+    const fetch: typeof globalThis.fetch = async (input) => {
+      calls.push(String(input));
+      const rows = breached.map(
+        (p) => `${createHash("sha1").update(p).digest("hex").toUpperCase().slice(5)}:42`,
+      );
+      return new Response(["0000000000000000000000000000000000A:0", ...rows].join("\r\n"));
+    };
+    return { fetch, calls };
+  }
+
+  const changePassword = (user: { post: (path: string, body?: unknown) => Promise<Response> }) =>
+    user.post("/auth/change-password", {
+      currentPassword: OLD,
+      newPassword: NEW,
+      revokeOtherSessions: true,
+    });
+
+  it("rejects passwords shorter than 12 characters on sign-up", async () => {
+    const res = await setup()().post("/auth/sign-up/email", {
+      email: "owner@example.com",
+      name: "Olga",
+      password: "eleven char",
+    });
+    expect(res.status).toBe(400);
+    expect(await json(res)).toMatchObject({ code: "PASSWORD_TOO_SHORT" });
+  });
+
+  it("changes the password and signs out the other devices", async () => {
+    const client = setup();
+    const phone = client();
+    await phone.signUp("owner@example.com");
+    const laptop = client();
+    expect((await laptop.signIn("owner@example.com")).status).toBe(200);
+
+    expect((await changePassword(laptop)).status).toBe(200);
+
+    expect((await laptop.get("/me")).status).toBe(200);
+    expect((await phone.get("/me")).status).toBe(401);
+    expect(
+      (await client().post("/auth/sign-in/email", { email: "owner@example.com", password: OLD }))
+        .status,
+    ).toBe(401);
+    expect(
+      (await client().post("/auth/sign-in/email", { email: "owner@example.com", password: NEW }))
+        .status,
+    ).toBe(200);
+  });
+
+  it("refuses a wrong current password and a too short new one", async () => {
+    const owner = setup()();
+    await owner.signUp("owner@example.com");
+
+    const wrong = await owner.post("/auth/change-password", {
+      currentPassword: "not my password",
+      newPassword: NEW,
+    });
+    expect(wrong.status).toBe(400);
+    expect(await json(wrong)).toMatchObject({ code: "INVALID_PASSWORD" });
+
+    const short = await owner.post("/auth/change-password", {
+      currentPassword: OLD,
+      newPassword: "short",
+    });
+    expect(await json(short)).toMatchObject({ code: "PASSWORD_TOO_SHORT" });
+  });
+
+  it("rejects breached passwords on sign-up and on change, sending only a hash prefix", async () => {
+    const { fetch, calls } = pwnedFetch([NEW, "hunter2 hunter2 hunter2"]);
+    const client = createTestApp(database.db, { breachCheck: { fetch } }).client;
+
+    const signUp = await client().post("/auth/sign-up/email", {
+      email: "owner@example.com",
+      name: "Olga",
+      password: "hunter2 hunter2 hunter2",
+    });
+    expect(signUp.status).toBe(400);
+    expect(await json(signUp)).toMatchObject({ code: "PASSWORD_COMPROMISED" });
+    const hash = createHash("sha1").update("hunter2 hunter2 hunter2").digest("hex").toUpperCase();
+    expect(calls).toEqual([`https://api.pwnedpasswords.com/range/${hash.slice(0, 5)}`]);
+
+    const owner = client();
+    expect((await owner.signUp("owner@example.com")).status).toBe(200);
+    const change = await changePassword(owner);
+    expect(change.status).toBe(400);
+    expect(await json(change)).toMatchObject({ code: "PASSWORD_COMPROMISED" });
+    // Still the old one.
+    expect((await client().signIn("owner@example.com")).status).toBe(200);
+  });
+
+  it("accepts the password when the breach service is unreachable (fails open)", async () => {
+    const errors: unknown[] = [];
+    const fetch: typeof globalThis.fetch = async () => {
+      throw new Error("offline");
+    };
+    const client = createTestApp(database.db, {
+      breachCheck: { fetch, onError: (e) => errors.push(e) },
+    }).client;
+
+    expect((await client().signUp("owner@example.com")).status).toBe(200);
+    expect(errors).toHaveLength(1);
+
+    const serverError: typeof globalThis.fetch = async () => new Response("", { status: 503 });
+    const other = createTestApp(database.db, { breachCheck: { fetch: serverError } }).client;
+    expect((await other().signIn("owner@example.com")).status).toBe(200);
   });
 });
