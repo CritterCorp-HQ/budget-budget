@@ -3,7 +3,7 @@
  * the account, disabling removes the link (and the category, when nothing refers to it).
  */
 import { and, eq, sql } from "drizzle-orm";
-import type { Database } from "../db/client.ts";
+import { type Database, executedRows } from "../db/client.ts";
 import { categories, categoryGroups, transactionSplits, transactions } from "../db/schema.ts";
 
 /** Name of the group the payment categories are created in (UI German first, like the starter set). */
@@ -89,8 +89,7 @@ export async function disablePaymentCategory(tx: Tx, accountId: string): Promise
       or exists (select 1 from ${transactionSplits} where ${transactionSplits.categoryId} = ${row.id})
       or exists (select 1 from scheduled_transactions where category_id = ${row.id})
       or exists (select 1 from payee_rules where set_category_id = ${row.id})`);
-  const rows = Array.isArray(used) ? used : ((used as { rows?: unknown[] }).rows ?? []);
-  if (rows.length > 0) return;
+  if (executedRows(used).length > 0) return;
   await tx.delete(categories).where(eq(categories.id, row.id)); // cascades months and target
   // Drop the default group again when it is empty now.
   if (row.groupId) {
