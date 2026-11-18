@@ -19,6 +19,8 @@ services:
       TZ: ${TZ:-UTC}
       # Reverse proxies whose X-Forwarded-For is believed (docs/operations/deployment.md).
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # Breached-password check on sign-up and password change (docs/adr/0022-...); "false" turns it off.
+      PASSWORD_BREACH_CHECK: ${PASSWORD_BREACH_CHECK:-true}
       # Remove together with the updater service if you don't want updates from the UI.
       UPDATER_URL: http://updater:8080
     depends_on:

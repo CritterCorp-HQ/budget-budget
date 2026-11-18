@@ -101,6 +101,10 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   no session until the code is verified, so `requireSession` never sees a half-authenticated
   request. Users manage it on `/account`; the admin recovers lost devices with
   `src/auth/disable-2fa-cli.ts`.
+- **Passwords** ([ADR 0022](adr/0022-password-rules-and-breach-check.md)): at least 12 characters
+  (`MIN_PASSWORD_LENGTH` in `packages/core`) and not in Have I Been Pwned, enforced server-side on
+  sign-up and `/change-password` in a better-auth `before` hook. Users change their password on
+  `/account`, which signs out their other sessions.
 - **Every `/api/*` route needs a session**, except `/api/health`, `/api/auth/*`, `/api/setup` (is
   first-run setup pending?) and the public half of the invitation flow
   (`/api/invitations/:token`, `…/sign-up`). `/api/admin/*` additionally needs the **instance

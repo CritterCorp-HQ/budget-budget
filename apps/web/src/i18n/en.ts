@@ -262,7 +262,7 @@ export const en: Translation = {
     name: "Name",
     email: "Email",
     password: "Password",
-    passwordHint: "At least 8 characters",
+    passwordHint: "At least 12 characters",
     twoFactorTitle: "Two-factor code",
     twoFactorIntro: "Enter the 6-digit code from your authenticator app.",
     backupIntro: "Enter one of your backup codes. Each code works only once.",
@@ -275,7 +275,9 @@ export const en: Translation = {
     errors: {
       invalidCredentials: "Email or password is wrong.",
       emailTaken: "There is already an account with this email.",
-      passwordTooShort: "The password is too short (at least 8 characters).",
+      passwordTooShort: "The password is too short (at least 12 characters).",
+      passwordCompromised:
+        "This password appears in known data breaches. Please choose a different one.",
       signupClosed: "Sign-up is closed. You need an invitation.",
       generic: "That didn't work. Please try again.",
       invalidCode: "That code is not correct.",
@@ -291,6 +293,17 @@ export const en: Translation = {
   account: {
     title: "Account & security",
     signedInAs: "Signed in as {{name}} ({{email}})",
+    password: {
+      title: "Change password",
+      intro:
+        "Changing it signs out all other devices. The new password needs at least 12 characters and must not appear in known data breaches.",
+      current: "Current password",
+      new: "New password",
+      confirm: "Repeat new password",
+      mismatch: "The two new passwords don't match.",
+      submit: "Change password",
+      done: "The password was changed. All other devices are signed out.",
+    },
     twoFactor: {
       title: "Two-factor authentication",
       intro:

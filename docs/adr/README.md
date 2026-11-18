@@ -26,3 +26,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0019](0019-migration-path-check.md)                      | Updates only with a valid migration path, rollback if DB unchanged | Accepted |
 | [0020](0020-debt-categories.md)                           | Debt categories: a category linked to a loan account               | Accepted |
 | [0021](0021-two-factor-authentication-with-totp.md)       | Two-factor authentication with TOTP (optional, per user)           | Accepted |
+| [0022](0022-password-rules-and-breach-check.md)           | Password rules: 12 characters, breached passwords rejected         | Accepted |

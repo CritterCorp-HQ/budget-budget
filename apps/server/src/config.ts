@@ -28,6 +28,15 @@ const schema = z.object({
       (entries) => entries.every(isProxyEntry),
       "TRUSTED_PROXIES: IP addresses or CIDR ranges, comma-separated",
     ),
+  /**
+   * Reject breached passwords on sign-up and password change by asking Have I Been Pwned's range
+   * API (only a 5-character hash prefix is sent). Set to `false` for installations that must not
+   * make this outgoing call.
+   */
+  PASSWORD_BREACH_CHECK: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
   /** Directory with the built web app. Served by the API process in production. */
   WEB_DIST: z.string().optional(),
 });

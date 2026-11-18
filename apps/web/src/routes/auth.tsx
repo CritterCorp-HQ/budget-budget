@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@budget-budget/core";
 import {
   Alert,
   Anchor,
@@ -65,7 +66,7 @@ export function CredentialsForm({
           label={t("auth.password")}
           description={withName ? t("auth.passwordHint") : undefined}
           autoComplete={withName ? "new-password" : "current-password"}
-          minLength={withName ? 8 : undefined}
+          minLength={withName ? MIN_PASSWORD_LENGTH : undefined}
           required
           value={password}
           onChange={(e) => setPassword(e.currentTarget.value)}

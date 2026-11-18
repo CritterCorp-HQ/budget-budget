@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../query-client.ts";
-import { ScanStep } from "./account.tsx";
+import { ChangePassword, ScanStep } from "./account.tsx";
 import { SignInForm } from "./auth.tsx";
 
 // The first render of Mantine components is slow on a busy machine.
@@ -14,6 +14,7 @@ vi.setConfig({ testTimeout: 20_000 });
 const calls: { path: string; body: unknown }[] = [];
 let twoFactorUser = true;
 let verifyFails = false;
+let changeFails: string | undefined;
 
 const respond = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -31,6 +32,10 @@ const fakeFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
       return verifyFails
         ? respond(401, { code: "INVALID_CODE", message: "Invalid code" })
         : respond(200, { token: "t" });
+    case "/api/auth/change-password":
+      return changeFails
+        ? respond(400, { code: changeFails, message: "no" })
+        : respond(200, { status: true });
     case "/api/me":
       return respond(200, {
         user: { id: "u", name: "U", email: "u@example.com", instanceRole: "owner" },
@@ -47,6 +52,7 @@ beforeEach(() => {
   calls.length = 0;
   twoFactorUser = true;
   verifyFails = false;
+  changeFails = undefined;
   vi.stubGlobal("fetch", fakeFetch);
 });
 afterEach(() => {
@@ -168,5 +174,69 @@ describe("two-factor setup", () => {
 
     await waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce());
     expect(calls).toEqual([{ path: "two-factor/verify-totp", body: { code: "654321" } }]);
+  });
+});
+
+describe("ChangePassword", () => {
+  const renderForm = () =>
+    render(
+      <MantineProvider env="test">
+        <QueryClientProvider client={queryClient}>
+          <ChangePassword />
+        </QueryClientProvider>
+      </MantineProvider>,
+    );
+
+  const fill = async (
+    user: ReturnType<typeof userEvent.setup>,
+    repeat = "neues langes passwort",
+  ) => {
+    await user.type(screen.getByLabelText(/^Aktuelles Passwort/), "altes passwort 123");
+    await user.type(
+      screen.getByLabelText(/^Neues Passwort(?! wiederholen)/),
+      "neues langes passwort",
+    );
+    await user.type(screen.getByLabelText(/^Neues Passwort wiederholen/), repeat);
+  };
+
+  it("sends both passwords and signs out the other devices", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: "Passwort ändern" }));
+
+    await waitFor(() => expect(screen.getByText(/Das Passwort wurde geändert/)).toBeTruthy());
+    expect(calls).toEqual([
+      {
+        path: "change-password",
+        body: {
+          currentPassword: "altes passwort 123",
+          newPassword: "neues langes passwort",
+          revokeOtherSessions: true,
+        },
+      },
+    ]);
+  });
+
+  it("does not send when the repetition differs", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await fill(user, "etwas anderes");
+
+    expect(screen.getByText("Die beiden neuen Passwörter stimmen nicht überein.")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Passwort ändern" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  it("shows the server's reason for a rejected password", async () => {
+    changeFails = "PASSWORD_COMPROMISED";
+    const user = userEvent.setup();
+    renderForm();
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: "Passwort ändern" }));
+
+    await waitFor(() => expect(screen.getByText(/bekannten Datenlecks auf/)).toBeTruthy());
   });
 });

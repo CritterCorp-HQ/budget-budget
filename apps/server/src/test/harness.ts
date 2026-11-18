@@ -6,7 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { createApp } from "../app.ts";
-import { createAuth } from "../auth/auth.ts";
+import { type AuthOptions, createAuth } from "../auth/auth.ts";
 import { type Database, drizzleOptions } from "../db/client.ts";
 import { migrationsFolder } from "../db/migrate.ts";
 import { trustedProxies } from "../lib/client-ip.ts";
@@ -107,6 +107,7 @@ export function createTestApp(
     today,
     rateLimit = { enabled: false },
     proxies,
+    breachCheck,
   }: {
     updater?: UpdaterClient | undefined;
     version?: string;
@@ -119,6 +120,8 @@ export function createTestApp(
     rateLimit?: { enabled: boolean };
     /** Reverse proxies whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`). */
     proxies?: readonly string[];
+    /** Breached-password check; off in tests unless given (with a fake `fetch`). */
+    breachCheck?: AuthOptions["breachCheck"];
   } = {},
 ) {
   const auth = createAuth({
@@ -126,6 +129,7 @@ export function createTestApp(
     secret: "test-secret-test-secret-test-secret-00",
     baseURL: APP_URL,
     rateLimit,
+    breachCheck,
   });
   const secrets = new SecretBox("test-secret-test-secret-test-secret-00");
   const app = createApp({

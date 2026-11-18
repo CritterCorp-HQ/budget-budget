@@ -61,6 +61,8 @@ export function authErrorMessage(code: string | undefined, status: number): stri
       return t("auth.errors.emailTaken");
     case "PASSWORD_TOO_SHORT":
       return t("auth.errors.passwordTooShort");
+    case "PASSWORD_COMPROMISED":
+      return t("auth.errors.passwordCompromised");
     case "SIGNUP_CLOSED":
       return t("auth.errors.signupClosed");
     case "INVALID_CODE":
@@ -149,6 +151,10 @@ export async function regenerateBackupCodes(password: string) {
   });
   return res.backupCodes;
 }
+
+/** Changes the password; every other device is signed out (`revokeOtherSessions`). */
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  authCall("change-password", { currentPassword, newPassword, revokeOtherSessions: true });
 
 /** Only follow redirects within this app. */
 export const safeRedirect = (value: unknown) =>
