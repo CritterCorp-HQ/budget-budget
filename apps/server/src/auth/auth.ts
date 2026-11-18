@@ -16,6 +16,7 @@ import { twoFactor } from "better-auth/plugins";
 import { count } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
 import { authAccounts, sessions, twoFactors, users, verifications } from "../db/schema.ts";
+import { CLIENT_IP_HEADER } from "../lib/client-ip.ts";
 import { findOpenInvitation } from "./invitations.ts";
 
 export interface AuthOptions {
@@ -24,8 +25,8 @@ export interface AuthOptions {
   /** Public URL (`APP_URL`). */
   baseURL: string;
   /**
-   * better-auth's rate limiter is on in production (`NODE_ENV=production`) and off otherwise;
-   * tests switch it on explicitly to check the limits of the two-factor endpoints.
+   * better-auth's rate limiter, keyed by the client IP that `clientIpMiddleware` resolved (#58).
+   * On unless switched off (tests switch it off except where they check the limits).
    */
   rateLimit?: { enabled: boolean };
 }
@@ -44,7 +45,9 @@ export function createAuth({ db, secret, baseURL, rateLimit }: AuthOptions) {
     baseURL,
     basePath: "/api/auth",
     secret,
-    ...(rateLimit && { rateLimit }),
+    rateLimit: { enabled: rateLimit?.enabled ?? true },
+    // Only our own header, never `X-Forwarded-For` directly: the client could choose that one.
+    advanced: { ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {

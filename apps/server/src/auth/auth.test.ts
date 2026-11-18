@@ -211,3 +211,53 @@ describe("sessions", () => {
     expect((await user.get("/me")).status).toBe(200);
   });
 });
+
+describe("sign-in rate limit", () => {
+  // Three sign-ins per 10 s and client IP. The limiter's store is shared across tests: every
+  // test uses addresses of its own.
+  const signIns = async (clients: (() => ReturnType<ReturnType<typeof setup>>)[]) => {
+    const statuses: number[] = [];
+    for (const client of clients)
+      statuses.push((await client().signIn("owner@example.com")).status);
+    return statuses;
+  };
+  const limited = (proxies?: string[]) =>
+    createTestApp(database.db, { rateLimit: { enabled: true }, ...(proxies && { proxies }) })
+      .client;
+
+  it("can't be bypassed with a spoofed X-Forwarded-For", async () => {
+    const client = limited();
+    const spoofed = (i: number) => () =>
+      client({
+        peer: "203.0.113.10",
+        headers: {
+          "x-forwarded-for": `198.51.100.${i}`,
+          "x-budget-budget-client-ip": `192.0.2.${i}`,
+        },
+      });
+    expect(await signIns([1, 2, 3, 4].map(spoofed))).toEqual([401, 401, 401, 429]);
+  });
+
+  it("isn't shared between clients, with or without the header", async () => {
+    const client = limited();
+    const attacker = () => client({ peer: "203.0.113.20" });
+    const spoofer = () =>
+      client({ peer: "203.0.113.21", headers: { "x-forwarded-for": "203.0.113.22" } });
+    expect(await signIns([attacker, attacker, attacker, attacker])).toContain(429);
+    expect(await signIns([spoofer, spoofer, spoofer, spoofer])).toContain(429);
+    // Neither the attacker's bucket nor the spoofed address blocks anybody else.
+    const user = () => client({ peer: "203.0.113.22" });
+    expect(await signIns([user])).toEqual([401]);
+  });
+
+  it("uses the client IP from a trusted proxy and ignores spoofed leading entries", async () => {
+    const client = limited(["10.0.0.1"]);
+    const via = (forwarded: string) => () =>
+      client({ peer: "10.0.0.1", headers: { "x-forwarded-for": forwarded } });
+    expect(await signIns([1, 2, 3, 4].map((i) => via(`198.51.100.${i}, 203.0.113.30`)))).toEqual([
+      401, 401, 401, 429,
+    ]);
+    // Another client behind the same proxy has a bucket of its own.
+    expect(await signIns([via("203.0.113.31")])).toEqual([401]);
+  });
+});

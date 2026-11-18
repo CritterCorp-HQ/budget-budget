@@ -18,6 +18,7 @@ import { budgetRoutes } from "./budgets/routes.ts";
 import { categoryRoutes } from "./categories/routes.ts";
 import type { Database } from "./db/client.ts";
 import { budgetMembers, budgets, users } from "./db/schema.ts";
+import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
 import { localToday, type Today } from "./lib/clock.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
@@ -46,6 +47,8 @@ export interface AppDeps {
   importer?: Importer | undefined;
   /** Today's date in the container's time zone; tests pin it. */
   today?: Today | undefined;
+  /** Reverse proxies whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`); default none. */
+  proxies?: TrustedProxies | undefined;
 }
 
 const signUpViaInvitation = z.object({
@@ -64,6 +67,7 @@ export function createApi({
   fetch,
   importer,
   today = localToday,
+  proxies = trustedProxies([]),
 }: AppDeps) {
   const bankImporter = importer ?? createInProcessImporter({ db, secrets, fetch, appUrl, today });
   const mw = authMiddleware({ auth, db });
@@ -99,6 +103,8 @@ export function createApi({
 
   return (
     new Hono()
+      // First, so better-auth and the routes only ever see the resolved client IP.
+      .use("*", clientIpMiddleware(proxies))
       .get("/health", async (c) => {
         try {
           await db.execute(sql`select 1`);

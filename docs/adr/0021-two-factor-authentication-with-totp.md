@@ -42,11 +42,17 @@ Use better-auth's **`twoFactor` plugin** (TOTP + backup codes) rather than hand-
   behaviour, no passwordless mode). `GET /api/account/security` returns whether 2FA is on and how
   many backup codes are left (never the codes); the UI warns at three or fewer.
 - **Brute force.** Three layers, all from better-auth: the rate limiter (3 requests per 10 s on
-  every `/two-factor/*` path; on in production, i.e. with `NODE_ENV=production` as in the image,
-  keyed by the client IP from `X-Forwarded-For`, so the reverse proxy has to set it), five wrong
+  every `/two-factor/*` path; always on, keyed by the client IP), five wrong
   codes per challenge (then the challenge is void and the password has to be entered again), and
   an account lockout of 15 minutes after ten consecutive wrong codes. The password step stays
   rate limited as before. Codes and secrets are never logged by us.
+- **Client IP** (amended for #58). Originally the limiter only ran with `NODE_ENV=production`
+  and keyed on `X-Forwarded-For` as sent, which a client reaching the app directly could choose:
+  a fresh value per request bypassed the limit, and requests without one shared a single bucket.
+  Now our middleware (`apps/server/src/lib/client-ip.ts`) resolves the client IP from the socket
+  address, believes `X-Forwarded-For` only from `TRUSTED_PROXIES` (rightmost untrusted hop),
+  and hands the result to better-auth in a header of its own (`ipAddressHeaders`) after removing
+  any client-sent copy. The limiter is on regardless of `NODE_ENV`; tests switch it off.
 - **Recovery.** A user who lost the device and the backup codes is recovered by the instance
   admin: `node src/auth/disable-2fa-cli.ts <email>` in the app container (documented in
   [deployment](../operations/deployment.md#lost-two-factor-device)). It removes the secret,

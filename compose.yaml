@@ -17,6 +17,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Time zone of the scheduled bank syncs (06:00, 18:00, …).
       TZ: ${TZ:-UTC}
+      # Reverse proxies whose X-Forwarded-For is believed (docs/operations/deployment.md).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       # Remove together with the updater service if you don't want updates from the UI.
       UPDATER_URL: http://updater:8080
     depends_on:

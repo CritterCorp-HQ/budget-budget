@@ -72,11 +72,10 @@ enforced. Operators should know:
 - The TOTP secrets and backup codes are encrypted with a key derived from `APP_SECRET`. If
   `APP_SECRET` changes, users with 2FA can't pass the second step until you disable it for them
   (below). Keep `APP_SECRET` with the backups.
-- Brute-force protection relies on better-auth's rate limiter, which is on in the image
-  (`NODE_ENV=production`) and keyed by the client IP. Make the reverse proxy send
-  `X-Forwarded-For` (Caddy, Traefik and nginx's `proxy_set_header X-Forwarded-For
-  $proxy_add_x_forwarded_for` do). In addition, five wrong codes void the login attempt and ten in
-  a row lock the account for 15 minutes.
+- Brute-force protection relies on better-auth's rate limiter (always on), keyed by the client
+  IP. Behind a reverse proxy, set [`TRUSTED_PROXIES`](#client-ip-and-trusted_proxies), otherwise
+  all users share the proxy's limit. In addition, five wrong codes void the login attempt and ten
+  in a row lock the account for 15 minutes.
 
 ### Lost two-factor device
 
@@ -192,22 +191,23 @@ docker compose up -d
 
 ## Configuration
 
-| Variable                        | Required              | Default                  | Purpose                                                                                                                                               |
-| ------------------------------- | --------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_URL`                       | yes                   | `http://localhost:3000`  | Public URL; used for the bank redirect and links                                                                                                      |
-| `APP_SECRET`                    | yes                   | —                        | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored bank credentials unreadable** — they have to be entered again. |
-| `POSTGRES_PASSWORD`             | yes (Compose)         | —                        | Password of the bundled PostgreSQL                                                                                                                    |
-| `BUDGET_BUDGET_IMAGE`           | no (Compose)          | `…/budget-budget:latest` | Image to run; pinned by the updater when it installs a version from a channel                                                                         |
-| `PUBLISH`                       | no (Compose)          | `127.0.0.1:3000`         | Host address/port the app is published on                                                                                                             |
-| `DOCKER_CONFIG_DIR`             | no (Compose)          | `/root/.docker`          | Host directory with the registry login, for the updater                                                                                               |
-| `UPDATE_CHECK_INTERVAL_MINUTES` | no (Compose)          | `60`                     | How often the updater looks for new images (`0` = only on request)                                                                                    |
-| `KEEP_BACKUPS`                  | no (Compose)          | `14`                     | Database backups kept by the updater                                                                                                                  |
-| `UPDATER_PULL`                  | no (Compose)          | `true`                   | `false` for locally built images that aren't in a registry                                                                                            |
-| `UPDATER_URL`                   | no                    | —                        | Internal URL of the updater; enables updates from the admin page                                                                                      |
-| `DATABASE_URL`                  | yes (without Compose) | —                        | PostgreSQL connection string                                                                                                                          |
-| `PORT`                          | no                    | `3000`                   | HTTP port inside the container                                                                                                                        |
-| `LOG_LEVEL`                     | no                    | `info`                   | `fatal` … `trace`                                                                                                                                     |
-| `TZ`                            | no                    | `UTC`                    | Time zone of scheduled bank syncs (e.g. `Europe/Berlin`); older `compose.yaml` files need the `TZ: ${TZ:-UTC}` line added                             |
+| Variable                        | Required              | Default                  | Purpose                                                                                                                                                                                                               |
+| ------------------------------- | --------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_URL`                       | yes                   | `http://localhost:3000`  | Public URL; used for the bank redirect and links                                                                                                                                                                      |
+| `APP_SECRET`                    | yes                   | —                        | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored bank credentials unreadable** — they have to be entered again.                                                                 |
+| `POSTGRES_PASSWORD`             | yes (Compose)         | —                        | Password of the bundled PostgreSQL                                                                                                                                                                                    |
+| `BUDGET_BUDGET_IMAGE`           | no (Compose)          | `…/budget-budget:latest` | Image to run; pinned by the updater when it installs a version from a channel                                                                                                                                         |
+| `PUBLISH`                       | no (Compose)          | `127.0.0.1:3000`         | Host address/port the app is published on                                                                                                                                                                             |
+| `DOCKER_CONFIG_DIR`             | no (Compose)          | `/root/.docker`          | Host directory with the registry login, for the updater                                                                                                                                                               |
+| `UPDATE_CHECK_INTERVAL_MINUTES` | no (Compose)          | `60`                     | How often the updater looks for new images (`0` = only on request)                                                                                                                                                    |
+| `KEEP_BACKUPS`                  | no (Compose)          | `14`                     | Database backups kept by the updater                                                                                                                                                                                  |
+| `UPDATER_PULL`                  | no (Compose)          | `true`                   | `false` for locally built images that aren't in a registry                                                                                                                                                            |
+| `UPDATER_URL`                   | no                    | —                        | Internal URL of the updater; enables updates from the admin page                                                                                                                                                      |
+| `DATABASE_URL`                  | yes (without Compose) | —                        | PostgreSQL connection string                                                                                                                                                                                          |
+| `PORT`                          | no                    | `3000`                   | HTTP port inside the container                                                                                                                                                                                        |
+| `LOG_LEVEL`                     | no                    | `info`                   | `fatal` … `trace`                                                                                                                                                                                                     |
+| `TZ`                            | no                    | `UTC`                    | Time zone of scheduled bank syncs (e.g. `Europe/Berlin`); older `compose.yaml` files need the `TZ: ${TZ:-UTC}` line added                                                                                             |
+| `TRUSTED_PROXIES`               | no                    | —                        | Reverse proxies (IPs/CIDRs, comma-separated) whose `X-Forwarded-For` is believed, see [below](#client-ip-and-trusted_proxies); older `compose.yaml` files need the `TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}` line added |
 
 Everything else is configured in the UI.
 
@@ -217,6 +217,35 @@ Run behind a TLS-terminating reverse proxy (Caddy, Traefik, nginx) for anything 
 `APP_URL` must match the URL users open (scheme, host and port): login only accepts requests from
 that origin, and it becomes the Enable Banking redirect URL. With a wrong `APP_URL`, signing in
 fails — fix it in `.env` and run `docker compose up -d`.
+
+### Client IP and `TRUSTED_PROXIES`
+
+The login rate limit (3 sign-in attempts per 10 seconds and IP, the same for the two-factor step)
+and the `Psu-Ip-Address` sent to the bank on "Sync now" use the client IP. It is the address of
+the TCP connection, never a header the client could set. `X-Forwarded-For` is only believed when
+the connection comes from an address in `TRUSTED_PROXIES`; then the app takes the first entry
+from the right that is not a trusted proxy itself, so entries a client adds in front are ignored.
+Any proxy that appends to `X-Forwarded-For` works (Caddy, Traefik, nginx with
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for`).
+
+Which address the app sees depends on how the proxy reaches the container:
+
+| Setup                                                 | The app sees                                          | `TRUSTED_PROXIES`                                                                        |
+| ----------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Proxy container in the same Compose network           | the proxy container's address                         | that network's subnet (`docker network inspect <project>_default`), e.g. `172.18.0.0/16` |
+| Proxy on the host, `PUBLISH=127.0.0.1:3000` (default) | the Docker bridge gateway (Docker's userland proxy)   | that gateway, e.g. `172.18.0.1` (same command, `Gateway`)                                |
+| Proxy on another machine, `PUBLISH=3000`              | usually the proxy's address (Docker keeps the source) | the proxy's address                                                                      |
+| No proxy, `PUBLISH=3000`                              | the client's address                                  | leave empty                                                                              |
+
+Trust only addresses that nobody else can connect from. In particular, with `PUBLISH=3000` don't
+trust the bridge gateway: connections Docker forwards through its userland proxy (for example
+over IPv6) also arrive from the gateway, and their `X-Forwarded-For` would then be believed. If
+you're unsure what the app sees, sign in and look at the sessions table
+(`select ip_address from sessions order by created_at desc limit 1;`): without
+`TRUSTED_PROXIES` it is the address of the hop in front of the app.
+
+Without `TRUSTED_PROXIES` behind a proxy everything still works, but all users share one rate
+limit and the bank sees the proxy's address.
 
 ## Health
 

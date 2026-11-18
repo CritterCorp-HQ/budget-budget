@@ -9,6 +9,7 @@ import { createApp } from "../app.ts";
 import { createAuth } from "../auth/auth.ts";
 import { type Database, drizzleOptions } from "../db/client.ts";
 import { migrationsFolder } from "../db/migrate.ts";
+import { trustedProxies } from "../lib/client-ip.ts";
 import { SecretBox } from "../lib/secret-box.ts";
 import type { UpdaterClient } from "../system/updater-client.ts";
 
@@ -31,27 +32,45 @@ export async function createTestDatabase() {
   };
 }
 
+export interface ClientOptions {
+  /** Socket address the requests come from (as the Node server reports it). */
+  peer?: string;
+  /** Sent with every request, e.g. `x-forwarded-for`. */
+  headers?: Record<string, string>;
+}
+
 /** A browser-like client with a cookie jar, talking to the app in-process. */
 export class TestClient {
   readonly #app: ReturnType<typeof createApp>;
   readonly #cookies = new Map<string, string>();
+  readonly #peer: string;
+  readonly #headers: Record<string, string>;
 
-  constructor(app: ReturnType<typeof createApp>) {
+  constructor(
+    app: ReturnType<typeof createApp>,
+    { peer = "127.0.0.1", headers = {} }: ClientOptions = {},
+  ) {
     this.#app = app;
+    this.#peer = peer;
+    this.#headers = headers;
   }
 
   async request(method: string, path: string, body?: unknown): Promise<Response> {
-    const headers: Record<string, string> = { origin: APP_URL };
+    const headers: Record<string, string> = { ...this.#headers, origin: APP_URL };
     const hasBody = body !== undefined && method !== "GET" && method !== "HEAD";
     if (hasBody) headers["content-type"] = "application/json";
     if (this.#cookies.size > 0) {
       headers.cookie = [...this.#cookies].map(([k, v]) => `${k}=${v}`).join("; ");
     }
-    const res = await this.#app.request(`/api${path}`, {
-      method,
-      headers,
-      ...(hasBody && { body: JSON.stringify(body) }),
-    });
+    const res = await this.#app.request(
+      `/api${path}`,
+      {
+        method,
+        headers,
+        ...(hasBody && { body: JSON.stringify(body) }),
+      },
+      { incoming: { socket: { remoteAddress: this.#peer } } },
+    );
     for (const line of res.headers.getSetCookie()) {
       const [pair = ""] = line.split(";");
       const eq = pair.indexOf("=");
@@ -86,7 +105,8 @@ export function createTestApp(
     webDist,
     fetch = unexpectedFetch,
     today,
-    rateLimit,
+    rateLimit = { enabled: false },
+    proxies,
   }: {
     updater?: UpdaterClient | undefined;
     version?: string;
@@ -97,13 +117,15 @@ export function createTestApp(
     today?: (() => string) | undefined;
     /** better-auth's rate limiter, off in tests unless asked for. */
     rateLimit?: { enabled: boolean };
+    /** Reverse proxies whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`). */
+    proxies?: readonly string[];
   } = {},
 ) {
   const auth = createAuth({
     db,
     secret: "test-secret-test-secret-test-secret-00",
     baseURL: APP_URL,
-    ...(rateLimit && { rateLimit }),
+    rateLimit,
   });
   const secrets = new SecretBox("test-secret-test-secret-test-secret-00");
   const app = createApp({
@@ -116,8 +138,9 @@ export function createTestApp(
     secrets,
     fetch,
     today,
+    proxies: proxies && trustedProxies(proxies),
   });
-  return { app, secrets, client: () => new TestClient(app) };
+  return { app, secrets, client: (options?: ClientOptions) => new TestClient(app, options) };
 }
 
 const unexpectedFetch: typeof fetch = async (input) => {
