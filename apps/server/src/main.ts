@@ -9,6 +9,7 @@ import { createScheduler } from "./bank/scheduler.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
+import { trustedProxies } from "./lib/client-ip.ts";
 import { localToday } from "./lib/clock.ts";
 import { SecretBox } from "./lib/secret-box.ts";
 import { materializeAll } from "./scheduled/materialize.ts";
@@ -71,6 +72,7 @@ const app = createApp({
   secrets,
   fetch: globalThis.fetch,
   importer,
+  proxies: trustedProxies(config.TRUSTED_PROXIES),
 });
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   log.info(

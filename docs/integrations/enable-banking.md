@@ -264,7 +264,8 @@ Consequences for the rest of the system:
 Without the user present, PSD2 limits access to about **4 requests per day per account** (varies
 by bank). Defaults therefore: sync every 6 hours at most; transactions and balances count
 separately, so the default is twice a day. "Sync now" in the UI happens with the user present and
-sends the PSU headers `Psu-Ip-Address` (first `X-Forwarded-For` entry, else the socket address)
+sends the PSU headers `Psu-Ip-Address` (the client IP, see
+[deployment](../operations/deployment.md#client-ip-and-trusted_proxies))
 and `Psu-User-Agent` on the transactions and balances requests, so it doesn't count towards the
 unattended limit. The API reference lists further optional PSU headers (`Psu-Referer`,
 `Psu-Accept`, …) that we don't send.

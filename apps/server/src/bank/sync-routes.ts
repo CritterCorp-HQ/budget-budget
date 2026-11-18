@@ -3,28 +3,21 @@
  * import history of a connection (docs/integrations/enable-banking.md#sync).
  */
 
-import { getConnInfo } from "@hono/node-server/conninfo";
 import { and, desc, eq } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { bankConnections, importRuns } from "../db/schema.ts";
 import type { PsuContext } from "../integrations/enable-banking/types.ts";
+import { CLIENT_IP_HEADER } from "../lib/client-ip.ts";
 import type { Importer } from "./importer.ts";
 
 const uuid = z.uuid();
 
 /** The user's address and browser as the bank should see them (PSU headers). */
-function psuOf(c: Parameters<typeof getConnInfo>[0]): PsuContext {
-  const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-  let socketAddress: string | undefined;
-  try {
-    socketAddress = getConnInfo(c).remote.address;
-  } catch {
-    // Not running on the Node server (tests): no socket.
-  }
-  return { ipAddress: forwarded || socketAddress, userAgent: c.req.header("user-agent") };
+function psuOf(c: Context): PsuContext {
+  return { ipAddress: c.req.header(CLIENT_IP_HEADER), userAgent: c.req.header("user-agent") };
 }
 
 export function syncRoutes({

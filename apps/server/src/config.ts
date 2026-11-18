@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isProxyEntry } from "./lib/client-ip.ts";
 
 const schema = z.object({
   APP_URL: z.url().default("http://localhost:3000"),
@@ -10,6 +11,23 @@ const schema = z.object({
   APP_VERSION: z.string().default("dev"),
   /** Internal URL of the updater sidecar; enables updates from the admin page. */
   UPDATER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
+  /**
+   * Reverse proxies (IPs/CIDRs, comma-separated) whose `X-Forwarded-For` is believed. Without
+   * them the socket address is the client IP (lib/client-ip.ts).
+   */
+  TRUSTED_PROXIES: z
+    .string()
+    .default("")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    )
+    .refine(
+      (entries) => entries.every(isProxyEntry),
+      "TRUSTED_PROXIES: IP addresses or CIDR ranges, comma-separated",
+    ),
   /** Directory with the built web app. Served by the API process in production. */
   WEB_DIST: z.string().optional(),
 });
