@@ -6,7 +6,7 @@ A self-hosted envelope budgeting app that should feel like a real product, not l
 with a form in front of it. Zero-based budgeting à la YNAB, automatic bank import for free via
 [Enable Banking](https://enablebanking.com), shared budgets, and a single Docker deployment.
 
-**Status:** early scaffolding. Nothing to budget with yet — see the [roadmap](docs/roadmap.md).
+**Status:** in daily use. Planned work and bugs live in the [issue tracker](https://github.com/Frdnspnzr/budget-budget/issues); how we work: [development.md](docs/development.md#workflow).
 
 ## Why
 

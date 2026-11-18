@@ -3,7 +3,6 @@
 | Document                                                         | What's in it                                                               |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | [vision.md](vision.md)                                           | Why this exists, product principles, hard requirements and their status    |
-| [roadmap.md](roadmap.md)                                         | Milestones and what's next                                                 |
 | [architecture.md](architecture.md)                               | System overview, repository layout, runtime                                |
 | [domain/budgeting.md](domain/budgeting.md)                       | How zero-based envelope budgeting works here, and how other methods fit in |
 | [domain/data-model.md](domain/data-model.md)                     | Entities, relationships, conventions                                       |

@@ -11,6 +11,13 @@ Start with `docs/vision.md` (hard requirements R1–R7) and `docs/architecture.m
 
 pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different version).
 
+## Workflow
+
+- Development happens from GitHub issues only (English, labelled `type:`/`topic:`/`priority:`), never
+  from an ad-hoc prompt: if there is no issue for a request, create one first. Branch per issue,
+  PR with `Closes #<n>`, labels copied from the issue. Details: `docs/development.md#workflow`.
+- There is no roadmap file; planned work is the issue list (`gh issue list`).
+
 ## Rules
 
 - The server runs `.ts` directly via Node type stripping: erasable syntax only (no `enum`,

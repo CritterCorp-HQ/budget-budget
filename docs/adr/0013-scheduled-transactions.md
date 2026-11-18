@@ -8,7 +8,7 @@
 Rent, salary, subscriptions and loan payments are known in advance. Entering them by hand each
 month is tedious, and the bank import then finds a hand-entered twin and (ADR 0011) marks the match
 as unapproved, so the user reviews something they themselves expected. YNAB solves this with
-"scheduled transactions"; the roadmap asks for recurring transactions that an import matches
+"scheduled transactions"; the owner asked for recurring transactions that an import matches
 without needing approval.
 
 ## Decision

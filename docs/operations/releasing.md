@@ -28,12 +28,13 @@ If CI fails, the release stays a draft. Delete it, fix `main`, and run the workf
 The notes are generated from the titles of the merged pull requests, grouped by label
 ([`.github/release.yml`](../../.github/release.yml)):
 
-| Label                             | Section       |
-| --------------------------------- | ------------- |
-| `enhancement`                     | New features  |
-| `bug`                             | Fixes         |
-| `skip-changelog`, `documentation` | left out      |
-| anything else / none              | Other changes |
+| Label                                   | Section       |
+| --------------------------------------- | ------------- |
+| `type: feature`                         | New features  |
+| `type: bug`                             | Fixes         |
+| `type: security`                        | Security      |
+| `skip-changelog`, `type: documentation` | left out      |
+| anything else / none                    | Other changes |
 
 So write PR titles that make sense to a user and label the pull requests. The notes are copied
 into the image at build time, and the System page shows them from there. Edits on GitHub

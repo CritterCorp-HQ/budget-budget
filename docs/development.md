@@ -38,7 +38,51 @@ via the admin API, then to v3 on the Dev channel) on every push and PR. Every pu
 publishes the `edge` image (Dev channel), which the real installation may run, so **`main` is
 always deployable**: work on branches, merge when green. Releases for the Stable and Beta channels
 are cut separately ([releasing.md](operations/releasing.md)). Give pull requests user-facing
-titles and a label (`enhancement`, `bug`, `skip-changelog`), because they become the release notes.
+titles and the `type:` label of their issue (or `skip-changelog`), because they become the release
+notes ([releasing.md](operations/releasing.md#release-notes)).
+
+## Workflow
+
+Work is planned and tracked in GitHub issues, in English. There is no roadmap file.
+
+**Development starts from an issue.** Every change, human or agent, is done for an issue; no work
+is started from an ad-hoc prompt. If there is none, create the issue first (what and why, open
+questions, acceptance criteria) and then work on it. Small things found on the way get their own
+issue instead of growing the current change.
+
+**Labels.** Every issue gets exactly one `type:`, one `priority:` and at least one `topic:` label.
+
+| Group       | Labels                                                                                           | Meaning                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `type:`     | `feature`, `bug`, `documentation`, `security`, `chore`                                           | What kind of change (`chore`: maintenance, refactoring, CI, dependencies)    |
+| `topic:`    | `importer`, `budget`, `transactions`, `accounts`, `reports`, `auth`, `ui`, `ops`, `integrations` | Area of the app; several are fine. Add a topic label when none fits          |
+| `priority:` | `high` (do next), `medium` (soon), `low` (nice to have)                                          | Order of work. Pick the highest-priority open issue unless told otherwise    |
+| `bug:`      | `wont fix`, `cannot reproduce`, `information needed`                                             | Bug triage outcome; set it when closing or parking a bug, with a comment why |
+
+The labels `duplicate`, `invalid`, `question`, `good first issue`, `help wanted`, `accessibility`
+and `skip-changelog` are used as GitHub defines them.
+
+**Issue content.**
+
+- Title: short and user-facing, because it ends up in conversations and, via the pull request, in
+  the release notes.
+- Features: the problem, the goal, open questions, acceptance criteria. Hard-to-reverse decisions
+  are settled in an ADR before or during implementation.
+- Bugs: steps to reproduce, expected vs. actual behaviour, version/channel (see the System page).
+  If it cannot be understood, ask and label `bug: information needed`; if it cannot be reproduced,
+  say what was tried and label `bug: cannot reproduce`.
+
+**From issue to merge.**
+
+1. Branch off `main`, named after the issue (`feat/42-quick-budgeting`, `fix/57-register-layout`).
+2. Implement it with tests and docs ([Conventions](#conventions)); run `pnpm test`, `pnpm typecheck`
+   and `pnpm check`.
+3. Open a pull request whose title is user-facing and whose description contains `Closes #<n>`.
+   The pull request carries the labels of its issue. Merging closes the issue.
+4. Merge only when CI is green. `main` is deployed.
+
+Issues that are done are closed by their pull request, never left open as a to-do. What turned out
+differently than described in the issue is written into the issue or the pull request.
 
 ## Conventions
 

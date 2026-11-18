@@ -2,11 +2,13 @@
 # Unlabelled pull requests end up under "Other changes".
 changelog:
   exclude:
-    labels: [skip-changelog, documentation]
+    labels: [skip-changelog, "type: documentation"]
   categories:
     - title: New features
-      labels: [enhancement]
+      labels: ["type: feature"]
     - title: Fixes
-      labels: [bug]
+      labels: ["type: bug"]
+    - title: Security
+      labels: ["type: security"]
     - title: Other changes
       labels: ["*"]
