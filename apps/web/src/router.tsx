@@ -8,10 +8,17 @@ import {
   Indicator,
   Menu,
   Paper,
-  Select,
   Title,
 } from "@mantine/core";
-import { IconLogout, IconSettings, IconShieldLock, IconUser } from "@tabler/icons-react";
+import {
+  IconCheck,
+  IconChevronRight,
+  IconLogout,
+  IconPlus,
+  IconSettings,
+  IconShieldLock,
+  IconUser,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import {
   createRootRoute,
@@ -27,7 +34,7 @@ import { useTranslation } from "react-i18next";
 import { parseMonthParam } from "./budget-screen/data.ts";
 import { type CategoryFilter, parseFilterParam } from "./budget-screen/filter.ts";
 import { BudgetOverviewPage } from "./budget-screen/page.tsx";
-import { LanguageMenu } from "./language-menu.tsx";
+import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
 import { queryClient } from "./query-client.ts";
 import { AccountPage } from "./routes/account.tsx";
 import { RegisterPage } from "./routes/accounts/register.tsx";
@@ -44,34 +51,18 @@ import { fetchSystem, systemQueryKey, updateAvailable } from "./routes/system-qu
 import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
 
 const LAST_BUDGET_KEY = "bb.lastBudget";
-const NEW_BUDGET = "__new__";
 
-/** The System page link, with a dot when an update is available (the updater checks hourly). */
-function SystemLink() {
-  const { t } = useTranslation();
+/** Whether an update is available (the updater checks hourly); only the owner may ask. */
+function useUpdateAvailable(enabled: boolean) {
   const system = useQuery({
     queryKey: systemQueryKey,
     queryFn: fetchSystem,
     retry: false,
+    enabled,
     staleTime: 5 * 60_000,
     refetchInterval: 30 * 60_000,
   });
-  const available = updateAvailable(system.data);
-  return (
-    <Anchor
-      component={Link}
-      to="/admin/system"
-      c="dimmed"
-      aria-label={
-        available ? `${t("nav.system")} – ${t("system.updates.indicator")}` : t("nav.system")
-      }
-      title={available ? t("system.updates.indicator") : undefined}
-    >
-      <Indicator color="teal" size={8} offset={2} disabled={!available}>
-        <IconSettings size={20} stroke={1.5} style={{ display: "block" }} />
-      </Indicator>
-    </Anchor>
-  );
+  return updateAvailable(system.data);
 }
 
 function readLastBudget(): string | null {
@@ -167,47 +158,65 @@ function AppLayout() {
   const me = useQuery(meQuery);
   const { budgetId } = useParams({ strict: false }) as { budgetId?: string };
   const user = me.data?.user;
+  const budgets = me.data?.budgets ?? [];
+  const isOwner = user?.instanceRole === "owner";
+  const available = useUpdateAvailable(isOwner);
 
   return (
     <AppShell header={{ height: 56 }} padding="md">
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Group gap="md" wrap="nowrap">
-            <Anchor component={Link} to="/" underline="never" c="inherit">
-              <AppTitle />
-            </Anchor>
-            {me.data && (
-              <Select
-                size="xs"
-                w={200}
-                aria-label={t("shell.budget")}
-                placeholder={t("shell.budget")}
-                allowDeselect={false}
-                value={budgetId ?? null}
-                data={[
-                  ...me.data.budgets.map((b) => ({ value: b.id, label: b.name })),
-                  { value: NEW_BUDGET, label: t("shell.newBudget") },
-                ]}
-                onChange={(value) => {
-                  if (value === NEW_BUDGET) navigate({ to: "/budgets" });
-                  else if (value)
-                    navigate({ to: "/budgets/$budgetId", params: { budgetId: value } });
-                }}
-              />
-            )}
-          </Group>
+          <Anchor component={Link} to="/" underline="never" c="inherit">
+            <AppTitle />
+          </Anchor>
           <Group gap="sm" wrap="nowrap">
-            <LanguageMenu />
-            {user?.instanceRole === "owner" && <SystemLink />}
             {user && (
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
-                  <Anchor component="button" type="button" c="dimmed" aria-label={user.name}>
-                    <IconUser size={20} stroke={1.5} />
+                  <Anchor
+                    component="button"
+                    type="button"
+                    c="dimmed"
+                    aria-label={
+                      available ? `${user.name} – ${t("system.updates.indicator")}` : user.name
+                    }
+                  >
+                    <Indicator color="teal" size={8} offset={2} disabled={!available}>
+                      <IconUser size={20} stroke={1.5} style={{ display: "block" }} />
+                    </Indicator>
                   </Anchor>
                 </Menu.Target>
                 <Menu.Dropdown>
                   <Menu.Label>{t("shell.loggedInAs", { name: user.name })}</Menu.Label>
+                  <Menu.Sub>
+                    <Menu.Sub.Target>
+                      <Menu.Sub.Item rightSection={<IconChevronRight size={14} />}>
+                        {t("shell.budget")}
+                      </Menu.Sub.Item>
+                    </Menu.Sub.Target>
+                    <Menu.Sub.Dropdown>
+                      {budgets.map((b) => (
+                        <Menu.Item
+                          key={b.id}
+                          rightSection={b.id === budgetId ? <IconCheck size={14} /> : null}
+                          onClick={() =>
+                            navigate({ to: "/budgets/$budgetId", params: { budgetId: b.id } })
+                          }
+                        >
+                          {b.name}
+                        </Menu.Item>
+                      ))}
+                      {budgets.length > 0 && <Menu.Divider />}
+                      <Menu.Item
+                        leftSection={<IconPlus size={14} />}
+                        onClick={() => navigate({ to: "/budgets" })}
+                      >
+                        {t("shell.newBudget")}
+                      </Menu.Item>
+                    </Menu.Sub.Dropdown>
+                  </Menu.Sub>
+                  <LanguageSubMenu />
+                  <Menu.Divider />
                   <Menu.Item component={Link} to="/budgets">
                     {t("shell.allBudgets")}
                   </Menu.Item>
@@ -218,6 +227,20 @@ function AppLayout() {
                   >
                     {t("shell.account")}
                   </Menu.Item>
+                  {isOwner && (
+                    <Menu.Item
+                      component={Link}
+                      to="/admin/system"
+                      leftSection={<IconSettings size={14} />}
+                      rightSection={
+                        available ? (
+                          <Box w={8} h={8} bg="teal" style={{ borderRadius: "50%" }} />
+                        ) : null
+                      }
+                    >
+                      {t("nav.system")}
+                    </Menu.Item>
+                  )}
                   <Menu.Item
                     leftSection={<IconLogout size={14} />}
                     onClick={async () => {
