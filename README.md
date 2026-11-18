@@ -1,3 +1,5 @@
+<img src="apps/web/public/logo.png" alt="" width="128" align="right">
+
 # Budget Budget
 
 > Budget budget budget budget budget budget budget budget budget budget budget budget — **mushroom, mushroom.**
