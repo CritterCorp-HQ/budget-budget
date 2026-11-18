@@ -3,6 +3,7 @@ import { count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { users } from "../db/schema.ts";
 import { createTestApp, createTestDatabase } from "../test/harness.ts";
+import { clearSignInAttempts } from "./sign-in-lockout.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -213,13 +214,61 @@ describe("sessions", () => {
   });
 });
 
+describe("sign-in lockout per account", () => {
+  const wrong = (email: string, ip: string) =>
+    setup()({ peer: ip }).post("/auth/sign-in/email", { email, password: "wrong password here" });
+
+  it("blocks an account after repeated wrong passwords, whatever the IP", async () => {
+    await setup()().signUp("owner@example.com");
+    for (let i = 1; i <= 5; i++)
+      expect((await wrong("owner@example.com", `192.0.2.${i}`)).status).toBe(401);
+    const res = await wrong("owner@example.com", "192.0.2.99");
+    expect(res.status).toBe(429);
+    expect(await json(res)).toMatchObject({ code: "SIGN_IN_LOCKED", retryAfterSeconds: 30 });
+    // Even the correct password is refused while the lock lasts.
+    expect((await setup()({ peer: "192.0.2.50" }).signIn("owner@example.com")).status).toBe(429);
+  });
+
+  it("treats unknown emails like known ones", async () => {
+    for (let i = 1; i <= 5; i++)
+      expect((await wrong("nobody@example.com", `192.0.2.${i}`)).status).toBe(401);
+    const res = await wrong("Nobody@Example.com", "192.0.2.77");
+    expect(res.status).toBe(429);
+    expect(await json(res)).toMatchObject({ code: "SIGN_IN_LOCKED" });
+  });
+
+  it("is reset by a successful sign-in", async () => {
+    await setup()().signUp("owner@example.com");
+    for (let i = 1; i <= 4; i++) await wrong("owner@example.com", "192.0.2.1");
+    expect((await setup()().signIn("owner@example.com")).status).toBe(200);
+    for (let i = 1; i <= 4; i++)
+      expect((await wrong("owner@example.com", "192.0.2.1")).status).toBe(401);
+  });
+
+  it("backs off for longer after more failures and can be cleared by the operator", async () => {
+    await setup()().signUp("owner@example.com");
+    for (let i = 1; i <= 5; i++) await wrong("owner@example.com", "192.0.2.1");
+    // Wind the lock back so the next attempt is allowed; it is then the 6th failure: 60 s.
+    await database.client.exec(
+      "update sign_in_attempts set locked_until = now() - interval '1 second'",
+    );
+    expect((await wrong("owner@example.com", "192.0.2.1")).status).toBe(401);
+    const res = await wrong("owner@example.com", "192.0.2.1");
+    expect(await json(res)).toMatchObject({ retryAfterSeconds: 60 });
+
+    expect(await clearSignInAttempts(database.db, " Owner@example.com ")).toBe(true);
+    expect((await setup()().signIn("owner@example.com")).status).toBe(200);
+  });
+});
+
 describe("sign-in rate limit", () => {
   // Three sign-ins per 10 s and client IP. The limiter's store is shared across tests: every
   // test uses addresses of its own.
   const signIns = async (clients: (() => ReturnType<ReturnType<typeof setup>>)[]) => {
     const statuses: number[] = [];
-    for (const client of clients)
-      statuses.push((await client().signIn("owner@example.com")).status);
+    // A different email each time: these tests are about the IP limit, not the account lockout.
+    for (const [i, client] of clients.entries())
+      statuses.push((await client().signIn(`owner${i}@example.com`)).status);
     return statuses;
   };
   const limited = (proxies?: string[]) =>

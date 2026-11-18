@@ -47,11 +47,21 @@ async function authCall<T = Record<string, unknown>>(
     throw new AuthError(i18next.t("auth.errors.generic"));
   }
   if (res.ok) return (await res.json().catch(() => ({}))) as T;
-  const payload = (await res.json().catch(() => ({}))) as { code?: string };
-  throw new AuthError(authErrorMessage(payload.code, res.status), payload.code);
+  const payload = (await res.json().catch(() => ({}))) as {
+    code?: string;
+    retryAfterSeconds?: number;
+  };
+  throw new AuthError(
+    authErrorMessage(payload.code, res.status, payload.retryAfterSeconds),
+    payload.code,
+  );
 }
 
-export function authErrorMessage(code: string | undefined, status: number): string {
+export function authErrorMessage(
+  code: string | undefined,
+  status: number,
+  retryAfterSeconds?: number,
+): string {
   const t = i18next.t.bind(i18next);
   switch (code) {
     case "INVALID_EMAIL_OR_PASSWORD":
@@ -72,6 +82,8 @@ export function authErrorMessage(code: string | undefined, status: number): stri
     case "INVALID_TWO_FACTOR_COOKIE":
     case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
       return t("auth.errors.challengeExpired");
+    case "SIGN_IN_LOCKED":
+      return t("auth.errors.signInLocked", { minutes: Math.ceil((retryAfterSeconds ?? 60) / 60) });
     case "ACCOUNT_TEMPORARILY_LOCKED":
       return t("auth.errors.locked");
     case "INVALID_PASSWORD":

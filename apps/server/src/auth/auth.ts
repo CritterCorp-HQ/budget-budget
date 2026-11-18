@@ -20,6 +20,7 @@ import { authAccounts, sessions, twoFactors, users, verifications } from "../db/
 import { CLIENT_IP_HEADER } from "../lib/client-ip.ts";
 import { findOpenInvitation } from "./invitations.ts";
 import { isBreachedPassword } from "./pwned-passwords.ts";
+import { clearSignInAttempts, registerSignInAttempt } from "./sign-in-lockout.ts";
 
 export interface AuthOptions {
   db: Database;
@@ -47,6 +48,13 @@ export function withInvitation<T>(token: string, run: () => Promise<T>): Promise
 
 export const SIGNUP_CLOSED = "SIGNUP_CLOSED";
 export const PASSWORD_COMPROMISED = "PASSWORD_COMPROMISED";
+export const SIGN_IN_LOCKED = "SIGN_IN_LOCKED";
+
+const signInEmail = (ctx: { path: string; body?: unknown }) => {
+  if (ctx.path !== "/sign-in/email") return undefined;
+  const email = (ctx.body as Record<string, unknown> | undefined)?.email;
+  return typeof email === "string" && email.trim() !== "" ? email : undefined;
+};
 
 /** Endpoints that set a new password, and the body field that carries it. */
 const NEW_PASSWORD_FIELD: Record<string, string> = {
@@ -86,6 +94,18 @@ export function createAuth({ db, secret, baseURL, rateLimit, breachCheck }: Auth
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Per-account backoff (ADR 0023): count the attempt before the password is checked.
+        const email = signInEmail(ctx);
+        if (email) {
+          const retryAfterSeconds = await registerSignInAttempt(db, email);
+          if (retryAfterSeconds !== null) {
+            throw new APIError("TOO_MANY_REQUESTS", {
+              code: SIGN_IN_LOCKED,
+              message: "Too many wrong passwords. Try again later.",
+              retryAfterSeconds,
+            });
+          }
+        }
         const field = NEW_PASSWORD_FIELD[ctx.path];
         const password = field && (ctx.body as Record<string, unknown> | undefined)?.[field];
         if (!breachCheck || typeof password !== "string") return;
@@ -96,6 +116,11 @@ export function createAuth({ db, secret, baseURL, rateLimit, breachCheck }: Auth
             message: "This password appears in known data breaches. Choose a different one.",
           });
         }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        const email = signInEmail(ctx);
+        // A correct password (with or without a pending second factor) clears the counter.
+        if (email && !(ctx.context.returned instanceof Error)) await clearSignInAttempts(db, email);
       }),
     },
     user: {

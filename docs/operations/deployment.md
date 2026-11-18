@@ -80,6 +80,17 @@ enforced. Operators should know:
   all users share the proxy's limit. In addition, five wrong codes void the login attempt and ten
   in a row lock the account for 15 minutes.
 
+### Wrong-password lockout
+
+Besides the per-IP limit, wrong passwords are counted **per account** ([ADR 0023](../adr/0023-per-account-sign-in-backoff.md)):
+from the fifth attempt the account is blocked for 30 s, doubling up to 15 min, regardless of the
+source IP (unknown emails behave the same). A successful sign-in resets the counter. To clear a
+lock early:
+
+```sh
+docker compose exec app node src/auth/clear-sign-in-lock-cli.ts person@example.com
+```
+
 ### Lost two-factor device
 
 A user who lost the authenticator app **and** the backup codes can't sign in. As the operator,

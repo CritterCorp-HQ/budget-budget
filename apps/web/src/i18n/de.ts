@@ -288,6 +288,8 @@ export const de = {
         "Die Anmeldung ist abgelaufen oder es gab zu viele falsche Codes. Bitte melde dich erneut an.",
       locked:
         "Zu viele Fehlversuche. Das Konto ist vorübergehend gesperrt, bitte versuche es später noch einmal.",
+      signInLocked:
+        "Zu viele falsche Passwörter. Bitte versuche es in {{minutes}} Minute(n) noch einmal.",
       invalidPassword: "Das Passwort stimmt nicht.",
       rateLimited: "Zu viele Anfragen. Bitte warte einen Moment.",
     },

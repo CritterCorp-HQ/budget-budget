@@ -286,6 +286,7 @@ export const en: Translation = {
         "The sign-in has expired or there were too many wrong codes. Please sign in again.",
       locked:
         "Too many failed attempts. The account is locked for a while, please try again later.",
+      signInLocked: "Too many wrong passwords. Please try again in {{minutes}} minute(s).",
       invalidPassword: "The password is not correct.",
       rateLimited: "Too many requests. Please wait a moment.",
     },
