@@ -968,6 +968,8 @@ export const de = {
     bankBalance: "Kontostand laut Bank: {{balance}} — Abweichung {{difference}}",
     differenceHint:
       "Verglichen wird mit dem gebuchten Kontostand; noch nicht gebuchte Einträge zählen nicht mit.",
+    uncleared: "Erfasst, aber nicht als gebucht markiert: {{sum}}.",
+    unclearedMatch: "Das entspricht genau der Abweichung.",
     differenceTooltip: "Kontostand weicht von der Bank ab",
     adjust: "Ausgleichsbuchung anlegen",
     adjustConfirm: "Ausgleichsbuchung über {{amount}} anlegen?",

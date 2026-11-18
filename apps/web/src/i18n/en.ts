@@ -960,6 +960,8 @@ export const en: Translation = {
     bankBalance: "Balance according to the bank: {{balance}} — difference {{difference}}",
     differenceHint:
       "Compared with the cleared balance; transactions that aren't cleared yet are not counted.",
+    uncleared: "Entered but not marked as cleared: {{sum}}.",
+    unclearedMatch: "That matches the difference exactly.",
     differenceTooltip: "Balance differs from the bank",
     adjust: "Create balance adjustment",
     adjustConfirm: "Create a balance adjustment of {{amount}}?",

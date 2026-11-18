@@ -726,6 +726,9 @@ function BankDifference({
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
   const amount = money(bank.difference, currency);
+  // Entered but not yet marked as cleared: they don't count towards the comparison, so when their
+  // sum equals the difference, the bank simply hasn't booked them yet.
+  const open = account.balance - account.clearedBalance;
   return (
     <Alert color="yellow" icon={<IconBuildingBank size={16} />}>
       <Stack gap="xs">
@@ -738,6 +741,12 @@ function BankDifference({
         <Text size="xs" c="dimmed">
           {t("approval.differenceHint")}
         </Text>
+        {open !== 0 && (
+          <Text size="sm">
+            {t("approval.uncleared", { sum: money(open, currency) })}
+            {open === bank.difference && ` ${t("approval.unclearedMatch")}`}
+          </Text>
+        )}
         {failed && (
           <Text size="sm" c="red">
             {t("approval.adjustFailed")}
