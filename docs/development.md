@@ -32,9 +32,13 @@ create in a fresh development database becomes the instance owner.
 | `pnpm --filter @budget-budget/server db:migrate`                | apply migrations (also happens on server start) |
 | `pnpm db:up` / `pnpm db:down`                                   | start / stop the dev database                   |
 
-CI runs `check`, `typecheck`, `test`, `build`, and an end-to-end deployment test
-([`.github/e2e/update.sh`](../.github/e2e/update.sh): `compose.yaml` with image v1, update to v2
-via the admin API, then to v3 on the Dev channel) on every push and PR. Every push to `main`
+CI runs `check` (with the migration check), `typecheck`, `test`, `build`, and two end-to-end
+tests on every push and PR, as parallel jobs. [`.github/e2e/app.sh`](../.github/e2e/app.sh) starts
+server and updater from the sources (no image; run it locally with `pnpm db:up`) and checks the
+first start: scheduler, owner sign-up, updater reachable.
+[`.github/e2e/update.sh`](../.github/e2e/update.sh) needs images: `compose.yaml` with image v1,
+update to v2 via the admin API, then to v3 on the Dev channel. Pull requests build only the amd64 images for the end-to-end test; the multi-arch image is
+built and pushed only for `main` and releases, once all jobs are green. Every push to `main`
 publishes the `edge` image (Dev channel), which the real installation may run, so **`main` is
 always deployable**: work on branches, merge when green. Releases for the Stable and Beta channels
 are cut separately ([releasing.md](operations/releasing.md)). Give pull requests user-facing

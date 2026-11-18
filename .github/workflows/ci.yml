@@ -26,7 +26,9 @@ env:
   IMAGE: ghcr.io/frdnspnzr/budget-budget
 
 jobs:
-  check:
+  # Lint, typecheck, unit tests, web build and the end-to-end tests run side by side; the end-to-end test and the
+  # image push (below) don't wait for them either, only the push waits for all of them.
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -44,15 +46,139 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
         run: node apps/updater/scripts/check-migrations.ts "$BASE"
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm test
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm build
 
-  # Pull requests: build only. main: push `edge` + `sha-<commit>` (dev channel).
-  # Releases (release.yml): `1.2.3` + `1.2` + `latest` + `beta`; pre-releases `1.3.0-beta.1` + `beta`.
-  image:
+  # End-to-end test of the app from the sources, no image (.github/e2e/app.sh; runs locally too).
+  e2e-app:
     runs-on: ubuntu-latest
-    needs: check
+    services:
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: budget
+          POSTGRES_PASSWORD: budget
+          POSTGRES_DB: budget
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U budget -d budget" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: .github/e2e/app.sh
+        env:
+          DATABASE_URL: postgres://budget:budget@localhost:5432/budget
+
+  # End-to-end: deploy v1 with compose.yaml, update to v2 through the admin API, then switch
+  # to the dev channel and update to v3. Builds amd64 only; this runs on pull requests too.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # History and tags for the release info baked into the image.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: docker/setup-buildx-action@v4
+      - id: version
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          echo "value=${RELEASE_TAG:-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}@${GITHUB_SHA::7}}" >> "$GITHUB_OUTPUT"
+      - name: Release info (history and release notes for the updater)
+        env:
+          APP_VERSION: ${{ steps.version.outputs.value }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_PRERELEASE: ${{ inputs.release_prerelease }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: node apps/updater/scripts/release-info.ts > release-info.json
+      - name: Build e2e images
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: budget-budget:e2e-v1
+          build-args: APP_VERSION=e2e-v1
+          cache-from: |
+            type=gha,scope=image
+            type=gha,scope=e2e
+          cache-to: type=gha,scope=e2e,mode=max
+      # Same layers, only the version differs: served from the cache of the first build.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: budget-budget:e2e-v2
+          build-args: APP_VERSION=e2e-v2
+          cache-from: |
+            type=gha,scope=image
+            type=gha,scope=e2e
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: budget-budget:e2e-v3
+          build-args: APP_VERSION=e2e-v3
+          cache-from: |
+            type=gha,scope=image
+            type=gha,scope=e2e
+      - name: Deploy and update end to end
+        run: .github/e2e/update.sh
+
+  # Only `main` and releases publish images (`edge` + `sha-<commit>` for the dev channel; releases
+  # `1.2.3` + `1.2` + `latest` + `beta`, pre-releases `1.3.0-beta.1` + `beta`), so pull requests
+  # skip this job and its slow arm64 build.
+  image:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    needs: [lint, typecheck, test, build, e2e-app, e2e]
     permissions:
       contents: read
       packages: write
@@ -67,7 +193,6 @@ jobs:
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
-        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -84,16 +209,11 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},value=${{ inputs.release_tag }},enable=${{ !!inputs.release_tag && !inputs.release_prerelease }}
             type=raw,value=latest,enable=${{ !!inputs.release_tag && !inputs.release_prerelease }}
             type=raw,value=beta,enable=${{ !!inputs.release_tag }}
-            type=ref,event=pr
       - id: version
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [ -n "$RELEASE_TAG" ]; then
-            echo "value=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-          else
-            echo "value=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}@${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          fi
+          echo "value=${RELEASE_TAG:-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}@${GITHUB_SHA::7}}" >> "$GITHUB_OUTPUT"
       - name: Release info (history and release notes for the updater)
         env:
           APP_VERSION: ${{ steps.version.outputs.value }}
@@ -102,42 +222,15 @@ jobs:
           RELEASE_PRERELEASE: ${{ inputs.release_prerelease }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
         run: node apps/updater/scripts/release-info.ts > release-info.json
-      # End-to-end: deploy v1 with compose.yaml, update to v2 through the admin API, then switch
-      # to the dev channel and update to v3.
-      - name: Build e2e images
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: budget-budget:e2e-v1
-          build-args: APP_VERSION=e2e-v1
-          cache-from: type=gha
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: budget-budget:e2e-v2
-          build-args: APP_VERSION=e2e-v2
-          cache-from: type=gha
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: budget-budget:e2e-v3
-          build-args: APP_VERSION=e2e-v3
-          cache-from: type=gha
-      - name: Deploy and update end to end
-        run: .github/e2e/update.sh
       - uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: APP_VERSION=${{ steps.version.outputs.value }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: |
+            type=gha,scope=image
+            type=gha,scope=e2e
+          cache-to: type=gha,scope=image,mode=max
