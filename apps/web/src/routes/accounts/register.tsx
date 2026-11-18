@@ -37,6 +37,8 @@ import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { currentMonth, monthQuery } from "../../budget-screen/data.ts";
 import { useFormat } from "../../i18n/format.ts";
+import { useSyncNow } from "../bank/import-history.tsx";
+import { useBankConnections } from "../bank/queries.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
 import { RuleFromTransaction } from "../rules/from-transaction.tsx";
 import { useScheduledMutations } from "../scheduled/queries.ts";
@@ -795,6 +797,11 @@ function AccountMenu({
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const connections = useBankConnections(budgetId);
+  const connection = connections.data?.connections.find(
+    (c) => c.status === "active" && c.bankAccounts.some((b) => b.accountId === account.id),
+  );
+  const sync = useSyncNow(budgetId, connection?.id ?? "");
 
   const run = async (action: () => Promise<unknown>, then?: () => Promise<void>) => {
     setError(null);
@@ -821,6 +828,15 @@ function AccountMenu({
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Item onClick={() => setEditing(true)}>{t("accounts.menu.edit")}</Menu.Item>
+          {connection && !account.closedAt && (
+            <Menu.Item
+              closeMenuOnClick={false}
+              disabled={sync.isPending}
+              onClick={() => sync.mutate()}
+            >
+              {t("accounts.menu.syncNow")}
+            </Menu.Item>
+          )}
           {account.closedAt ? (
             <Menu.Item onClick={() => run(() => mutations.reopen.mutateAsync(account.id))}>
               {t("accounts.menu.reopen")}

@@ -134,6 +134,7 @@ export const en: Translation = {
     },
     menu: {
       edit: "Edit account",
+      syncNow: "Sync with bank now",
       close: "Close account",
       reopen: "Reopen account",
       delete: "Delete account",
