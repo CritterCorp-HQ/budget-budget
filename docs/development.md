@@ -53,12 +53,12 @@ own pull request) instead of growing the current change.
 
 **Labels.** Every issue gets exactly one `type:`, one `priority:` and at least one `topic:` label.
 
-| Group       | Labels                                                                                           | Meaning                                                                      |
-| ----------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `type:`     | `feature`, `bug`, `documentation`, `security`, `chore`                                           | What kind of change (`chore`: maintenance, refactoring, CI, dependencies)    |
-| `topic:`    | `importer`, `budget`, `transactions`, `accounts`, `reports`, `auth`, `ui`, `ops`, `integrations` | Area of the app; several are fine. Add a topic label when none fits          |
-| `priority:` | `high` (do next), `medium` (soon), `low` (nice to have)                                          | Order of work. Pick the highest-priority open issue unless told otherwise    |
-| `bug:`      | `wont fix`, `cannot reproduce`, `information needed`                                             | Bug triage outcome; set it when closing or parking a bug, with a comment why |
+| Group       | Labels                                                                                                    | Meaning                                                                      |
+| ----------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `type:`     | `feature`, `bug`, `documentation`, `security`, `chore`                                                    | What kind of change (`chore`: maintenance, refactoring, CI, dependencies)    |
+| `topic:`    | `importer`, `budget`, `transactions`, `rules`, `accounts`, `reports`, `auth`, `ui`, `ops`, `integrations` | Area of the app; several are fine. Add a topic label when none fits          |
+| `priority:` | `high` (do next), `medium` (soon), `low` (nice to have)                                                   | Order of work. Pick the highest-priority open issue unless told otherwise    |
+| `bug:`      | `wont fix`, `cannot reproduce`, `information needed`                                                      | Bug triage outcome; set it when closing or parking a bug, with a comment why |
 
 The labels `duplicate`, `invalid`, `question`, `good first issue`, `help wanted`, `accessibility`
 and `skip-changelog` are used as GitHub defines them.
