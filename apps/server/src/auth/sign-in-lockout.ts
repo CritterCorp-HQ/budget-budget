@@ -9,16 +9,13 @@
  * {@link FORGET_AFTER_SECONDS} without an attempt. The key is the email, existing account or not.
  */
 import { sql } from "drizzle-orm";
-import type { Database } from "../db/client.ts";
+import { type Database, executedRows } from "../db/client.ts";
 import { signInAttempts } from "../db/schema.ts";
 
 export const FREE_ATTEMPTS = 5;
 export const BASE_DELAY_SECONDS = 30;
 export const MAX_DELAY_SECONDS = 15 * 60;
 export const FORGET_AFTER_SECONDS = 60 * 60;
-
-/** node-postgres and PGlite both return `{ rows }`. */
-const rowsOf = (result: unknown) => (result as { rows: Record<string, unknown>[] }).rows;
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
@@ -59,12 +56,12 @@ export async function registerSignInAttempt(db: Database, email: string): Promis
     where ${signInAttempts.lockedUntil} is null or ${signInAttempts.lockedUntil} <= now()
     returning 1
   `);
-  if (rowsOf(counted).length > 0) return null;
+  if (executedRows(counted).length > 0) return null;
   const blocked = await db.execute(sql`
     select ceil(extract(epoch from (${signInAttempts.lockedUntil} - now())))::int as seconds
     from ${signInAttempts} where ${signInAttempts.email} = ${key}
   `);
-  const seconds = Number(rowsOf(blocked)[0]?.seconds ?? 1);
+  const seconds = Number(executedRows(blocked)[0]?.seconds ?? 1);
   return Math.max(1, seconds);
 }
 
@@ -74,5 +71,5 @@ export async function clearSignInAttempts(db: Database, email: string): Promise<
     delete from ${signInAttempts} where ${signInAttempts.email} = ${normalizeEmail(email)}
     returning 1
   `);
-  return rowsOf(cleared).length > 0;
+  return executedRows(cleared).length > 0;
 }

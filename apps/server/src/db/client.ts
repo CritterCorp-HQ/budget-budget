@@ -13,6 +13,15 @@ export function createDatabase(url: string) {
 }
 
 /**
+ * The rows of a raw `db.execute` result: postgres-js (production) returns them as an array,
+ * PGlite (tests) as `{ rows }`.
+ */
+export function executedRows(result: unknown): Record<string, unknown>[] {
+  if (Array.isArray(result)) return result;
+  return (result as { rows?: Record<string, unknown>[] }).rows ?? [];
+}
+
+/**
  * The driver-independent database type: production uses postgres-js, tests use PGlite
  * (real PostgreSQL in WebAssembly); both are `PgDatabase`s.
  */

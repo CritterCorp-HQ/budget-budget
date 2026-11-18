@@ -63,6 +63,16 @@ curl -fsS localhost:3000/api/setup | jq -e '.needed == false' > /dev/null
   localhost:3000/api/auth/sign-up/email)" = 403 ]
 echo "✓ first sign-up created the owner, sign-up is closed"
 
+# Sign out and back in: only here does the sign-in run on postgres-js against a real PostgreSQL.
+auth_post sign-out '{}' > /dev/null
+[ "$(status_of -b "$jar" localhost:3000/api/me)" = 401 ]
+[ "$(status_of -H 'origin: http://localhost:3000' -H 'content-type: application/json' \
+  -d '{"email":"owner@example.com","password":"wrong-password-1"}' \
+  localhost:3000/api/auth/sign-in/email)" = 401 ]
+auth_post sign-in/email '{"email":"owner@example.com","password":"e2e-password-1"}' > /dev/null
+api GET /me | jq -e '.user.instanceRole == "owner"' > /dev/null
+echo "✓ sign-in works after signing out, a wrong password is refused"
+
 api GET /admin/system | jq -e '.updater.kind == "ok"' > /dev/null
 echo "✓ app reaches the updater"
 

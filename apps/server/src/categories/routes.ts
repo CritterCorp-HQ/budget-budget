@@ -17,7 +17,7 @@ import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
-import type { Database } from "../db/client.ts";
+import { type Database, executedRows } from "../db/client.ts";
 import { categories, categoryGroups, transactions } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
@@ -490,7 +490,7 @@ export function categoryRoutes({
               const assigned = await tx.execute(
                 sql`select 1 from category_months where category_id = ${categoryId} and assigned <> 0 limit 1`,
               );
-              if (usedByTransaction || rowCount(assigned) > 0) {
+              if (usedByTransaction || executedRows(assigned).length > 0) {
                 return "replacement_required" as const;
               }
             } else {
@@ -526,13 +526,6 @@ export function categoryRoutes({
         },
       )
   );
-}
-
-/** Row count of a raw `execute` result, which differs between the postgres-js and PGlite drivers. */
-function rowCount(result: unknown): number {
-  if (Array.isArray(result)) return result.length;
-  const rows = (result as { rows?: unknown[] }).rows;
-  return rows?.length ?? 0;
 }
 
 function isPermutation(ids: readonly string[], current: readonly { id: string }[]) {
