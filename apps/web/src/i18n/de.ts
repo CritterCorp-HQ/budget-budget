@@ -135,6 +135,7 @@ export const de = {
     },
     menu: {
       edit: "Konto bearbeiten",
+      syncNow: "Jetzt mit der Bank abgleichen",
       close: "Konto schließen",
       reopen: "Konto wieder öffnen",
       delete: "Konto löschen",

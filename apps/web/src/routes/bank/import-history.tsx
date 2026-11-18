@@ -89,13 +89,7 @@ export function ImportHistory({
 }
 
 /** Starts a sync with the user present and refreshes what it changes. */
-export function SyncNowButton({
-  budgetId,
-  connectionId,
-}: {
-  budgetId: string;
-  connectionId: string;
-}) {
+export function useSyncNow(budgetId: string, connectionId: string) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const sync = useMutation({
@@ -121,6 +115,18 @@ export function SyncNowButton({
     // A sync touches transactions, balances, the budget month and the connection itself.
     onSettled: () => client.invalidateQueries({ queryKey: ["budgets", budgetId] }),
   });
+  return sync;
+}
+
+export function SyncNowButton({
+  budgetId,
+  connectionId,
+}: {
+  budgetId: string;
+  connectionId: string;
+}) {
+  const { t } = useTranslation();
+  const sync = useSyncNow(budgetId, connectionId);
   return (
     <Button variant="light" loading={sync.isPending} onClick={() => sync.mutate()}>
       {t("bankSync.syncNow")}
