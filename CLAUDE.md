@@ -13,9 +13,10 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 ## Workflow
 
-- Development happens from GitHub issues only (English, labelled `type:`/`topic:`/`priority:`), never
-  from an ad-hoc prompt: if there is no issue for a request, create one first. Branch per issue,
-  PR with `Closes #<n>`, labels copied from the issue. Details: `docs/development.md#workflow`.
+- Planned and larger work lives in GitHub issues (English, labelled `type:`/`topic:`/`priority:`);
+  a request that can be done right away needs no issue, a pull request alone is enough. Branch per
+  change, the PR description explains what and why (`Closes #<n>` if there is an issue, labels
+  copied from it, otherwise `type:` label or `skip-changelog`). Details: `docs/development.md#workflow`.
 - There is no roadmap file; planned work is the issue list (`gh issue list`).
 
 ## Rules
