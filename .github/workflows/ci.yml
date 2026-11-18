@@ -26,7 +26,7 @@ env:
   IMAGE: ghcr.io/frdnspnzr/budget-budget
 
 jobs:
-  # Lint, typecheck, unit tests and web build run side by side; the end-to-end test and the
+  # Lint, typecheck, unit tests, web build and the end-to-end tests run side by side; the end-to-end test and the
   # image push (below) don't wait for them either, only the push waits for all of them.
   lint:
     runs-on: ubuntu-latest
@@ -82,6 +82,33 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+
+  # End-to-end test of the app from the sources, no image (.github/e2e/app.sh; runs locally too).
+  e2e-app:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: budget
+          POSTGRES_PASSWORD: budget
+          POSTGRES_DB: budget
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U budget -d budget" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: .github/e2e/app.sh
+        env:
+          DATABASE_URL: postgres://budget:budget@localhost:5432/budget
 
   # End-to-end: deploy v1 with compose.yaml, update to v2 through the admin API, then switch
   # to the dev channel and update to v3. Builds amd64 only; this runs on pull requests too.
@@ -151,7 +178,7 @@ jobs:
   image:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    needs: [lint, typecheck, test, build, e2e]
+    needs: [lint, typecheck, test, build, e2e-app, e2e]
     permissions:
       contents: read
       packages: write

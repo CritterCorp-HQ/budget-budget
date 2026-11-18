@@ -12,7 +12,11 @@ COPY packages/core/package.json packages/core/
 # --- Build the web app --------------------------------------------------------
 FROM base AS web
 RUN pnpm install --frozen-lockfile
-COPY . .
+# Only what the web build reads (it imports server types, which are erased), so a server-only
+# change keeps this stage cached.
+COPY tsconfig.base.json ./
+COPY packages/core packages/core
+COPY apps/web apps/web
 RUN pnpm --filter @budget-budget/web build
 
 # --- Runtime ------------------------------------------------------------------
