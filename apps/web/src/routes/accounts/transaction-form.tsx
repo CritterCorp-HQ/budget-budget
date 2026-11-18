@@ -361,200 +361,206 @@ export function TransactionForm(props: Props) {
       onKeyDown={onKeyDown}
       aria-label={mode === "new" ? t("transactions.newEntry") : t("transactions.edit")}
     >
-      <Flex wrap="wrap" gap="xs" align="flex-start">
-        <TextInput
-          ref={dateRef}
-          type="date"
-          aria-label={t("transactions.date")}
-          label={t("transactions.date")}
-          style={{ flex: "0 0 150px" }}
-          data-autofocus={props.autoFocus || undefined}
-          value={fields.date}
-          error={errors.date}
-          onChange={(e) => set({ date: e.currentTarget.value })}
-          onKeyDown={dateKeys}
-        />
-        {props.showAccount && (
-          <Select
-            label={t("transactions.account")}
-            style={grow(150)}
-            allowDeselect={false}
-            data={accounts.map((a) => ({ value: a.id, label: a.name }))}
-            value={fields.accountId || null}
-            error={errors.account}
-            onChange={(value) => {
-              const target = accounts.find((a) => a.id === value);
-              set({
-                accountId: value ?? "",
-                ...(target && !target.onBudget && { categoryId: null }),
-                // Picking the transfer's own target as the account dissolves the transfer entry.
-                ...(transferTarget && transferTarget.id === value && { payee: "" }),
-              });
-            }}
+      <Flex direction="column" gap="xs">
+        <Flex wrap="wrap" gap="xs" align="flex-start">
+          <TextInput
+            ref={dateRef}
+            type="date"
+            aria-label={t("transactions.date")}
+            label={t("transactions.date")}
+            style={{ flex: "0 0 150px" }}
+            data-autofocus={props.autoFocus || undefined}
+            value={fields.date}
+            error={errors.date}
+            onChange={(e) => set({ date: e.currentTarget.value })}
+            onKeyDown={dateKeys}
           />
-        )}
-        <Autocomplete
-          ref={payeeRef}
-          label={t("transactions.payee")}
-          style={grow(160)}
-          data={payeeData}
-          limit={10}
-          autoComplete="off"
-          value={fields.payee}
-          onChange={changePayee}
-        />
-        {splitActive ? (
-          <Flex gap={4} align="flex-end" style={grow(220)}>
-            <TextInput
-              label={t("transactions.category")}
-              style={{ flex: "1 1 auto", minWidth: 0 }}
-              readOnly
-              value={t("splits.label", { count: fields.splits?.length ?? 0 })}
-            />
-            <Button type="button" variant="default" onClick={() => set({ splits: null })}>
-              {t("splits.undo")}
-            </Button>
-          </Flex>
-        ) : (
-          <Flex gap={4} align="flex-end" style={grow(220)}>
+          {props.showAccount && (
             <Select
-              label={t("transactions.category")}
-              style={{ flex: "1 1 auto", minWidth: 0 }}
-              searchable
-              clearable
-              autoSelectOnBlur
-              nothingFoundMessage={t("transactions.emptyFiltered")}
-              placeholder={
-                categoryAllowed
-                  ? t("transactions.uncategorized")
-                  : onBudget
-                    ? t("transactions.noCategoryForTransfer")
-                    : t("transactions.noCategoryNeeded")
-              }
-              disabled={!categoryAllowed || Boolean(lockedDebt)}
-              {...(lockedDebt && {
-                description: t("debt.locked", { category: categoryLabel(lockedDebt) }),
-              })}
-              data={categoryData}
-              value={lockedDebt ? lockedDebt.id : categoryAllowed ? fields.categoryId : null}
+              label={t("transactions.account")}
+              style={grow(180)}
+              allowDeselect={false}
+              data={accounts.map((a) => ({ value: a.id, label: a.name }))}
+              value={fields.accountId || null}
+              error={errors.account}
               onChange={(value) => {
-                setCategoryTouched(true);
-                // The debt category is a transfer to its loan account.
-                const debt = debtCategories.find((c) => c.id === value);
-                const option = transferOptions.find((o) => o.account.id === debt?.debtAccountId);
-                set({ categoryId: value, ...(option && { payee: option.label }) });
+                const target = accounts.find((a) => a.id === value);
+                set({
+                  accountId: value ?? "",
+                  ...(target && !target.onBudget && { categoryId: null }),
+                  // Picking the transfer's own target as the account dissolves the transfer entry.
+                  ...(transferTarget && transferTarget.id === value && { payee: "" }),
+                });
               }}
             />
-            {categoryAllowed && !scheduleBlocked && !lockedDebt && (
-              <Tooltip label={t("splits.hint")}>
-                <Button
-                  type="button"
-                  variant="default"
-                  leftSection={<IconArrowsSplit size={16} />}
-                  onClick={() => set({ splits: startDrafts(fields.categoryId) })}
-                >
-                  {t("splits.action")}
-                </Button>
-              </Tooltip>
-            )}
-          </Flex>
-        )}
-        <TextInput
-          label={t("transactions.memo")}
-          style={grow(140)}
-          autoComplete="off"
-          value={fields.memo}
-          onChange={(e) => set({ memo: e.currentTarget.value })}
-        />
-        <AmountInput
-          label={t("transactions.outflow")}
-          style={{ flex: "1 1 110px", maxWidth: 150 }}
-          ta="right"
-          styles={{ input: { textAlign: "right" } }}
-          currency={currency}
-          value={fields.outflow}
-          error={errors.amount}
-          onValueChange={(value) =>
-            set({ outflow: value, ...(value.trim() !== "" && { inflow: "" }) })
-          }
-        />
-        <AmountInput
-          label={t("transactions.inflow")}
-          style={{ flex: "1 1 110px", maxWidth: 150 }}
-          styles={{ input: { textAlign: "right" } }}
-          currency={currency}
-          value={fields.inflow}
-          onValueChange={(value) =>
-            set({ inflow: value, ...(value.trim() !== "" && { outflow: "" }) })
-          }
-        />
-        {mode === "new" && (
-          <>
-            <Select
-              label={t("transactions.repeat")}
-              style={{ flex: "0 1 170px", minWidth: 130 }}
-              allowDeselect={false}
-              data={PRESETS.map((p) => ({
-                value: p,
-                label:
-                  p === "never"
-                    ? t("transactions.repeatNever")
-                    : p === "custom"
-                      ? t("transactions.repeatCustom")
-                      : frequencyLabel(frequencyOf(p, { interval: "1", unit: "month" })),
-              }))}
-              value={fields.preset}
-              onChange={(value) => value && set({ preset: value as Preset })}
-            />
-            {fields.preset === "custom" && (
-              <>
-                <NumberInput
-                  label={t("scheduled.every")}
-                  style={{ flex: "0 0 80px" }}
-                  min={1}
-                  max={1000}
-                  allowDecimal={false}
-                  allowNegative={false}
-                  value={fields.customInterval}
-                  onChange={(value) => set({ customInterval: String(value) })}
-                />
-                <Select
-                  label={t("scheduled.unit")}
-                  style={{ flex: "0 0 110px" }}
-                  allowDeselect={false}
-                  data={CUSTOM_UNITS.map((u) => ({ value: u, label: t(`scheduled.units.${u}`) }))}
-                  value={fields.customUnit}
-                  onChange={(value) => value && set({ customUnit: value as CustomUnit })}
-                />
-              </>
-            )}
-          </>
-        )}
-        <Flex gap="xs" align="flex-end" style={{ alignSelf: "stretch" }}>
-          <Button type="submit" disabled={!canSave} style={{ alignSelf: "flex-end" }}>
-            {mode === "new" ? t("transactions.add") : t("transactions.save")}
-          </Button>
-          {mode === "edit" && (
-            <>
-              <Button type="button" variant="default" onClick={props.onCancel}>
-                {t("transactions.cancel")}
+          )}
+          <AmountInput
+            label={t("transactions.outflow")}
+            style={{ flex: "1 1 110px" }}
+            ta="right"
+            styles={{ input: { textAlign: "right" } }}
+            currency={currency}
+            value={fields.outflow}
+            error={errors.amount}
+            onValueChange={(value) =>
+              set({ outflow: value, ...(value.trim() !== "" && { inflow: "" }) })
+            }
+          />
+          <AmountInput
+            label={t("transactions.inflow")}
+            style={{ flex: "1 1 110px" }}
+            styles={{ input: { textAlign: "right" } }}
+            currency={currency}
+            value={fields.inflow}
+            onValueChange={(value) =>
+              set({ inflow: value, ...(value.trim() !== "" && { outflow: "" }) })
+            }
+          />
+        </Flex>
+        <Flex wrap="wrap" gap="xs" align="flex-start">
+          <Autocomplete
+            ref={payeeRef}
+            label={t("transactions.payee")}
+            style={grow(200)}
+            data={payeeData}
+            limit={10}
+            autoComplete="off"
+            value={fields.payee}
+            onChange={changePayee}
+          />
+          {splitActive ? (
+            <Flex gap={4} align="flex-end" style={grow(260)}>
+              <TextInput
+                label={t("transactions.category")}
+                style={{ flex: "1 1 auto", minWidth: 0 }}
+                readOnly
+                value={t("splits.label", { count: fields.splits?.length ?? 0 })}
+              />
+              <Button type="button" variant="default" onClick={() => set({ splits: null })}>
+                {t("splits.undo")}
               </Button>
-              {props.onDelete && (
-                <Tooltip label={t("transactions.delete")}>
-                  <ActionIcon
+            </Flex>
+          ) : (
+            <Flex gap={4} align="flex-end" style={grow(260)}>
+              <Select
+                label={t("transactions.category")}
+                style={{ flex: "1 1 auto", minWidth: 0 }}
+                searchable
+                clearable
+                autoSelectOnBlur
+                nothingFoundMessage={t("transactions.emptyFiltered")}
+                placeholder={
+                  categoryAllowed
+                    ? t("transactions.uncategorized")
+                    : onBudget
+                      ? t("transactions.noCategoryForTransfer")
+                      : t("transactions.noCategoryNeeded")
+                }
+                disabled={!categoryAllowed || Boolean(lockedDebt)}
+                {...(lockedDebt && {
+                  description: t("debt.locked", { category: categoryLabel(lockedDebt) }),
+                })}
+                data={categoryData}
+                value={lockedDebt ? lockedDebt.id : categoryAllowed ? fields.categoryId : null}
+                onChange={(value) => {
+                  setCategoryTouched(true);
+                  // The debt category is a transfer to its loan account.
+                  const debt = debtCategories.find((c) => c.id === value);
+                  const option = transferOptions.find((o) => o.account.id === debt?.debtAccountId);
+                  set({ categoryId: value, ...(option && { payee: option.label }) });
+                }}
+              />
+              {categoryAllowed && !scheduleBlocked && !lockedDebt && (
+                <Tooltip label={t("splits.hint")}>
+                  <Button
                     type="button"
-                    size="lg"
-                    variant="subtle"
-                    color="red"
-                    aria-label={t("transactions.delete")}
-                    onClick={props.onDelete}
+                    variant="default"
+                    leftSection={<IconArrowsSplit size={16} />}
+                    onClick={() => set({ splits: startDrafts(fields.categoryId) })}
                   >
-                    <IconTrash size={18} />
-                  </ActionIcon>
+                    {t("splits.action")}
+                  </Button>
                 </Tooltip>
+              )}
+            </Flex>
+          )}
+          <TextInput
+            label={t("transactions.memo")}
+            style={grow(200)}
+            autoComplete="off"
+            value={fields.memo}
+            onChange={(e) => set({ memo: e.currentTarget.value })}
+          />
+        </Flex>
+        <Flex wrap="wrap" gap="xs" align="flex-start">
+          {mode === "new" && (
+            <>
+              <Select
+                label={t("transactions.repeat")}
+                style={{ flex: "0 1 170px", minWidth: 130 }}
+                allowDeselect={false}
+                data={PRESETS.map((p) => ({
+                  value: p,
+                  label:
+                    p === "never"
+                      ? t("transactions.repeatNever")
+                      : p === "custom"
+                        ? t("transactions.repeatCustom")
+                        : frequencyLabel(frequencyOf(p, { interval: "1", unit: "month" })),
+                }))}
+                value={fields.preset}
+                onChange={(value) => value && set({ preset: value as Preset })}
+              />
+              {fields.preset === "custom" && (
+                <>
+                  <NumberInput
+                    label={t("scheduled.every")}
+                    style={{ flex: "0 0 80px" }}
+                    min={1}
+                    max={1000}
+                    allowDecimal={false}
+                    allowNegative={false}
+                    value={fields.customInterval}
+                    onChange={(value) => set({ customInterval: String(value) })}
+                  />
+                  <Select
+                    label={t("scheduled.unit")}
+                    style={{ flex: "0 0 110px" }}
+                    allowDeselect={false}
+                    data={CUSTOM_UNITS.map((u) => ({ value: u, label: t(`scheduled.units.${u}`) }))}
+                    value={fields.customUnit}
+                    onChange={(value) => value && set({ customUnit: value as CustomUnit })}
+                  />
+                </>
               )}
             </>
           )}
+          <Flex gap="xs" align="flex-end" style={{ alignSelf: "stretch" }}>
+            <Button type="submit" disabled={!canSave} style={{ alignSelf: "flex-end" }}>
+              {mode === "new" ? t("transactions.add") : t("transactions.save")}
+            </Button>
+            {mode === "edit" && (
+              <>
+                <Button type="button" variant="default" onClick={props.onCancel}>
+                  {t("transactions.cancel")}
+                </Button>
+                {props.onDelete && (
+                  <Tooltip label={t("transactions.delete")}>
+                    <ActionIcon
+                      type="button"
+                      size="lg"
+                      variant="subtle"
+                      color="red"
+                      aria-label={t("transactions.delete")}
+                      onClick={props.onDelete}
+                    >
+                      <IconTrash size={18} />
+                    </ActionIcon>
+                  </Tooltip>
+                )}
+              </>
+            )}
+          </Flex>
         </Flex>
       </Flex>
       {splitActive && fields.splits && (
