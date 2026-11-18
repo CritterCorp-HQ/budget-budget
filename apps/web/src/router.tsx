@@ -90,6 +90,16 @@ function rememberBudget(id: string) {
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> });
 
+function AppTitle() {
+  const { t } = useTranslation();
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <img src="/logo.svg" alt="" width={32} height={32} />
+      <Title order={4}>{t("common.appName")}</Title>
+    </Group>
+  );
+}
+
 // --- Public pages (no session): first-run setup, login, invitations ---------------
 
 function PublicLayout() {
@@ -97,7 +107,7 @@ function PublicLayout() {
   return (
     <Box mih="100vh">
       <Group justify="space-between" p="md">
-        <Title order={4}>{t("common.appName")}</Title>
+        <AppTitle />
         <LanguageMenu />
       </Group>
       <Container size={460} py="xl">
@@ -162,7 +172,7 @@ function AppLayout() {
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="md" wrap="nowrap">
             <Anchor component={Link} to="/" underline="never" c="inherit">
-              <Title order={4}>{t("common.appName")}</Title>
+              <AppTitle />
             </Anchor>
             {me.data && (
               <Select
