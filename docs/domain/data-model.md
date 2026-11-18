@@ -88,7 +88,8 @@ Behaviour (`/api/budgets/:budgetId/accounts`, viewers read, editors write):
   returns `bank: { balance, balanceAt, difference }` (else `null`), with
   `difference = bank balance − clearedBalance`. Imported transactions are booked = cleared, while
   entries made by hand that the bank doesn't know yet are still uncleared, so they must not count
-  towards the comparison. The register shows a warning when `difference ≠ 0`.
+  towards the comparison. The register shows a warning when `difference ≠ 0`; it also shows the sum of the uncleared
+  transactions (`balance − clearedBalance`) (when not zero) and says so when it equals the difference.
 - **Balance adjustment**: `POST …/accounts/:id/balance-adjustment` (editor, optional `{ memo }`,
   default "Balance adjustment"; the UI sends the text in the user's language) books `difference`
   as a cleared, approved transaction dated today: income category in an on-budget account,
