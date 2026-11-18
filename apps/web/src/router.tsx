@@ -4,6 +4,7 @@ import {
   Box,
   Container,
   Group,
+  Image,
   Indicator,
   Menu,
   Paper,
@@ -94,7 +95,7 @@ function AppTitle() {
   const { t } = useTranslation();
   return (
     <Group gap="xs" wrap="nowrap">
-      <img src="/logo.svg" alt="" width={32} height={32} />
+      <Image src="/favicon.png" alt="" w={32} h={32} />
       <Title order={4}>{t("common.appName")}</Title>
     </Group>
   );
@@ -107,10 +108,11 @@ function PublicLayout() {
   return (
     <Box mih="100vh">
       <Group justify="space-between" p="md">
-        <AppTitle />
+        <Title order={4}>{t("common.appName")}</Title>
         <LanguageMenu />
       </Group>
-      <Container size={460} py="xl">
+      <Container size={460} pb="xl">
+        <Image src="/logo.png" alt="" w={180} h={180} mx="auto" mb="lg" />
         <Paper withBorder p="xl" radius="md">
           <Outlet />
         </Paper>

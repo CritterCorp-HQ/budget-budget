@@ -1,4 +1,4 @@
-<img src="apps/web/public/logo.svg" alt="" width="128" align="right">
+<img src="apps/web/public/logo.png" alt="" width="128" align="right">
 
 # Budget Budget
 
