@@ -30,3 +30,13 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 - Docs and code in English; UI German first.
 - `main` is deployed (image `edge`) to a real installation with real data: work on branches, merge
   only when CI (incl. the e2e update test) is green, never edit a migration that is on `main`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues (`Frdnspnzr/budget-budget`, via `gh`); labels follow the `type:`/`topic:`/`priority:` scheme above. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
