@@ -141,6 +141,18 @@ export const twoFactors = pgTable(
   (t) => [index().on(t.userId)],
 );
 
+/**
+ * Wrong-password counter per account (ADR 0023), keyed by the lower-cased sign-in email — also
+ * for emails without an account, so unknown and known emails behave the same. Not a foreign key
+ * for that reason. Rows are removed on a successful sign-in.
+ */
+export const signInAttempts = pgTable("sign_in_attempts", {
+  email: text().primaryKey(),
+  failures: integer().notNull().default(0),
+  lockedUntil: timestamp({ withTimezone: true }),
+  updatedAt: updatedAt(),
+});
+
 export const budgetingMethod = pgEnum("budgeting_method", ["zero_based_envelope"]);
 
 export const budgets = pgTable("budgets", {

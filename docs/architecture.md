@@ -101,6 +101,8 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   no session until the code is verified, so `requireSession` never sees a half-authenticated
   request. Users manage it on `/account`; the admin recovers lost devices with
   `src/auth/disable-2fa-cli.ts`.
+- **Sign-in backoff** ([ADR 0023](adr/0023-per-account-sign-in-backoff.md)): wrong passwords are
+  counted per email in `sign_in_attempts` and block the account for 30 s … 15 min, whatever the IP.
 - **Passwords** ([ADR 0022](adr/0022-password-rules-and-breach-check.md)): at least 12 characters
   (`MIN_PASSWORD_LENGTH` in `packages/core`) and not in Have I Been Pwned, enforced server-side on
   sign-up and `/change-password` in a better-auth `before` hook. Users change their password on
