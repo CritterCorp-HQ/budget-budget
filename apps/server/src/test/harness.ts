@@ -2,6 +2,7 @@
  * Test harness: the real app on a real PostgreSQL (PGlite, in-process WebAssembly — no Docker)
  * with the real migrations applied. One database per test file; call `reset()` between tests.
  */
+import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -12,6 +13,15 @@ import { migrationsFolder } from "../db/migrate.ts";
 import { trustedProxies } from "../lib/client-ip.ts";
 import { SecretBox } from "../lib/secret-box.ts";
 import type { UpdaterClient } from "../system/updater-client.ts";
+
+/**
+ * Almost every test signs up several users; better-auth's scrypt would cost most of the suite's
+ * run time. Keeps the semantics (only the right password verifies, hashes differ per call).
+ */
+const fastPasswordHasher: NonNullable<AuthOptions["passwordHasher"]> = {
+  hash: async (password) => `test:${randomUUID()}:${password}`,
+  verify: async ({ hash, password }) => hash.endsWith(`:${password}`),
+};
 
 export const APP_URL = "http://localhost:3000";
 
@@ -130,6 +140,7 @@ export function createTestApp(
     baseURL: APP_URL,
     rateLimit,
     breachCheck,
+    passwordHasher: fastPasswordHasher,
   });
   const secrets = new SecretBox("test-secret-test-secret-test-secret-00");
   const app = createApp({

@@ -37,6 +37,11 @@ export interface AuthOptions {
    * sign-up and password change. `fetch` is injected so tests run without network.
    */
   breachCheck?: { fetch: typeof globalThis.fetch; onError?: (error: unknown) => void } | undefined;
+  /** Replaces better-auth's scrypt, which is deliberately slow. For tests only. */
+  passwordHasher?: {
+    hash: (password: string) => Promise<string>;
+    verify: (data: { hash: string; password: string }) => Promise<boolean>;
+  };
 }
 
 /** The invitation token a sign-up is currently running under (set by the invitation routes only). */
@@ -62,7 +67,14 @@ const NEW_PASSWORD_FIELD: Record<string, string> = {
   "/change-password": "newPassword",
 };
 
-export function createAuth({ db, secret, baseURL, rateLimit, breachCheck }: AuthOptions) {
+export function createAuth({
+  db,
+  secret,
+  baseURL,
+  rateLimit,
+  breachCheck,
+  passwordHasher,
+}: AuthOptions) {
   return betterAuth({
     baseURL,
     basePath: "/api/auth",
@@ -91,6 +103,7 @@ export function createAuth({ db, secret, baseURL, rateLimit, breachCheck }: Auth
       enabled: true,
       minPasswordLength: MIN_PASSWORD_LENGTH,
       autoSignIn: true,
+      ...(passwordHasher && { password: passwordHasher }),
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
