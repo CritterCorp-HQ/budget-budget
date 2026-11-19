@@ -162,8 +162,11 @@ echo "$refused" | jq -e '.updater.status | .state == "failed" and .available == 
   { echo "✗ expected a refusal, got: $(echo "$refused" | jq -c .updater.status)" >&2; exit 1; }
 echo "✓ unverifiable image refused"
 api POST /admin/system/update > /dev/null
-wait_for "update refused" \
-  "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.state == \"failed\" and .updater.status.lastUpdate.to == \"e2e-v3\"'"
+# Refused at once, before any backup or restart; the update record is still the one for v3.
+sleep 3
+status="$(api GET /admin/system | jq -c .updater.status)"
+echo "$status" | jq -e '.state == "failed" and .lastUpdate.to == "e2e-v3" and .lastUpdate.ok == true' > /dev/null ||
+  { echo "✗ unexpected updater status: $status" >&2; exit 1; }
 api GET /health | grep -q '"version":"e2e-v3"'
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
 echo "✓ refused update changed nothing"
