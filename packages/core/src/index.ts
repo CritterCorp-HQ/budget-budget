@@ -12,5 +12,6 @@ export * from "./report-presets.ts";
 export * from "./reports.ts";
 export * from "./rules.ts";
 export * from "./splits.ts";
+export * from "./tags.ts";
 export * from "./targets.ts";
 export * from "./transfers.ts";

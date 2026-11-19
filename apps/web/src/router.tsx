@@ -48,6 +48,8 @@ import { RulesPage } from "./routes/rules/page.tsx";
 import { ScheduledPage } from "./routes/scheduled/page.tsx";
 import { SystemPage } from "./routes/system.tsx";
 import { fetchSystem, systemQueryKey, updateAvailable } from "./routes/system-query.ts";
+import { parseTagsParam, tagsParam } from "./routes/tags/filter.ts";
+import { TagsPage } from "./routes/tags/page.tsx";
 import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
 
 const LAST_BUDGET_KEY = "bb.lastBudget";
@@ -355,15 +357,30 @@ const scheduledRoute = createRoute({
 const accountsRoute = createRoute({
   getParentRoute: () => budgetRoute,
   path: "/accounts",
-  // `?review=true` opens the "to review" filter (linked from the budget screen).
-  validateSearch: (search: Record<string, unknown>): { review?: boolean } =>
-    search.review === true || search.review === "true" ? { review: true } : {},
+  // `?review=true` opens the "to review" filter (linked from the budget screen), `?tags=<id>,<id>`
+  // the tag filter (linked from the tags tab).
+  validateSearch: (search: Record<string, unknown>): { review?: boolean; tags?: string } => {
+    const tags = tagsParam(parseTagsParam(search.tags));
+    return {
+      ...(search.review === true || search.review === "true" ? { review: true as const } : {}),
+      ...(tags && { tags }),
+    };
+  },
   component: RegisterPage,
 });
 const accountRoute = createRoute({
   getParentRoute: () => budgetRoute,
   path: "/accounts/$accountId",
+  validateSearch: (search: Record<string, unknown>): { tags?: string } => {
+    const tags = tagsParam(parseTagsParam(search.tags));
+    return tags ? { tags } : {};
+  },
   component: RegisterPage,
+});
+const tagsRoute = createRoute({
+  getParentRoute: () => budgetRoute,
+  path: "/tags",
+  component: TagsPage,
 });
 
 const accountSettingsRoute = createRoute({
@@ -394,6 +411,7 @@ export const router = createRouter({
         budgetSettingsRoute,
         bankRoute,
         rulesRoute,
+        tagsRoute,
         scheduledRoute,
         reportsRoute,
         accountsRoute,

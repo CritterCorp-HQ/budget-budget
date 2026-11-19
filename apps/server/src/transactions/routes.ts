@@ -12,9 +12,18 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { accounts, categories, payees, transactionSplits, transactions } from "../db/schema.ts";
+import {
+  accounts,
+  categories,
+  payees,
+  tags,
+  transactionSplits,
+  transactions,
+  transactionTags,
+} from "../db/schema.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { loadTransactionTags } from "../tags/load.ts";
 import { loadDebtLinks } from "./debt.ts";
 import { payeeByName, type Tx } from "./payees.ts";
 import {
@@ -38,6 +47,7 @@ import {
 const PAGE_SIZE = 100;
 const MAX_PAGE_SIZE = 500;
 const MAX_SPLIT_LINES = 50;
+const MAX_TAG_FILTER = 50;
 
 const payeeName = z.string().trim().min(1).max(200);
 const memo = z.string().trim().max(1000);
@@ -101,6 +111,13 @@ const listQuery = z.object({
   accountId: z.uuid().optional(),
   review: z.enum(["true", "false"]).optional(),
   q: z.string().trim().max(200).optional(),
+  /** Comma-separated tag ids; a transaction matches with at least one of them. */
+  tags: z
+    .string()
+    .max(MAX_TAG_FILTER * 37)
+    .transform((value) => value.split(",").filter((id) => id !== ""))
+    .pipe(z.array(z.uuid()).max(MAX_TAG_FILTER))
+    .optional(),
   cursor: z.string().max(300).optional(),
   limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(PAGE_SIZE),
 });
@@ -163,16 +180,21 @@ export function transactionRoutes({
     ...row,
     memo: memo ?? "",
   });
-  /** Rows with their split lines (empty for a normal transaction), fetched in one query. */
+  /** Rows with their split lines (empty for a normal transaction) and tags, one query each. */
   async function withSplits<T extends { id: string; memo: string | null }>(
     client: Database | Tx,
     rows: T[],
   ) {
-    const lines = await loadSplits(
-      client,
-      rows.map((row) => row.id),
-    );
-    return rows.map((row) => ({ ...present(row), splits: lines.get(row.id) ?? [] }));
+    const ids = rows.map((row) => row.id);
+    const [lines, tagsById] = await Promise.all([
+      loadSplits(client, ids),
+      loadTransactionTags(client, ids),
+    ]);
+    return rows.map((row) => ({
+      ...present(row),
+      splits: lines.get(row.id) ?? [],
+      tags: tagsById.get(row.id) ?? [],
+    }));
   }
 
   const selectTransactions = (client: Database | Tx = db) =>
@@ -264,7 +286,7 @@ export function transactionRoutes({
       const budgetId = c.get("budget").id;
       const query = listQuery.safeParse(c.req.query());
       if (!query.success) return c.json({ error: "invalid_request" as const }, 400);
-      const { accountId, review, q, cursor, limit } = query.data;
+      const { accountId, review, q, tags: tagIds, cursor, limit } = query.data;
 
       const conditions: (SQL | undefined)[] = [eq(accounts.budgetId, budgetId)];
       if (accountId) conditions.push(eq(accounts.id, accountId));
@@ -276,7 +298,14 @@ export function transactionRoutes({
             ilike(payees.name, pattern),
             ilike(transactions.memo, pattern),
             sql`exists (select 1 from ${transactionSplits} where ${transactionSplits.transactionId} = ${transactions.id} and ${transactionSplits.memo} ilike ${pattern})`,
+            sql`exists (select 1 from ${transactionTags} inner join ${tags} on ${tags.id} = ${transactionTags.tagId} where ${transactionTags.transactionId} = ${transactions.id} and ${tags.name} ilike ${pattern})`,
           ),
+        );
+      }
+      if (tagIds && tagIds.length > 0) {
+        // OR between the tags; AND with everything else. Ids of other budgets simply match nothing.
+        conditions.push(
+          sql`exists (select 1 from ${transactionTags} where ${transactionTags.transactionId} = ${transactions.id} and ${inArray(transactionTags.tagId, tagIds)})`,
         );
       }
       if (cursor) {

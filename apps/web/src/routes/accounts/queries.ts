@@ -30,6 +30,9 @@ export type Payee = InferResponseType<
   (typeof api.budgets)[":budgetId"]["payees"]["$get"],
   200
 >["payees"][number];
+export type TagList = InferResponseType<(typeof api.budgets)[":budgetId"]["tags"]["$get"], 200>;
+/** A tag of the budget with the number of transactions that carry it. */
+export type Tag = TagList["tags"][number];
 export type TransactionPage = InferResponseType<
   (typeof api.budgets)[":budgetId"]["transactions"]["$get"],
   200
@@ -41,6 +44,8 @@ export interface TransactionFilters {
   /** Only transactions waiting for review (uncategorized or not approved). */
   review?: boolean | undefined;
   q?: string | undefined;
+  /** Only transactions with at least one of these tags (ids). */
+  tags?: string[] | undefined;
 }
 
 export class ApiError extends Error {
@@ -96,6 +101,16 @@ export const payeesQuery = (budgetId: string) =>
     staleTime: 60_000,
   });
 
+export const tagsQuery = (budgetId: string) =>
+  queryOptions({
+    queryKey: [...root(budgetId), "tags"],
+    queryFn: async () =>
+      (await (
+        await check(await api.budgets[":budgetId"].tags.$get({ param: { budgetId } }))
+      ).json()) as TagList,
+    staleTime: 60_000,
+  });
+
 export const toReviewCountQuery = (budgetId: string) =>
   queryOptions({
     queryKey: [...root(budgetId), "transactions-to-review"],
@@ -119,6 +134,7 @@ export const transactionsQuery = (budgetId: string, filters: TransactionFilters)
         accountId: filters.accountId,
         review: filters.review || undefined,
         q: filters.q,
+        tags: filters.tags?.length ? filters.tags.join(",") : undefined,
         cursor: pageParam,
       }),
     getNextPageParam: (last: TransactionPage) => last.nextCursor ?? undefined,
@@ -181,18 +197,27 @@ export interface TransactionInput {
   /** Lines of a split (ADR 0014). On an edit, null dissolves the split. */
   splits?: { amount: number; categoryId: string | null; memo: string }[] | null | undefined;
   memo: string;
+  /**
+   * The transaction's tags (ids), set through their own endpoint after the save. On an edit,
+   * `undefined` leaves the tags alone.
+   */
+  tagIds?: string[] | undefined;
   /** New entries only: repeat as a schedule (ADR 0013). A future date alone makes a one-off schedule. */
   repeat?: Repeat | null | undefined;
 }
 
 function useRefreshAfter(budgetId: string) {
   const client = useQueryClient();
-  return (touchedPayees: boolean) => {
+  return (touchedPayees: boolean, touchedTags = false) => {
     const invalidations = [
       client.invalidateQueries({ queryKey: transactionsRoot(budgetId) }),
       client.invalidateQueries({ queryKey: [...root(budgetId), "transactions-to-review"] }),
       client.invalidateQueries({ queryKey: [...root(budgetId), "accounts"] }),
     ];
+    // The tags' usage counts change with the links.
+    if (touchedTags) {
+      invalidations.push(client.invalidateQueries({ queryKey: tagsQuery(budgetId).queryKey }));
+    }
     // Payees (and what they remember) only change when someone typed a name or picked a category.
     if (touchedPayees) {
       invalidations.push(client.invalidateQueries({ queryKey: payeesQuery(budgetId).queryKey }));
@@ -218,12 +243,31 @@ function accountInfo(client: QueryClient, budgetId: string, accountId: string) {
   return undefined;
 }
 
+/** Sets the tags of a transaction: its own endpoint, so nothing else about it changes. */
+async function putTags(budgetId: string, transactionId: string, tagIds: string[]) {
+  await check(
+    await api.budgets[":budgetId"].transactions[":transactionId"].tags.$put({
+      param: { budgetId, transactionId },
+      json: { tagIds },
+    }),
+  );
+}
+
+/** The tags of the budget by id, as far as they are cached, alphabetical, for optimistic rows. */
+function cachedTags(client: QueryClient, budgetId: string, ids: readonly string[]) {
+  const known = client.getQueryData(tagsQuery(budgetId).queryKey)?.tags ?? [];
+  return ids
+    .flatMap((id) => known.find((tag) => tag.id === id) ?? [])
+    .map(({ id, name, color }) => ({ id, name, color }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function useCreateTransaction(budgetId: string) {
   const client = useQueryClient();
   const refresh = useRefreshAfter(budgetId);
   return useMutation({
-    mutationFn: async (input: TransactionInput) =>
-      (
+    mutationFn: async (input: TransactionInput) => {
+      const created = await (
         await check(
           await api.budgets[":budgetId"].transactions.$post({
             param: { budgetId },
@@ -241,7 +285,10 @@ export function useCreateTransaction(budgetId: string) {
             },
           }),
         )
-      ).json(),
+      ).json();
+      if (input.tagIds?.length) await putTags(budgetId, created.id, input.tagIds);
+      return created;
+    },
     onMutate: async (input) => {
       await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
       const account = accountInfo(client, budgetId, input.accountId);
@@ -264,6 +311,7 @@ export function useCreateTransaction(budgetId: string) {
           payeeId: null,
           payeeName: null,
         })),
+        tags: cachedTags(client, budgetId, input.tagIds ?? []),
         memo: input.memo,
         cleared: "uncleared",
         isTransfer: Boolean(input.transferAccountId),
@@ -276,13 +324,14 @@ export function useCreateTransaction(budgetId: string) {
       };
       return editCaches(client, budgetId, (pages, filters) => {
         if (filters.accountId && filters.accountId !== row.accountId) return pages;
-        if (filters.q) return pages; // can't tell cheaply; the refetch decides
+        if (filters.q || filters.tags?.length) return pages; // can't tell cheaply; the refetch decides
         if (filters.review && account?.onBudget === false) return pages;
         return insertRow(pages, row);
       });
     },
     onError: (_error, _input, snapshot) => restore(client, snapshot),
-    onSettled: (_data, _error, input) => refresh(Boolean(input.payeeName || input.categoryId)),
+    onSettled: (_data, _error, input) =>
+      refresh(Boolean(input.payeeName || input.categoryId), Boolean(input.tagIds?.length)),
   });
 }
 
@@ -302,8 +351,8 @@ export function useUpdateTransaction(budgetId: string) {
         unlockReconciled?: boolean;
       };
     }) => {
-      const { payeeName, repeat: _repeat, ...rest } = patch;
-      return (
+      const { payeeName, repeat: _repeat, tagIds, ...rest } = patch;
+      const updated = await (
         await check(
           await api.budgets[":budgetId"].transactions[":transactionId"].$patch({
             param: { budgetId, transactionId: id },
@@ -316,6 +365,8 @@ export function useUpdateTransaction(budgetId: string) {
           }),
         )
       ).json();
+      if (tagIds !== undefined) await putTags(budgetId, id, tagIds);
+      return updated;
     },
     onMutate: async ({ id, patch }) => {
       await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
@@ -343,6 +394,7 @@ export function useUpdateTransaction(budgetId: string) {
             ...(patch.date !== undefined && { date: patch.date }),
             ...(patch.amount !== undefined && { amount: patch.amount }),
             ...(patch.memo !== undefined && { memo: patch.memo }),
+            ...(patch.tagIds !== undefined && { tags: cachedTags(client, budgetId, patch.tagIds) }),
             ...(patch.categoryId !== undefined && { categoryId: patch.categoryId }),
             ...(patch.splits !== undefined && {
               splits: (patch.splits ?? []).map((line, index) => ({
@@ -377,7 +429,32 @@ export function useUpdateTransaction(budgetId: string) {
     onError: (_error, _input, snapshot) => restore(client, snapshot),
     onSettled: (_data, _error, { patch }) =>
       // A transfer also changes the other account's register and both balances (refresh covers it).
-      refresh(patch.payeeName !== undefined || patch.categoryId !== undefined),
+      refresh(
+        patch.payeeName !== undefined || patch.categoryId !== undefined,
+        patch.tagIds !== undefined,
+      ),
+  });
+}
+
+/**
+ * Sets a transaction's tags from the list row, without the form. Tags have no effect on the
+ * transaction, so this neither approves it nor asks to unlock a reconciled one.
+ */
+export function useSetTransactionTags(budgetId: string) {
+  const client = useQueryClient();
+  const refresh = useRefreshAfter(budgetId);
+  return useMutation({
+    mutationFn: async ({ id, tagIds }: { id: string; tagIds: string[] }) =>
+      putTags(budgetId, id, tagIds),
+    onMutate: async ({ id, tagIds }) => {
+      await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
+      const tags = cachedTags(client, budgetId, tagIds);
+      return editCaches(client, budgetId, (pages) =>
+        mapRows(pages, (row) => (row.id === id ? { ...row, tags } : row)),
+      );
+    },
+    onError: (_error, _input, snapshot) => restore(client, snapshot),
+    onSettled: () => refresh(false, true),
   });
 }
 
@@ -426,7 +503,8 @@ export function useDeleteTransaction(budgetId: string) {
       );
     },
     onError: (_error, _id, snapshot) => restore(client, snapshot),
-    onSettled: () => refresh(false),
+    // The deleted transaction's tag links are gone, which changes the tags' usage counts.
+    onSettled: () => refresh(false, true),
   });
 }
 

@@ -12,7 +12,7 @@ users ──< budget_members >── budgets ──< accounts ──< transactio
                                                                           └──< import_runs
 ```
 
-Also: `users` ──< `sessions`, `auth_accounts` (login); `budgets` ──< `invitations`.
+Also: `users` ──< `sessions`, `auth_accounts` (login); `budgets` ──< `invitations`; `budgets` ──< `tags` >──< `transactions` (via `transaction_tags`).
 
 ## Conventions
 
@@ -190,8 +190,8 @@ category. `PUT /api/budgets/:budgetId/categories/:categoryId/debt-account` `{ ac
 API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
 
 - `GET` lists transactions of all accounts, newest first (date, then entry time), with optional
-  `accountId`, `review=true` ("to review"), `q` (payee or memo, case-insensitive) and
-  `limit` (default 100, max 500). Paging is keyset-based (`cursor` from `nextCursor`), so rows
+  `accountId`, `review=true` ("to review"), `q` (payee, memo or [tag](#tags) name,
+  case-insensitive), `tags` and `limit` (default 100, max 500). Paging is keyset-based (`cursor` from `nextCursor`), so rows
   entered while scrolling neither repeat nor get skipped.
   Every row carries `splits` (the lines in order: `id`, `amount`, `categoryId`, `memo`, `payeeId`,
   `payeeName`; an empty array for normal transactions) and `approved`, `fromSchedule` and `imported` (`import_id` is set), `isTransfer` and, for transfer
@@ -248,6 +248,57 @@ payee by id or by `payeeName`, which finds the payee or creates it on the fly. E
 the category of its latest categorized transaction (`last_category_id`); the entry form suggests it
 when the payee is typed (until the category is picked by hand). Uncategorized entries don't erase
 the memory.
+
+### Tags
+
+A **tag** is a free classification of transactions that cuts across categories, accounts and
+payees ("Italienreise 2026", "Steuer: Werbungskosten", "erstattungsfähig"). **Tags have no effect
+on anything**: budget, balances, reports, rules, import, approval and reconciliation all ignore
+them. They only appear in the transaction list and work as a search criterion.
+
+- `tags` (`budget_id` → `budgets`, cascade; `name`; `color`; `created_at`): shared by all members
+  of the budget. The name is trimmed, not empty, at most 40 characters and unique per budget
+  ignoring case (unique index on `lower(name)`, like payees). The colour is always `#rrggbb`
+  (lower case, check constraint); duplicates are allowed.
+- `transaction_tags` (`transaction_id` → `transactions`, `tag_id` → `tags`, both cascade, primary
+  key on the pair, index on `tag_id`): many-to-many between whole transactions and tags, **not**
+  split lines. Each half of a transfer has its own tags, nothing is mirrored. Deleting a
+  transaction drops its links, deleting a tag removes it from all transactions. Scheduled
+  transactions have no tags; a link table for them can be added later without touching these.
+- **Colours** are chosen in the web app with `ColorInput` (the 12 Mantine theme colours at shade 6
+  as swatches plus free hex). A tag created without a colour (quick add, or `POST` without
+  `color`) gets a random one of those 12 (`randomTagColor` in `packages/core`). Badge text is black
+  or white by brightness (`tagTextColor`), so any hex stays readable in light and dark mode.
+
+API (viewers read, editors and owners write):
+
+- `GET /api/budgets/:budgetId/tags` → `{ tags: [{ id, name, color, count }] }`, alphabetical
+  (ignoring case); `count` is the number of transactions that carry the tag.
+- `POST …/tags` `{ name, color? }` → 201 with the tag; `PATCH …/tags/:id` `{ name?, color? }`;
+  `DELETE …/tags/:id` → 204. A name that exists in the budget is 409 `name_taken`, a tag of
+  another budget 404.
+- `PUT /api/budgets/:budgetId/transactions/:id/tags` `{ tagIds }` replaces the transaction's tags
+  and answers `{ tags: [{ id, name, color }] }`. It is an endpoint of its own, **not** part of the
+  transaction `PATCH`, because tags are not a change of the transaction: setting them neither
+  approves a transaction that is "to review" nor needs `unlockReconciled` on a reconciled one
+  (like the memo), and does not touch the transaction row. An id of another budget is 400
+  `invalid_reference` (`field: "tagIds"`) and nothing is written; at most 50 tags per
+  transaction.
+- `GET …/transactions` rows carry `tags` (`{ id, name, color }`, alphabetical, loaded for the
+  whole page in one query). `tags=<id>,<id>` keeps transactions with **at least one** of the tags
+  (OR between tags, AND with `q`, `accountId` and `review`); `q` also matches tag names.
+
+The web app shows the tags as coloured badges after the memo (below payee and memo on narrow
+screens), at most three plus "+N"; a click on a badge sets the tag filter to that tag. A "+" at the
+row (and the "+N" badge) opens a popover with the tag field, which saves right away. The entry and
+edit form has the same field, as a multi-select with quick add: a name that doesn't exist offers
+"+ Tag „xyz“ anlegen", which creates the tag with a random colour at once (it stays even when the
+form is cancelled). Schedules take no tags (the field is disabled for a future-dated or repeating
+entry). The tag filter next to the search field is a multi-select kept in the URL
+(`?tags=<id>,<id>`). The budget tab **Tags** (between "Regeln" and "Mitglieder") lists the tags
+with inline name and colour editing, the number of transactions (linking to "Alle Konten"
+filtered to the tag), "Neuer Tag" and delete with a confirmation that names the count. Viewers see
+tags and the filter, without editing controls.
 
 The web register keeps entry fast: the entry row at the top (Enter saves and keeps the row ready,
 Tab walks the fields, Esc clears, `+`/`-` change the date, `t` is today) and optimistic updates, so

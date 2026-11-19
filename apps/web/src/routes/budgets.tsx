@@ -148,8 +148,8 @@ export function BudgetLayout() {
   // Subscribes to navigation; reading `router.state` directly wouldn't re-render the tabs.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const section =
-    (["members", "settings", "bank", "rules", "scheduled", "reports"] as const).find((tab) =>
-      pathname.endsWith(`/${tab}`),
+    (["members", "settings", "bank", "rules", "tags", "scheduled", "reports"] as const).find(
+      (tab) => pathname.endsWith(`/${tab}`),
     ) ?? (pathname.includes("/accounts") ? null : "overview");
   const navigate = useNavigate();
   const budgetId = useBudgetId();
@@ -185,11 +185,13 @@ export function BudgetLayout() {
                       ? "/budgets/$budgetId/bank"
                       : value === "rules"
                         ? "/budgets/$budgetId/rules"
-                        : value === "scheduled"
-                          ? "/budgets/$budgetId/scheduled"
-                          : value === "reports"
-                            ? "/budgets/$budgetId/reports"
-                            : "/budgets/$budgetId",
+                        : value === "tags"
+                          ? "/budgets/$budgetId/tags"
+                          : value === "scheduled"
+                            ? "/budgets/$budgetId/scheduled"
+                            : value === "reports"
+                              ? "/budgets/$budgetId/reports"
+                              : "/budgets/$budgetId",
               params: { budgetId },
             })
           }
@@ -200,6 +202,7 @@ export function BudgetLayout() {
             <Tabs.Tab value="bank">{t("budget.bank")}</Tabs.Tab>
             <Tabs.Tab value="scheduled">{t("budget.scheduled")}</Tabs.Tab>
             <Tabs.Tab value="rules">{t("budget.rules")}</Tabs.Tab>
+            <Tabs.Tab value="tags">{t("budget.tags")}</Tabs.Tab>
             <Tabs.Tab value="members">{t("budget.members")}</Tabs.Tab>
             <Tabs.Tab value="settings">{t("budget.settings")}</Tabs.Tab>
           </Tabs.List>
