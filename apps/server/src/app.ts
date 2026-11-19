@@ -8,6 +8,7 @@ import { accountRoutes } from "./accounts/routes.ts";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
+import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
 import { bankConnectionRoutes } from "./bank/connections-routes.ts";
 import { bankCredentialsRoutes } from "./bank/credentials-routes.ts";
 import { bankDetailsRoutes } from "./bank/details-routes.ts";
@@ -90,6 +91,7 @@ export function createApi({
 
   const admin = new Hono<SessionEnv>()
     .use("*", requireSession, requireInstanceOwner)
+    .route("/users", userAdminRoutes({ db }))
     .get("/system", async (c) => c.json({ version, updater: await updaterInfo((u) => u.status()) }))
     .post("/system/check", async (c) =>
       c.json({ version, updater: await updaterInfo((u) => u.check()) }),
@@ -198,6 +200,8 @@ export function createApi({
         }
         return c.json({ twoFactorEnabled: user.twoFactorEnabled, backupCodesRemaining });
       })
+      // The user's own sessions (ADR 0024).
+      .route("/account/sessions", sessionRoutes({ db, requireSession }))
       .route("/admin", admin)
       .route("/budgets", budgetRoutes({ db, appUrl, mw }))
       .route("/budgets", categoryRoutes({ db, mw }))

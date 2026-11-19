@@ -10,6 +10,7 @@ export const de = {
   },
   nav: {
     system: "System",
+    users: "Benutzer",
   },
   system: {
     title: "System",
@@ -290,6 +291,7 @@ export const de = {
         "Zu viele Fehlversuche. Das Konto ist vorübergehend gesperrt, bitte versuche es später noch einmal.",
       signInLocked:
         "Zu viele falsche Passwörter. Bitte versuche es in {{minutes}} Minute(n) noch einmal.",
+      accountDisabled: "Dieses Konto ist deaktiviert. Bitte wende dich an den Administrator.",
       invalidPassword: "Das Passwort stimmt nicht.",
       rateLimited: "Zu viele Anfragen. Bitte warte einen Moment.",
     },
@@ -307,6 +309,25 @@ export const de = {
       mismatch: "Die beiden neuen Passwörter stimmen nicht überein.",
       submit: "Passwort ändern",
       done: "Das Passwort wurde geändert. Alle anderen Geräte sind abgemeldet.",
+    },
+    sessions: {
+      title: "Aktive Sitzungen",
+      intro:
+        "Hier siehst du, wo du gerade angemeldet bist. Erkennst du ein Gerät nicht, melde es ab und ändere dein Passwort.",
+      lifetime:
+        "Eine Sitzung endet nach 7 Tagen ohne Nutzung, spätestens aber 30 Tage nach der Anmeldung.",
+      thisDevice: "Dieses Gerät",
+      unknownDevice: "Unbekanntes Gerät",
+      device: "{{browser}} auf {{os}}",
+      address: "IP-Adresse {{ip}}",
+      signedInAt: "Angemeldet: {{date}}",
+      lastActive: "Zuletzt aktiv: {{date}}",
+      revoke: "Abmelden",
+      revokeOthers: "Überall sonst abmelden",
+      onlyThisDevice: "Du bist nur auf diesem Gerät angemeldet.",
+      revoked_one: "Eine andere Sitzung wurde beendet.",
+      revoked_other: "{{count}} andere Sitzungen wurden beendet.",
+      failed: "Das hat nicht geklappt. Bitte versuche es noch einmal.",
     },
     twoFactor: {
       title: "Zwei-Faktor-Authentifizierung",
@@ -345,6 +366,51 @@ export const de = {
       disableTitle: "Zwei-Faktor-Authentifizierung deaktivieren",
       disableHint: "Danach genügt bei der Anmeldung wieder das Passwort.",
       failed: "Das hat nicht geklappt. Bitte versuche es noch einmal.",
+    },
+  },
+  users: {
+    title: "Benutzer",
+    intro:
+      "Alle Konten dieser Installation. Ein deaktiviertes Konto kann sich nicht mehr anmelden und wird sofort abgemeldet; seine Daten bleiben erhalten, und du kannst es wieder aktivieren.",
+    name: "Name",
+    twoFactor: "2FA",
+    twoFactorOn: "an",
+    twoFactorOff: "aus",
+    created: "Erstellt",
+    lastActive: "Zuletzt aktiv",
+    never: "nie",
+    budgets: "Budgets",
+    noBudgets: "keine",
+    status: "Status",
+    active: "Aktiv",
+    disabled: "Deaktiviert",
+    instanceOwner: "Instanzbesitzer",
+    you: "du",
+    disable: "Deaktivieren",
+    enable: "Aktivieren",
+    delete: "Löschen",
+    cancel: "Abbrechen",
+    failed: "Das hat nicht geklappt. Bitte versuche es noch einmal.",
+    loadFailed: "Die Benutzer konnten nicht geladen werden.",
+    disableTitle: "{{name}} deaktivieren?",
+    disableBody:
+      "{{name}} wird sofort auf allen Geräten abgemeldet und kann sich nicht mehr anmelden. Offene Einladungen von {{name}} werden widerrufen. Budgets und Daten bleiben unverändert.",
+    deleteTitle: "{{name}} endgültig löschen?",
+    deleteBody:
+      "Das Konto, alle Sitzungen und die Mitgliedschaften von {{name}} werden gelöscht. Das lässt sich nicht rückgängig machen. Die Budgets anderer bleiben bestehen.",
+    deleteBlocked:
+      "{{name}} ist der einzige Besitzer von Budgets, die auch andere nutzen. Solange kein anderes Mitglied zum Besitzer gemacht wurde, lässt sich das Konto nicht löschen. Das muss {{name}} selbst in den Mitgliedern des Budgets tun (ein deaktiviertes Konto dafür zuerst wieder aktivieren). Bis dahin kannst du das Konto nur deaktivieren. Betroffene Budgets:",
+    deleteOwnBudgets:
+      "{{name}} ist das einzige Mitglied dieser Budgets. Sie werden mit dem Konto unwiderruflich gelöscht:",
+    deleteOwnBudgetsConfirm: "Ja, diese Budgets mit löschen",
+    membersCount_one: "{{count}} Mitglied",
+    membersCount_other: "{{count}} Mitglieder",
+    errors: {
+      instance_owner: "Der Instanzbesitzer kann nicht deaktiviert oder gelöscht werden.",
+      not_found: "Dieses Konto gibt es nicht mehr.",
+      owns_shared_budgets:
+        "Das Konto ist letzter Besitzer eines gemeinsamen Budgets und kann nicht gelöscht werden.",
+      owns_budgets: "Das Konto besitzt noch Budgets. Bitte bestätige, dass sie gelöscht werden.",
     },
   },
   invite: {

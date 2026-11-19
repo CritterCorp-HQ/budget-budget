@@ -86,6 +86,8 @@ export function authErrorMessage(
       return t("auth.errors.signInLocked", { minutes: Math.ceil((retryAfterSeconds ?? 60) / 60) });
     case "ACCOUNT_TEMPORARILY_LOCKED":
       return t("auth.errors.locked");
+    case "ACCOUNT_DISABLED":
+      return t("auth.errors.accountDisabled");
     case "INVALID_PASSWORD":
       return t("auth.errors.invalidPassword");
     default:

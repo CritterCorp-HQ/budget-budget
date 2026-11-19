@@ -9,6 +9,7 @@ export const en: Translation = {
   },
   nav: {
     system: "System",
+    users: "Users",
   },
   system: {
     title: "System",
@@ -287,6 +288,7 @@ export const en: Translation = {
       locked:
         "Too many failed attempts. The account is locked for a while, please try again later.",
       signInLocked: "Too many wrong passwords. Please try again in {{minutes}} minute(s).",
+      accountDisabled: "This account has been disabled. Please contact the administrator.",
       invalidPassword: "The password is not correct.",
       rateLimited: "Too many requests. Please wait a moment.",
     },
@@ -304,6 +306,25 @@ export const en: Translation = {
       mismatch: "The two new passwords don't match.",
       submit: "Change password",
       done: "The password was changed. All other devices are signed out.",
+    },
+    sessions: {
+      title: "Active sessions",
+      intro:
+        "This is where you are signed in right now. If you don't recognise a device, sign it out and change your password.",
+      lifetime:
+        "A session ends after 7 days without use, and 30 days after signing in at the latest.",
+      thisDevice: "This device",
+      unknownDevice: "Unknown device",
+      device: "{{browser}} on {{os}}",
+      address: "IP address {{ip}}",
+      signedInAt: "Signed in: {{date}}",
+      lastActive: "Last active: {{date}}",
+      revoke: "Sign out",
+      revokeOthers: "Sign out everywhere else",
+      onlyThisDevice: "You are only signed in on this device.",
+      revoked_one: "One other session was ended.",
+      revoked_other: "{{count}} other sessions were ended.",
+      failed: "That didn't work. Please try again.",
     },
     twoFactor: {
       title: "Two-factor authentication",
@@ -342,6 +363,50 @@ export const en: Translation = {
       disableTitle: "Disable two-factor authentication",
       disableHint: "Afterwards the password alone is enough to sign in.",
       failed: "That did not work. Please try again.",
+    },
+  },
+  users: {
+    title: "Users",
+    intro:
+      "All accounts of this installation. A disabled account can't sign in and is signed out at once; its data is kept and you can enable it again.",
+    name: "Name",
+    twoFactor: "2FA",
+    twoFactorOn: "on",
+    twoFactorOff: "off",
+    created: "Created",
+    lastActive: "Last active",
+    never: "never",
+    budgets: "Budgets",
+    noBudgets: "none",
+    status: "Status",
+    active: "Active",
+    disabled: "Disabled",
+    instanceOwner: "Instance owner",
+    you: "you",
+    disable: "Disable",
+    enable: "Enable",
+    delete: "Delete",
+    cancel: "Cancel",
+    failed: "That didn't work. Please try again.",
+    loadFailed: "The users could not be loaded.",
+    disableTitle: "Disable {{name}}?",
+    disableBody:
+      "{{name}} is signed out on every device at once and can't sign in any more. Open invitations created by {{name}} are revoked. Budgets and data stay as they are.",
+    deleteTitle: "Delete {{name}} permanently?",
+    deleteBody:
+      "The account, all sessions and the memberships of {{name}} are deleted. This can't be undone. Other people's budgets stay.",
+    deleteBlocked:
+      "{{name}} is the only owner of budgets that others use as well. As long as no other member has been made owner, the account can't be deleted. {{name}} has to do that on the budget's members page (enable a disabled account first). Until then you can only disable the account. Affected budgets:",
+    deleteOwnBudgets:
+      "{{name}} is the only member of these budgets. They are deleted irrevocably together with the account:",
+    deleteOwnBudgetsConfirm: "Yes, delete these budgets too",
+    membersCount_one: "{{count}} member",
+    membersCount_other: "{{count}} members",
+    errors: {
+      instance_owner: "The instance owner can't be disabled or deleted.",
+      not_found: "This account no longer exists.",
+      owns_shared_budgets: "The account is the last owner of a shared budget and can't be deleted.",
+      owns_budgets: "The account still owns budgets. Please confirm that they are deleted.",
     },
   },
   invite: {

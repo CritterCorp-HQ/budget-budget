@@ -1,0 +1,351 @@
+import {
+  Alert,
+  Badge,
+  Button,
+  Checkbox,
+  Container,
+  Group,
+  List,
+  Loader,
+  Modal,
+  Stack,
+  Table,
+  Text,
+  Title,
+} from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../api.ts";
+import { useFormat } from "../i18n/format.ts";
+import { meQuery } from "../session.ts";
+
+const usersKey = ["admin", "users"] as const;
+
+interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  instanceRole: "owner" | "member";
+  twoFactorEnabled: boolean;
+  createdAt: string;
+  disabledAt: string | null;
+  lastActiveAt: string | null;
+  budgets: { name: string; role: "owner" | "editor" | "viewer"; members: number; owners: number }[];
+}
+
+type Dialog = { kind: "disable" | "delete"; user: AdminUser } | null;
+
+/** The budgets that decide what deleting the account means (same rule as the server, ADR 0024). */
+function budgetsOf(user: AdminUser) {
+  const lastOwnerOf = user.budgets.filter((b) => b.role === "owner" && b.owners <= 1);
+  return {
+    shared: lastOwnerOf.filter((b) => b.members > 1),
+    alone: lastOwnerOf.filter((b) => b.members <= 1),
+  };
+}
+
+/** User management of the instance owner (ADR 0024): disable, re-enable and delete accounts. */
+export function UsersPage() {
+  const { t } = useTranslation();
+  const { dateTime, date } = useFormat();
+  const queryClient = useQueryClient();
+  const me = useQuery(meQuery);
+  const [dialog, setDialog] = useState<Dialog>(null);
+
+  const users = useQuery({
+    queryKey: usersKey,
+    queryFn: async () => {
+      const res = await api.admin.users.$get();
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()) as AdminUser[];
+    },
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: usersKey });
+
+  /** Turns the server's answer into a message for the user. */
+  const failure = async (res: Response) => {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    const key = `users.errors.${body.error}`;
+    return new Error(body.error ? t(key, { defaultValue: t("users.failed") }) : t("users.failed"));
+  };
+
+  const setDisabled = useMutation({
+    mutationFn: async ({ id, disabled }: { id: string; disabled: boolean }) => {
+      const res = disabled
+        ? await api.admin.users[":id"].disable.$post({ param: { id } })
+        : await api.admin.users[":id"].enable.$post({ param: { id } });
+      if (!res.ok) throw await failure(res);
+    },
+    onSuccess: () => setDialog(null),
+    onSettled: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: async ({ id, deleteOwnBudgets }: { id: string; deleteOwnBudgets: boolean }) => {
+      const res = await api.admin.users[":id"].$delete({
+        param: { id },
+        query: deleteOwnBudgets ? { deleteOwnBudgets: "true" } : {},
+      });
+      if (!res.ok) throw await failure(res);
+    },
+    onSuccess: () => setDialog(null),
+    onSettled: refresh,
+  });
+
+  const error = setDisabled.error ?? remove.error;
+
+  return (
+    <Container size="lg" py="md">
+      <Stack gap="lg">
+        <Title order={2}>{t("users.title")}</Title>
+        <Text c="dimmed">{t("users.intro")}</Text>
+
+        {error && !dialog && (
+          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            {error.message}
+          </Alert>
+        )}
+
+        {users.isPending ? (
+          <Loader size="sm" />
+        ) : users.isError ? (
+          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            {t("users.loadFailed")}
+          </Alert>
+        ) : (
+          <Table.ScrollContainer minWidth={720}>
+            <Table verticalSpacing="sm">
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>{t("users.name")}</Table.Th>
+                  <Table.Th>{t("users.twoFactor")}</Table.Th>
+                  <Table.Th>{t("users.created")}</Table.Th>
+                  <Table.Th>{t("users.lastActive")}</Table.Th>
+                  <Table.Th>{t("users.budgets")}</Table.Th>
+                  <Table.Th>{t("users.status")}</Table.Th>
+                  <Table.Th />
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {users.data.map((user) => {
+                  const isOwner = user.instanceRole === "owner";
+                  const isMe = user.id === me.data?.user.id;
+                  return (
+                    <Table.Tr key={user.id}>
+                      <Table.Td>
+                        <Group gap="xs">
+                          <Text fw={600}>{user.name}</Text>
+                          {isMe && (
+                            <Text span c="dimmed" size="sm">
+                              ({t("users.you")})
+                            </Text>
+                          )}
+                          {isOwner && (
+                            <Badge variant="light" size="sm">
+                              {t("users.instanceOwner")}
+                            </Badge>
+                          )}
+                        </Group>
+                        <Text size="sm" c="dimmed">
+                          {user.email}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge color={user.twoFactorEnabled ? "teal" : "gray"} variant="light">
+                          {user.twoFactorEnabled ? t("users.twoFactorOn") : t("users.twoFactorOff")}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>{date(user.createdAt)}</Table.Td>
+                      <Table.Td>
+                        {user.lastActiveAt ? dateTime(user.lastActiveAt) : t("users.never")}
+                      </Table.Td>
+                      <Table.Td>
+                        {user.budgets.length === 0 ? (
+                          <Text size="sm" c="dimmed">
+                            {t("users.noBudgets")}
+                          </Text>
+                        ) : (
+                          <Stack gap={0}>
+                            {user.budgets.map((b) => (
+                              <Text key={`${b.name}-${b.role}`} size="sm">
+                                {b.name}{" "}
+                                <Text span c="dimmed">
+                                  ({t(`roles.${b.role}`)})
+                                </Text>
+                              </Text>
+                            ))}
+                          </Stack>
+                        )}
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge color={user.disabledAt ? "red" : "teal"} variant="light">
+                          {user.disabledAt ? t("users.disabled") : t("users.active")}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>
+                        {!isOwner && (
+                          <Group gap="xs" justify="flex-end" wrap="nowrap">
+                            {user.disabledAt ? (
+                              <Button
+                                size="xs"
+                                variant="default"
+                                loading={
+                                  setDisabled.isPending && setDisabled.variables?.id === user.id
+                                }
+                                onClick={() => setDisabled.mutate({ id: user.id, disabled: false })}
+                              >
+                                {t("users.enable")}
+                              </Button>
+                            ) : (
+                              <Button
+                                size="xs"
+                                variant="default"
+                                onClick={() => {
+                                  setDisabled.reset();
+                                  setDialog({ kind: "disable", user });
+                                }}
+                              >
+                                {t("users.disable")}
+                              </Button>
+                            )}
+                            <Button
+                              size="xs"
+                              variant="light"
+                              color="red"
+                              onClick={() => {
+                                remove.reset();
+                                setDialog({ kind: "delete", user });
+                              }}
+                            >
+                              {t("users.delete")}
+                            </Button>
+                          </Group>
+                        )}
+                      </Table.Td>
+                    </Table.Tr>
+                  );
+                })}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+        )}
+      </Stack>
+
+      {dialog?.kind === "disable" && (
+        <Modal
+          opened
+          onClose={() => setDialog(null)}
+          title={t("users.disableTitle", { name: dialog.user.name })}
+        >
+          <Stack>
+            <Text size="sm">{t("users.disableBody", { name: dialog.user.name })}</Text>
+            {setDisabled.error && <Failure message={setDisabled.error.message} />}
+            <Group justify="flex-end">
+              <Button variant="subtle" color="gray" onClick={() => setDialog(null)}>
+                {t("users.cancel")}
+              </Button>
+              <Button
+                color="red"
+                loading={setDisabled.isPending}
+                onClick={() => setDisabled.mutate({ id: dialog.user.id, disabled: true })}
+              >
+                {t("users.disable")}
+              </Button>
+            </Group>
+          </Stack>
+        </Modal>
+      )}
+
+      {dialog?.kind === "delete" && (
+        <DeleteDialog
+          user={dialog.user}
+          pending={remove.isPending}
+          error={remove.error?.message}
+          onCancel={() => setDialog(null)}
+          onDelete={(deleteOwnBudgets) => remove.mutate({ id: dialog.user.id, deleteOwnBudgets })}
+        />
+      )}
+    </Container>
+  );
+}
+
+function Failure({ message }: { message: string }) {
+  return (
+    <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+      {message}
+    </Alert>
+  );
+}
+
+function DeleteDialog({
+  user,
+  pending,
+  error,
+  onCancel,
+  onDelete,
+}: {
+  user: AdminUser;
+  pending: boolean;
+  error: string | undefined;
+  onCancel: () => void;
+  onDelete: (deleteOwnBudgets: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const { shared, alone } = budgetsOf(user);
+  const [confirmed, setConfirmed] = useState(false);
+  const blocked = shared.length > 0;
+  const budgetList = (list: typeof shared) => (
+    <List size="sm">
+      {list.map((b) => (
+        <List.Item key={b.name}>
+          {b.name} ({t("users.membersCount", { count: b.members })})
+        </List.Item>
+      ))}
+    </List>
+  );
+
+  return (
+    <Modal opened onClose={onCancel} title={t("users.deleteTitle", { name: user.name })}>
+      <Stack>
+        {blocked ? (
+          <>
+            <Text size="sm">{t("users.deleteBlocked", { name: user.name })}</Text>
+            {budgetList(shared)}
+          </>
+        ) : (
+          <>
+            <Text size="sm">{t("users.deleteBody", { name: user.name })}</Text>
+            {alone.length > 0 && (
+              <>
+                <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+                  {t("users.deleteOwnBudgets", { name: user.name })}
+                </Alert>
+                {budgetList(alone)}
+                <Checkbox
+                  label={t("users.deleteOwnBudgetsConfirm")}
+                  checked={confirmed}
+                  onChange={(event) => setConfirmed(event.currentTarget.checked)}
+                />
+              </>
+            )}
+          </>
+        )}
+        {error && <Failure message={error} />}
+        <Group justify="flex-end">
+          <Button variant="subtle" color="gray" onClick={onCancel}>
+            {t("users.cancel")}
+          </Button>
+          <Button
+            color="red"
+            disabled={blocked || (alone.length > 0 && !confirmed)}
+            loading={pending}
+            onClick={() => onDelete(alone.length > 0)}
+          >
+            {t("users.delete")}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}

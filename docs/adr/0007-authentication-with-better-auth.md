@@ -61,6 +61,8 @@ Use [better-auth](https://www.better-auth.com) with its Drizzle adapter:
   tables but no users yet.
 - On an existing installation, the first person to open the app after the update becomes the
   instance owner. Operators must do that right away (see deployment docs).
-- There is exactly one instance owner; transferring the role is not implemented.
+- There is exactly one instance owner; transferring the role is not implemented. The owner can
+  neither be disabled nor deleted; users are managed as described in
+  [ADR 0024](0024-sessions-and-user-management.md).
 - Later, OIDC sign-in has to pass the same hook (an OIDC user is a new user, so it would need an
   invitation too).

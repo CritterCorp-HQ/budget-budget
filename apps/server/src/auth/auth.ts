@@ -12,14 +12,20 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { MIN_PASSWORD_LENGTH } from "@budget-budget/core";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins";
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
 import { authAccounts, sessions, twoFactors, users, verifications } from "../db/schema.ts";
 import { CLIENT_IP_HEADER } from "../lib/client-ip.ts";
 import { findOpenInvitation } from "./invitations.ts";
 import { isBreachedPassword } from "./pwned-passwords.ts";
+import {
+  discardIfDead,
+  SESSION_IDLE_SECONDS,
+  SESSION_REFRESH_SECONDS,
+  settleNewSession,
+} from "./sessions.ts";
 import { clearSignInAttempts, registerSignInAttempt } from "./sign-in-lockout.ts";
 
 export interface AuthOptions {
@@ -54,6 +60,7 @@ export function withInvitation<T>(token: string, run: () => Promise<T>): Promise
 export const SIGNUP_CLOSED = "SIGNUP_CLOSED";
 export const PASSWORD_COMPROMISED = "PASSWORD_COMPROMISED";
 export const SIGN_IN_LOCKED = "SIGN_IN_LOCKED";
+export const ACCOUNT_DISABLED = "ACCOUNT_DISABLED";
 
 const signInEmail = (ctx: { path: string; body?: unknown }) => {
   if (ctx.path !== "/sign-in/email") return undefined;
@@ -80,6 +87,9 @@ export function createAuth({
     basePath: "/api/auth",
     secret,
     rateLimit: { enabled: rateLimit?.enabled ?? true },
+    // Idle timeout and refresh interval; the absolute maximum is enforced in `requireSession`
+    // (ADR 0024), better-auth has no such limit.
+    session: { expiresIn: SESSION_IDLE_SECONDS, updateAge: SESSION_REFRESH_SECONDS },
     // Only our own header, never `X-Forwarded-For` directly: the client could choose that one.
     advanced: { ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
     database: drizzleAdapter(db, {
@@ -107,6 +117,19 @@ export function createAuth({
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // better-auth's own session list contains the secret tokens; ours (`/api/account/sessions`)
+        // doesn't, so the built-in one is not reachable (ADR 0024).
+        if (ctx.path === "/list-sessions") {
+          throw new APIError("NOT_FOUND", { message: "Not found" });
+        }
+        // better-auth's own endpoints (change password, two-factor settings, get-session, ...)
+        // read sessions themselves. Make them see what `requireSession` sees: no session of a
+        // disabled account and none past the maximum age (ADR 0024). Only for real requests;
+        // our own `getSession` calls are checked in `requireSession`.
+        if (ctx.request?.headers.get("cookie")) {
+          const current = await getSessionFromCtx(ctx);
+          if (current && (await discardIfDead(db, current))) ctx.context.session = null;
+        }
         // Per-account backoff (ADR 0023): count the attempt before the password is checked.
         const email = signInEmail(ctx);
         if (email) {
@@ -143,6 +166,36 @@ export function createAuth({
       },
     },
     databaseHooks: {
+      session: {
+        create: {
+          // Every way to a session (password sign-in, the second-factor steps, a trusted
+          // device, sign-up) creates it through here, so a disabled account can't get one,
+          // whichever route is used (ADR 0024). Runs after the password was checked, so the
+          // message is only seen by someone who knows it.
+          before: async (session) => {
+            const [user] = await db
+              .select({ disabledAt: users.disabledAt })
+              .from(users)
+              .where(eq(users.id, session.userId));
+            if (user?.disabledAt) {
+              throw new APIError("FORBIDDEN", {
+                code: ACCOUNT_DISABLED,
+                message: "This account has been disabled. Ask the administrator.",
+              });
+            }
+          },
+          // Closes the race with a concurrent disable (the check above and the insert are not
+          // one transaction) and cleans up stale sessions, which better-auth never does.
+          after: async (session) => {
+            if (session && (await settleNewSession(db, session))) {
+              throw new APIError("FORBIDDEN", {
+                code: ACCOUNT_DISABLED,
+                message: "This account has been disabled. Ask the administrator.",
+              });
+            }
+          },
+        },
+      },
       user: {
         create: {
           before: async (user) => {

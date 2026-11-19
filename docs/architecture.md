@@ -33,7 +33,8 @@ apps/
       app.ts         Hono app; `createApi` defines /api routes
       api.ts         type-only export for the web client (Hono RPC)
       config.ts      environment parsing (zod)
-      auth/          better-auth setup (sign-up rules), session/role middleware, invitations
+      auth/          better-auth setup (sign-up rules), session/role middleware, invitations,
+                     sessions.ts (lifetime, own sessions), user-admin.ts (disable/delete users)
       budgets/       /api/budgets: budgets, members, invitations
       categories/    /api/budgets/:id/categories, category-groups: manage, reorder, delete
       bank/          bank import: sync.ts (one connection's sync), mapping.ts (Enable Banking →
@@ -107,6 +108,12 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   (`MIN_PASSWORD_LENGTH` in `packages/core`) and not in Have I Been Pwned, enforced server-side on
   sign-up and `/change-password` in a better-auth `before` hook. Users change their password on
   `/account`, which signs out their other sessions.
+- **Sessions and user management** ([ADR 0024](adr/0024-sessions-and-user-management.md)):
+  users list and end their own sessions (`/api/account/sessions`, ids are opaque, tokens never
+  leave the server); sessions idle out after 7 days and die at the latest 30 days after sign-in.
+  The instance owner lists, disables, re-enables and deletes users (`/api/admin/users`). A
+  disabled account (`users.disabled_at`) can't sign in on any path and `requireSession` rejects
+  its sessions on the next request (the state is read from the database every time).
 - **Every `/api/*` route needs a session**, except `/api/health`, `/api/auth/*`, `/api/setup` (is
   first-run setup pending?) and the public half of the invitation flow
   (`/api/invitations/:token`, `…/sign-up`). `/api/admin/*` additionally needs the **instance

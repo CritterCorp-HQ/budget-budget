@@ -35,10 +35,24 @@ methods, incl. the password hash; "auth" because `accounts` are money accounts) 
 `verifications`.
 
 **Instance role vs. budget role.** `users.instance_role` is `owner` or `member` and is about the
-_installation_: the instance owner sees the System page and can update the app. It is set once:
+_installation_: the instance owner sees the System page, can update the app and manages the users. It is set once:
 the first account created on an empty `users` table becomes `owner` (a partial unique index allows
 only one, which also makes two simultaneous first sign-ups safe), everyone else is `member`. It
 is not the budget role below.
+
+**Disabled and deleted users** ([ADR 0024](../adr/0024-sessions-and-user-management.md)).
+`users.disabled_at` is `null` for an active account. The instance owner can disable an account
+(no sign-in on any path, all sessions gone at once, `requireSession` rejects it on the next
+request, its open invitations are revoked; memberships and data stay) and enable it again.
+Deleting removes the account and cascades to its sessions, login methods, second factor,
+memberships and invitations. The instance owner can be neither disabled nor deleted. Budgets are
+never orphaned or reassigned: a user who is the last owner of a budget with other members can't
+be deleted until another member was made owner; budgets where they are the only member are
+deleted with them, only on explicit confirmation.
+
+**Sessions.** A row in `sessions` per signed-in device (`user_agent`, `ip_address`, `created_at`,
+`updated_at` = last active, refreshed at most hourly). The secret `token` (the cookie) is never
+sent to the client; the list uses the row `id`. Idle for 7 days or older than 30 days: dead.
 
 **Sign-up is closed** once a user exists. The only way in is an invitation.
 
