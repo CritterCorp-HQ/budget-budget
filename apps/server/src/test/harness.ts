@@ -18,6 +18,7 @@ import type {
   Resolver,
 } from "../integrations/healthchecks/transport.ts";
 import { trustedProxies } from "../lib/client-ip.ts";
+import type { CsrfLog } from "../lib/csrf.ts";
 import { SecretBox } from "../lib/secret-box.ts";
 import type { UpdaterClient } from "../system/updater-client.ts";
 
@@ -129,6 +130,7 @@ export function createTestApp(
     rateLimit = { enabled: false },
     proxies,
     breachCheck,
+    log,
   }: {
     updater?: UpdaterClient | undefined;
     version?: string;
@@ -148,6 +150,8 @@ export function createTestApp(
     proxies?: readonly string[];
     /** Breached-password check; off in tests unless given (with a fake `fetch`). */
     breachCheck?: AuthOptions["breachCheck"];
+    /** Receives the warnings about rejected cross-origin requests. */
+    log?: CsrfLog;
   } = {},
 ) {
   const auth = createAuth({
@@ -171,6 +175,7 @@ export function createTestApp(
     healthchecks: { resolve: publicResolver, transport: unexpectedPing, ...healthchecks },
     today,
     proxies: proxies && trustedProxies(proxies),
+    log,
   });
   return { app, secrets, client: (options?: ClientOptions) => new TestClient(app, options) };
 }

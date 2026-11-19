@@ -114,6 +114,21 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   The instance owner lists, disables, re-enables and deletes users (`/api/admin/users`). A
   disabled account (`users.disabled_at`) can't sign in on any path and `requireSession` rejects
   its sessions on the next request (the state is read from the database every time).
+- **CSRF protection** ([ADR 0026](adr/0026-csrf-protection-by-origin.md), `lib/csrf.ts`):
+  `SameSite=Lax` does not stop a request from a sibling subdomain (same site, other origin), so
+  every request under `/api/*` except `GET`/`HEAD`/`OPTIONS` — better-auth's `/api/auth/*` and
+  paths that don't exist included — passes one middleware first. `Origin`, if sent, must be exactly
+  the origin of `APP_URL` (`Origin: null` and sibling subdomains are refused); `Sec-Fetch-Site`, if
+  sent, must be `same-origin`; without both, a foreign `Referer` is refused. A request with none
+  of these headers is accepted: browsers always send `Origin` on such requests, so it comes from
+  curl, a script or a server (the e2e scripts, the updater flow), which holds no victim's cookie.
+  A declared `Content-Type` must be `application/json`, and a body needs it, so a plain `<form>`
+  (which sends a form content type even when empty) never reaches a route. Rejections answer 403
+  `forbidden_origin` and are logged once per distinct origin. **`APP_URL` must be exactly the
+  address users open**: with a wrong one every write fails (reads still work). `GET` is unchecked
+  (the bank's redirect to `/api/bank/callback` is a cross-site GET; it needs the secret `state`).
+  Anything new that must accept cross-origin or non-JSON requests (an upload, a webhook) needs an
+  explicit, reasoned exception in that middleware.
 - **Every `/api/*` route needs a session**, except `/api/health`, `/api/auth/*`, `/api/setup` (is
   first-run setup pending?) and the public half of the invitation flow
   (`/api/invitations/:token`, `…/sign-up`). `/api/admin/*` additionally needs the **instance

@@ -29,3 +29,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0022](0022-password-rules-and-breach-check.md)           | Password rules: 12 characters, breached passwords rejected         | Accepted |
 | [0023](0023-per-account-sign-in-backoff.md)               | Per-account backoff for wrong passwords                            | Accepted |
 | [0024](0024-sessions-and-user-management.md)              | Sessions, disabling and deleting users, one instance owner         | Accepted |
+| [0026](0026-csrf-protection-by-origin.md)                 | CSRF protection: state-changing requests only from the app origin  | Accepted |

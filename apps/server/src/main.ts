@@ -11,6 +11,7 @@ import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
 import { trustedProxies } from "./lib/client-ip.ts";
 import { localToday } from "./lib/clock.ts";
+import { appOrigin } from "./lib/csrf.ts";
 import { SecretBox } from "./lib/secret-box.ts";
 import { materializeAll } from "./scheduled/materialize.ts";
 import { UpdaterClient } from "./system/updater-client.ts";
@@ -21,6 +22,10 @@ const log = pino({ level: config.LOG_LEVEL });
 const { db, close } = createDatabase(config.DATABASE_URL);
 await runMigrations(db);
 log.info("database migrated");
+log.info(
+  { origin: appOrigin(config.APP_URL) },
+  "state-changing requests are only accepted from this origin (APP_URL)",
+);
 try {
   const updated = await backfillReadableMemos(db);
   log.info({ updated }, "readable bank texts backfilled");
@@ -83,6 +88,7 @@ const app = createApp({
   fetch: globalThis.fetch,
   importer,
   proxies: trustedProxies(config.TRUSTED_PROXIES),
+  log,
 });
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   log.info(

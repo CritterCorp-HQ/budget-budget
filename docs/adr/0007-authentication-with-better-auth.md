@@ -39,7 +39,9 @@ Use [better-auth](https://www.better-auth.com) with its Drizzle adapter:
 - **Gating sign-up**: `databaseHooks.user.create.before` runs for every user creation, whatever
   route triggered it. We decide there, in one place, who may sign up (see below).
 - **Origin check**: better-auth rejects state-changing requests whose `Origin` is not `APP_URL`.
-  The Vite dev proxy therefore sends `Origin: http://localhost:3000`.
+  The Vite dev proxy therefore sends `Origin: http://localhost:3000`. Since
+  [ADR 0026](0026-csrf-protection-by-origin.md) the whole API has such a check of its own, in
+  front of better-auth.
 - **Not used for now**: email verification, password reset (needs email), rate limiting beyond
   better-auth's defaults.
 
