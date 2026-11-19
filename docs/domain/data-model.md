@@ -445,5 +445,9 @@ drop, and edits them in a dialog; each rule has "Jetzt anwenden", the page "Alle
   `vanished_at` when a re-authorization no longer returned it.
 - `import_runs`: history of sync runs (`trigger`: scheduled, manual, reauthorization) with stats
   and errors, shown in the UI.
+- `healthcheck_allowlist`: instance-wide (not per budget), maintained by the instance owner. Hosts
+  (`kind = host`) and IP addresses / CIDR ranges (`kind = network`), both stored normalized and
+  unique, that Healthchecks ping URLs may reach although they are not public addresses
+  ([SSRF protection](../integrations/healthchecks.md#ssrf-protection)).
 
 Details: [enable-banking.md](../integrations/enable-banking.md).

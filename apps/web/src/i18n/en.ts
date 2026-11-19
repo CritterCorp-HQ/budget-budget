@@ -17,6 +17,27 @@ export const en: Translation = {
     restarting: "Restarting …",
     updating: "Updating",
     unreachable: "Server unreachable",
+    healthchecks: {
+      title: "Healthchecks in your local network",
+      description:
+        "Ping URLs may only point to public addresses. If your Healthchecks is self-hosted in the local network, allow it here: a host name (<code>healthchecks.home.lan</code>, <code>healthchecks</code>), an IP address (<code>192.168.1.20</code>) or a network (<code>192.168.1.0/24</code>). No wildcards, no ports. Keep entries as narrow as possible: everyone who may edit bank connections can send pings to any port of an allowed host.",
+      empty: "Nothing allowed: only public addresses work.",
+      loadFailed: "The allowlist could not be loaded.",
+      entry: "Host name, IP address or network",
+      add: "Allow",
+      remove: "Remove entry",
+      kind: { host: "Host name", network: "Address / network" },
+      errors: {
+        empty: "Please enter something.",
+        invalid: "This is neither a host name nor an IP address or network (CIDR).",
+        too_broad:
+          "Only private address ranges are possible (e.g. 192.168.0.0/16, 10.0.0.0/8, fd00::/8), no public, link-local or multicast ranges.",
+        use_ipv4_form: "Enter IPv4 addresses in IPv4 notation (192.168.1.20).",
+        duplicate_entry: "This is already allowed.",
+        too_many_entries: "There are too many entries already.",
+        failed: "That did not work.",
+      },
+    },
     updates: {
       title: "Updates",
       unconfiguredTitle: "Updating from the UI is not set up",
@@ -1220,6 +1241,13 @@ export const en: Translation = {
     testPing: "Send test ping",
     pingOk: "Ping delivered.",
     pingFailed: "Ping failed. Is the URL right?",
+    pingRejected:
+      "This address is not allowed, nothing was sent. A self-hosted Healthchecks in your local network has to be allowed by the installation's owner under System.",
+    healthcheckHidden: "set up (only editors can see the URL)",
+    healthcheckNone: "not set up",
+    urlNotAllowed:
+      "This address is not allowed or cannot be resolved. Public addresses are allowed; for Healthchecks in your local network there is an allowlist under System.",
+    urlInvalid: "This is not a valid http(s) URL (credentials in the URL are not allowed).",
     banner: {
       expiring_one: "Bank access for {{bank}} expires in {{count}} day.",
       expiring_other: "Bank access for {{bank}} expires in {{count}} days.",

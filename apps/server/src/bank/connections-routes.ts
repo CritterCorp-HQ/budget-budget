@@ -10,7 +10,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { type authMiddleware, hasRole, type SessionEnv } from "../auth/middleware.ts";
+import {
+  type authMiddleware,
+  hasRole,
+  type MemberRole,
+  type SessionEnv,
+} from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
   accounts,
@@ -27,10 +32,16 @@ import {
   EnableBankingError,
 } from "../integrations/enable-banking/client.ts";
 import type { SessionAccount } from "../integrations/enable-banking/types.ts";
-import { HealthcheckPinger } from "../integrations/healthchecks/healthchecks.ts";
+import {
+  checkPingUrl,
+  HealthcheckPinger,
+  type HealthchecksDeps,
+  testPing,
+} from "../integrations/healthchecks/healthchecks.ts";
 import { calendarDate } from "../lib/schemas.ts";
 import type { SecretBox } from "../lib/secret-box.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
+import { loadPingPolicy } from "../system/healthchecks-allowlist.ts";
 import { loadEnableBankingClient } from "./credentials.ts";
 import type { Importer } from "./importer.ts";
 
@@ -64,6 +75,7 @@ const mapAccount = z.union([
     importFrom: calendarDate.nullable().optional(),
   }),
 ]);
+/** Syntax only (http/https URL); which addresses are allowed is checked in the handler. */
 const httpUrl = z
   .string()
   .trim()
@@ -110,6 +122,7 @@ export function bankConnectionRoutes({
   secrets,
   fetch,
   importer,
+  healthchecks,
   mw: { requireSession, requireBudgetRole },
 }: {
   db: Database;
@@ -117,10 +130,12 @@ export function bankConnectionRoutes({
   secrets: SecretBox;
   fetch: typeof globalThis.fetch;
   importer: Importer;
+  healthchecks?: HealthchecksDeps | undefined;
   mw: ReturnType<typeof authMiddleware>;
 }) {
   const redirectUrl = `${appUrl.replace(/\/+$/, "")}/api/bank/callback`;
   const deps = { db, secrets, fetch };
+  const pingPolicy = () => loadPingPolicy(db);
   const notFound = { error: "not_found" as const };
   const noCredentials = { error: "no_credentials" as const };
   const bankPage = (budgetId: string, query: Record<string, string>) =>
@@ -218,7 +233,12 @@ export function bankConnectionRoutes({
     return new Date(Date.now() - SUGGESTED_LOOKBACK_DAYS * DAY_MS).toISOString().slice(0, 10);
   }
 
-  async function listConnections(budgetId: string, connectionId?: string) {
+  /**
+   * The ping URL is a secret (anyone who has it can report the check as up or down), so only
+   * editors see it; everybody else just learns that one is set.
+   */
+  async function listConnections(budgetId: string, role: MemberRole, connectionId?: string) {
+    const canSeePingUrl = hasRole(role, "editor");
     const rows = await db
       .select()
       .from(bankConnections)
@@ -267,7 +287,8 @@ export function bankConnectionRoutes({
         validUntil: iso(row.validUntil),
         daysRemaining: row.validUntil ? Math.max(0, daysUntil(row.validUntil, now)) : null,
         syncSchedule: row.syncSchedule,
-        healthcheckUrl: row.healthcheckUrl,
+        healthcheckUrl: canSeePingUrl ? row.healthcheckUrl : null,
+        healthcheckConfigured: row.healthcheckUrl !== null,
         lastSyncedAt: iso(row.lastSyncedAt),
         lastError: row.lastError,
         bankAccounts: list,
@@ -306,14 +327,15 @@ export function bankConnectionRoutes({
       "/budgets/:budgetId/bank/connections",
       requireSession,
       requireBudgetRole("viewer"),
-      async (c) => c.json({ connections: await listConnections(c.get("budget").id) }),
+      async (c) =>
+        c.json({ connections: await listConnections(c.get("budget").id, c.get("role")) }),
     )
     .get(
       "/budgets/:budgetId/bank/attention",
       requireSession,
       requireBudgetRole("viewer"),
       async (c) => {
-        const rows = await listConnections(c.get("budget").id);
+        const rows = await listConnections(c.get("budget").id, c.get("role"));
         const attention = rows
           .filter(
             (r) =>
@@ -465,7 +487,7 @@ export function bankConnectionRoutes({
           .update(bankAccounts)
           .set({ accountId: target, importFrom: target ? importFrom : null })
           .where(eq(bankAccounts.id, bank.id));
-        const [updated] = await listConnections(budget.id, connection.id);
+        const [updated] = await listConnections(budget.id, c.get("role"), connection.id);
         return c.json({ connection: updated });
       },
     )
@@ -479,6 +501,25 @@ export function bankConnectionRoutes({
         const connection = await ownConnection(budgetId, c.req.param("connectionId"));
         if (!connection) return c.json(notFound, 404);
         const input = c.req.valid("json");
+        if (input.healthcheckUrl) {
+          // Same answer for a private address and for a name that does not resolve.
+          const verdict = await checkPingUrl(
+            input.healthcheckUrl,
+            await pingPolicy(),
+            healthchecks?.resolve,
+          );
+          if (verdict !== "ok") {
+            return c.json(
+              {
+                error:
+                  verdict === "invalid"
+                    ? ("healthcheck_url_invalid" as const)
+                    : ("healthcheck_url_not_allowed" as const),
+              },
+              400,
+            );
+          }
+        }
         await db
           .update(bankConnections)
           .set({
@@ -490,7 +531,7 @@ export function bankConnectionRoutes({
         if (input.syncSchedule !== undefined && input.syncSchedule !== connection.syncSchedule) {
           await importer.reschedule(connection.id);
         }
-        const [updated] = await listConnections(budgetId, connection.id);
+        const [updated] = await listConnections(budgetId, c.get("role"), connection.id);
         return c.json({ connection: updated });
       },
     )
@@ -504,20 +545,19 @@ export function bankConnectionRoutes({
         if (!connection.healthcheckUrl) {
           return c.json({ error: "no_healthcheck_url" as const }, 409);
         }
-        let failure: unknown;
-        await new HealthcheckPinger(connection.healthcheckUrl, {
-          fetch,
-          onError: (error) => {
-            failure = error;
-          },
-        }).success(
+        // Only ok / failed / rejected leave the server: no status codes, error texts or hosts
+        // (an oracle for the network behind us), and a failure always takes the same time.
+        const pinger = new HealthcheckPinger(connection.healthcheckUrl, {
+          ...healthchecks,
+          policy: pingPolicy,
+        });
+        const result = await testPing(
+          pinger,
           randomUUID(),
           `Test ping from Budget Budget (${connection.aspspName}). Pings reach Healthchecks.`,
+          healthchecks,
         );
-        if (failure !== undefined) {
-          return c.json({ ok: false as const, error: String(failure) }, 502);
-        }
-        return c.json({ ok: true as const });
+        return c.json({ result });
       },
     )
     .delete(

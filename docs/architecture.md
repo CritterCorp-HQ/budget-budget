@@ -118,6 +118,10 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   first-run setup pending?) and the public half of the invitation flow
   (`/api/invitations/:token`, `…/sign-up`). `/api/admin/*` additionally needs the **instance
   owner**.
+- **Outgoing requests to user-supplied URLs** (the Healthchecks ping URL) can only reach public
+  addresses; local ones need an allowlist entry from the instance owner. The address is checked
+  when connecting, not before
+  ([SSRF protection](integrations/healthchecks.md#ssrf-protection)).
 - **Budget routes** (`/api/budgets/:budgetId/...`) use `requireBudgetRole(minimum)` from
   `auth/middleware.ts`: it resolves the budget, checks `budget_members.role` (`viewer` < `editor`
   < `owner`), answers 404 to non-members (indistinguishable from a missing budget) and 403 to

@@ -158,6 +158,20 @@ export const signInAttempts = pgTable("sign_in_attempts", {
   updatedAt: updatedAt(),
 });
 
+export const healthcheckAllowlistKind = pgEnum("healthcheck_allowlist_kind", ["host", "network"]);
+
+/**
+ * Instance-wide allowlist for Healthchecks ping URLs that point into the local network
+ * (self-hosted Healthchecks); maintained by the instance owner only. `host`: a host name,
+ * `network`: an IP address or CIDR range, both normalized. See docs/integrations/healthchecks.md.
+ */
+export const healthcheckAllowlist = pgTable("healthcheck_allowlist", {
+  id: id(),
+  kind: healthcheckAllowlistKind().notNull(),
+  value: text().notNull().unique(),
+  createdAt: createdAt(),
+});
+
 export const budgetingMethod = pgEnum("budgeting_method", ["zero_based_envelope"]);
 
 export const budgets = pgTable("budgets", {

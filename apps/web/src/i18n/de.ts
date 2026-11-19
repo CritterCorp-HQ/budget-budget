@@ -18,6 +18,27 @@ export const de = {
     restarting: "Neustart …",
     updating: "Update läuft",
     unreachable: "Server nicht erreichbar",
+    healthchecks: {
+      title: "Healthchecks im lokalen Netz",
+      description:
+        "Ping-URLs dürfen nur auf öffentliche Adressen zeigen. Läuft dein Healthchecks selbst gehostet im lokalen Netz, gib es hier frei: ein Hostname (<code>healthchecks.home.lan</code>, <code>healthchecks</code>), eine IP-Adresse (<code>192.168.1.20</code>) oder ein Netz (<code>192.168.1.0/24</code>). Keine Platzhalter, keine Ports. Halte die Einträge so eng wie möglich: Jeder, der Bank-Verbindungen bearbeiten darf, kann Pings an jeden freigegebenen Port senden.",
+      empty: "Keine Freigaben: nur öffentliche Adressen sind erlaubt.",
+      loadFailed: "Die Freigaben konnten nicht geladen werden.",
+      entry: "Hostname, IP-Adresse oder Netz",
+      add: "Freigeben",
+      remove: "Freigabe entfernen",
+      kind: { host: "Hostname", network: "Adresse / Netz" },
+      errors: {
+        empty: "Bitte etwas eingeben.",
+        invalid: "Das ist weder ein Hostname noch eine IP-Adresse oder ein Netz (CIDR).",
+        too_broad:
+          "Nur private Adressbereiche sind möglich (z. B. 192.168.0.0/16, 10.0.0.0/8, fd00::/8), keine öffentlichen und keine Link-Local- oder Multicast-Bereiche.",
+        use_ipv4_form: "Gib IPv4-Adressen in der IPv4-Schreibweise an (192.168.1.20).",
+        duplicate_entry: "Das ist schon freigegeben.",
+        too_many_entries: "Es sind schon zu viele Freigaben eingetragen.",
+        failed: "Das hat nicht geklappt.",
+      },
+    },
     updates: {
       title: "Updates",
       unconfiguredTitle: "Updates aus der Oberfläche sind nicht eingerichtet",
@@ -1232,6 +1253,13 @@ export const de = {
     testPing: "Test-Ping senden",
     pingOk: "Ping angekommen.",
     pingFailed: "Ping fehlgeschlagen. Stimmt die URL?",
+    pingRejected:
+      "Diese Adresse ist nicht erlaubt, es wurde nichts gesendet. Ein selbst gehostetes Healthchecks im lokalen Netz muss die Betreiberin oder der Betreiber der Installation unter System freigeben.",
+    healthcheckHidden: "eingerichtet (die URL sehen nur Bearbeiter)",
+    healthcheckNone: "nicht eingerichtet",
+    urlNotAllowed:
+      "Diese Adresse ist nicht erlaubt oder lässt sich nicht auflösen. Erlaubt sind öffentliche Adressen; für Healthchecks im lokalen Netz gibt es unter System eine Freigabeliste.",
+    urlInvalid: "Das ist keine gültige http(s)-URL (Zugangsdaten in der URL sind nicht erlaubt).",
     banner: {
       expiring_one: "Der Bankzugriff für {{bank}} läuft in {{count}} Tag ab.",
       expiring_other: "Der Bankzugriff für {{bank}} läuft in {{count}} Tagen ab.",

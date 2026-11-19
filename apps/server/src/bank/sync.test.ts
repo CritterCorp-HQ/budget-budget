@@ -18,7 +18,7 @@ import {
 } from "../db/schema.ts";
 import type { Balance, Transaction } from "../integrations/enable-banking/types.ts";
 import { SecretBox } from "../lib/secret-box.ts";
-import { APP_URL, createTestApp, createTestDatabase } from "../test/harness.ts";
+import { APP_URL, createTestApp, createTestDatabase, resolvingTransport } from "../test/harness.ts";
 import { createWorld, json, type World } from "../test/world.ts";
 import { type SyncOptions, syncConnection } from "./sync.ts";
 
@@ -45,6 +45,8 @@ function fakeBank() {
     /** HTTP status to answer with, per account uid. */
     errors: {} as Record<string, number>,
     calls: [] as { url: URL; method: string; headers: Record<string, string>; body: string }[],
+    /** Pings that reached the fake Healthchecks transport. */
+    pingCalls: [] as { url: URL; body: string }[],
   };
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -54,7 +56,6 @@ function fakeBank() {
       headers: (init?.headers ?? {}) as Record<string, string>,
       body: typeof init?.body === "string" ? init.body : "",
     });
-    if (url.hostname === "hc.example.com") return new Response("OK");
     const [, , uid, kind] = url.pathname.split("/");
     if (!uid) return new Response("{}", { status: 404 });
     const status = state.errors[uid];
@@ -69,14 +70,19 @@ function fakeBank() {
   };
   const eb = () => state.calls.filter((c) => c.url.hostname === "api.enablebanking.com");
   const pings = () =>
-    state.calls
-      .filter((c) => c.url.hostname === "hc.example.com")
-      .map((c) => ({
-        path: c.url.pathname.replace("/ping/abc", "") || "/",
-        rid: c.url.searchParams.get("rid"),
-        body: c.body,
-      }));
-  return { state, fetch, eb, pings };
+    state.pingCalls.map((c) => ({
+      path: c.url.pathname.replace("/ping/abc", "") || "/",
+      rid: c.url.searchParams.get("rid"),
+      body: c.body,
+    }));
+  const healthchecks = {
+    resolve: async () => [{ address: "93.184.216.34", family: 4 as const }],
+    transport: resolvingTransport(async ({ url, body }) => {
+      state.pingCalls.push({ url, body: body ?? "" });
+      return { status: 200 };
+    }),
+  };
+  return { state, fetch, eb, pings, healthchecks };
 }
 
 function bookTx(ref: string, amount: string, date: string, extra: Partial<Transaction> = {}) {
@@ -143,7 +149,13 @@ function sync(
   options: SyncOptions = { trigger: "scheduled" },
 ) {
   return syncConnection(
-    { db: database.db, secrets, fetch: bank.fetch, appUrl: APP_URL },
+    {
+      db: database.db,
+      secrets,
+      fetch: bank.fetch,
+      healthchecks: bank.healthchecks,
+      appUrl: APP_URL,
+    },
     connectionId,
     options,
   );
@@ -705,6 +717,40 @@ describe("Healthchecks", () => {
     expect(pings[1]?.body).toContain("1 new");
   });
 
+  it("sends no pings to internal addresses, logs without the URL, and still imports", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const secretUrl = "http://192.168.1.1/ping/SECRET";
+    await database.db
+      .update(bankConnections)
+      .set({ healthcheckUrl: secretUrl })
+      .where(eq(bankConnections.id, connection.id));
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "1", "2026-03-01")]];
+    const warnings: { obj: object; msg: string }[] = [];
+    const outcome = await syncConnection(
+      {
+        db: database.db,
+        secrets,
+        fetch: bank.fetch,
+        healthchecks: bank.healthchecks,
+        appUrl: APP_URL,
+        log: { warn: (obj, msg) => warnings.push({ obj, msg }), error: () => {} },
+      },
+      connection.id,
+      { trigger: "scheduled" },
+    );
+    expect(outcome.kind === "done" && outcome.run.status).toBe("succeeded");
+    expect(await txRows(account.id)).toHaveLength(1);
+    expect(bank.pings()).toEqual([]);
+    expect(warnings.map((w) => w.msg)).toEqual([
+      "healthcheck ping failed",
+      "healthcheck ping failed",
+    ]);
+    expect(JSON.stringify(warnings)).not.toMatch(/SECRET|192\.168/);
+    expect(warnings[0]?.obj).toMatchObject({ outcome: "rejected", connectionId: connection.id });
+  });
+
   it("sends no pings without a URL", async () => {
     const w = await createWorld(database);
     const { connection } = await setup(w, { healthcheck: false });
@@ -716,7 +762,10 @@ describe("Healthchecks", () => {
 
 describe("routes", () => {
   async function app(w: World, bank: ReturnType<typeof fakeBank>) {
-    const { client } = createTestApp(database.db, { fetch: bank.fetch });
+    const { client } = createTestApp(database.db, {
+      fetch: bank.fetch,
+      healthchecks: bank.healthchecks,
+    });
     const owner = client();
     expect((await owner.signIn("owner@example.com")).status).toBe(200);
     const viewer = client();
@@ -796,7 +845,14 @@ describe("scheduled transactions", () => {
   }
   const syncOn = (bank: ReturnType<typeof fakeBank>, connectionId: string, today: string) =>
     syncConnection(
-      { db: database.db, secrets, fetch: bank.fetch, appUrl: APP_URL, today: () => today },
+      {
+        db: database.db,
+        secrets,
+        fetch: bank.fetch,
+        healthchecks: bank.healthchecks,
+        appUrl: APP_URL,
+        today: () => today,
+      },
       connectionId,
       { trigger: "scheduled" },
     );

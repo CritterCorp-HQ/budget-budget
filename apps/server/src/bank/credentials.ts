@@ -2,14 +2,17 @@ import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
 import { bankProviderCredentials } from "../db/schema.ts";
 import { EnableBankingClient } from "../integrations/enable-banking/client.ts";
+import type { HealthchecksDeps } from "../integrations/healthchecks/healthchecks.ts";
 import type { SecretBox } from "../lib/secret-box.ts";
 
 /** What bank code needs besides the database: the key for stored secrets and an injectable fetch. */
 export interface BankDeps {
   db: Database;
   secrets: SecretBox;
-  /** Used for every call to Enable Banking and Healthchecks; tests inject a fake. */
+  /** Used for every call to Enable Banking; tests inject a fake. */
   fetch: typeof fetch;
+  /** DNS, HTTP and deadline of Healthchecks pings (not `fetch`, see `integrations/healthchecks`). */
+  healthchecks?: HealthchecksDeps | undefined;
 }
 
 /**

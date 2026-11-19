@@ -3,6 +3,7 @@
  * with the real migrations applied. One database per test file; call `reset()` between tests.
  */
 import { randomUUID } from "node:crypto";
+import { isIP } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -10,6 +11,12 @@ import { createApp } from "../app.ts";
 import { type AuthOptions, createAuth } from "../auth/auth.ts";
 import { type Database, drizzleOptions } from "../db/client.ts";
 import { migrationsFolder } from "../db/migrate.ts";
+import type { HealthchecksDeps } from "../integrations/healthchecks/healthchecks.ts";
+import type {
+  PingRequest,
+  PingTransport,
+  Resolver,
+} from "../integrations/healthchecks/transport.ts";
 import { trustedProxies } from "../lib/client-ip.ts";
 import { SecretBox } from "../lib/secret-box.ts";
 import type { UpdaterClient } from "../system/updater-client.ts";
@@ -36,7 +43,9 @@ export async function createTestDatabase() {
     client,
     /** Empties all data (keeps the schema). Cascades from users and budgets reach everything. */
     async reset() {
-      await client.exec("truncate table users, budgets, verifications, sign_in_attempts cascade");
+      await client.exec(
+        "truncate table users, budgets, verifications, sign_in_attempts, healthcheck_allowlist cascade",
+      );
     },
     close: () => client.close(),
   };
@@ -115,6 +124,7 @@ export function createTestApp(
     version = "test",
     webDist,
     fetch = unexpectedFetch,
+    healthchecks = {},
     today,
     rateLimit = { enabled: false },
     proxies,
@@ -125,6 +135,11 @@ export function createTestApp(
     webDist?: string;
     /** Fake for outgoing HTTP (Enable Banking, Healthchecks). By default any call fails the test. */
     fetch?: typeof globalThis.fetch;
+    /**
+     * Fakes for Healthchecks pings. By default DNS answers a public address for every name and
+     * any ping fails the test.
+     */
+    healthchecks?: HealthchecksDeps;
     /** Pins today's date ("YYYY-MM-DD") for scheduled transactions. */
     today?: (() => string) | undefined;
     /** better-auth's rate limiter, off in tests unless asked for. */
@@ -153,11 +168,37 @@ export function createTestApp(
     updater,
     secrets,
     fetch,
+    healthchecks: { resolve: publicResolver, transport: unexpectedPing, ...healthchecks },
     today,
     proxies: proxies && trustedProxies(proxies),
   });
   return { app, secrets, client: (options?: ClientOptions) => new TestClient(app, options) };
 }
+
+/** A public address (example.com) for every name. */
+export const publicResolver: Resolver = async () => [{ address: "93.184.216.34", family: 4 }];
+
+/**
+ * Wraps a fake ping handler so that, like a real socket, it first turns a host name into an
+ * address through the `lookup` hook it is given (and fails if that refuses).
+ */
+export function resolvingTransport(
+  send: (request: PingRequest) => Promise<{ status: number }>,
+): PingTransport {
+  return async (request) => {
+    if (!isIP(request.url.hostname.replace(/^\[|\]$/g, ""))) {
+      await new Promise<void>((resolve, reject) => {
+        request.lookup(request.url.hostname, { all: true }, ((error: Error | null) =>
+          error ? reject(error) : resolve()) as never);
+      });
+    }
+    return send(request);
+  };
+}
+
+const unexpectedPing: PingTransport = async ({ url }) => {
+  throw new Error(`Unexpected Healthchecks ping in test: ${url.origin}`);
+};
 
 const unexpectedFetch: typeof fetch = async (input) => {
   throw new Error(`Unexpected outgoing request in test: ${String(input)}`);
