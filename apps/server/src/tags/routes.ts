@@ -164,7 +164,9 @@ export function tagRoutes({
           if (tagIds.length > 0) {
             await tx
               .insert(transactionTags)
-              .values(tagIds.map((tagId) => ({ transactionId, tagId })));
+              .values(tagIds.map((tagId) => ({ transactionId, tagId })))
+              // A concurrent request for the same transaction may have added a link meanwhile.
+              .onConflictDoNothing();
           }
           return {
             tags: (await loadTransactionTags(tx, [transactionId])).get(transactionId) ?? [],

@@ -23,7 +23,7 @@ import {
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type Tag, tagsQuery } from "../accounts/queries.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
@@ -67,7 +67,8 @@ export function TagsPage() {
         <Stack gap="xs">
           {rows.map((tag) => (
             <TagRow
-              key={tag.id}
+              // A change from elsewhere (another member renamed it) resets the inline fields.
+              key={`${tag.id}:${tag.name}:${tag.color}`}
               budgetId={budgetId}
               tag={tag}
               canEdit={canEdit}
@@ -120,6 +121,7 @@ function TagColorInput(props: {
   value: string;
   onChange: (value: string) => void;
   onChangeEnd?: (value: string) => void;
+  onBlur?: () => void;
   label?: string | undefined;
   "aria-label"?: string | undefined;
 }) {
@@ -152,6 +154,8 @@ function TagRow({
   const [name, setName] = useState(tag.name);
   const [color, setColor] = useState(tag.color);
   const [error, setError] = useState<string | null>(null);
+  // The colour last sent, so that picking a swatch and then leaving the field saves only once.
+  const sentColor = useRef(tag.color);
 
   const save = (changes: { name?: string; color?: string }, revert: () => void) => {
     setError(null);
@@ -181,7 +185,12 @@ function TagRow({
   const saveColor = (value: string) => {
     const next = normalizeTagColor(value);
     if (!next) return setColor(tag.color);
-    if (next !== tag.color) save({ color: next }, () => setColor(tag.color));
+    if (next === sentColor.current) return;
+    sentColor.current = next;
+    save({ color: next }, () => {
+      sentColor.current = tag.color;
+      setColor(tag.color);
+    });
   };
 
   const count = (
@@ -217,6 +226,7 @@ function TagRow({
           value={color}
           onChange={setColor}
           onChangeEnd={saveColor}
+          onBlur={() => saveColor(color)}
         />
         <TextInput
           style={{ flex: 1, minWidth: 0 }}

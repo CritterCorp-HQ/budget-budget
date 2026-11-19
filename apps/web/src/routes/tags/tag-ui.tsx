@@ -147,6 +147,8 @@ export function TagField({
       placeholder={value.length === 0 ? t("tags.placeholder") : undefined}
       searchable
       clearable
+      // Enter takes the first match, or offers to create the typed name, instead of saving the form.
+      selectFirstOptionOnChange
       hidePickedOptions
       nothingFoundMessage={tags.isPending ? undefined : t("tags.none")}
       maxValues={50}
