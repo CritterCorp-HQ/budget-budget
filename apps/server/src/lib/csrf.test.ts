@@ -171,6 +171,62 @@ describe("CSRF protection (ADR 0026)", () => {
     expect((await session()).status).toBe(401);
   });
 
+  it("protects the instance owner's admin routes, e.g. the SSRF allowlist and user management", async () => {
+    const { send, json } = setup();
+    const signUp = await send(
+      "POST",
+      "/api/auth/sign-up/email",
+      json({ origin: APP_URL }),
+      JSON.stringify({
+        name: "Owner",
+        email: "owner@example.com",
+        password: "correct horse battery",
+      }),
+    );
+    const cookie = signUp.headers
+      .getSetCookie()
+      .map((line) => line.split(";")[0])
+      .join("; ");
+    const id = "00000000-0000-4000-8000-000000000000";
+    const allowlist = async () =>
+      (
+        (await (await send("GET", "/api/admin/healthchecks/allowlist", { cookie })).json()) as {
+          entries: unknown[];
+        }
+      ).entries;
+
+    const requests: [string, string, string?][] = [
+      ["POST", "/api/admin/healthchecks/allowlist", JSON.stringify({ value: "10.0.0.5" })],
+      ["DELETE", `/api/admin/healthchecks/allowlist/${id}`],
+      ["POST", `/api/admin/users/${id}/disable`],
+      ["POST", `/api/admin/users/${id}/enable`],
+      ["DELETE", `/api/admin/users/${id}`],
+      ["POST", "/api/admin/system/update"],
+      ["POST", "/api/admin/system/channel", JSON.stringify({ channel: "dev" })],
+      ["DELETE", `/api/account/sessions/${id}`],
+    ];
+    for (const [method, path, body] of requests) {
+      for (const headers of [
+        { origin: "http://evil.localhost:3000" },
+        { origin: "null" },
+        { "sec-fetch-site": "same-site" },
+        // A plain <form>: cookie, no origin check from the browser's side, form content type.
+        { "content-type": "application/x-www-form-urlencoded" },
+      ]) {
+        const res = await send(method, path, { cookie, ...(body && json()), ...headers }, body);
+        expect([403, 415], `${method} ${path} ${JSON.stringify(headers)}`).toContain(res.status);
+      }
+    }
+    expect(await allowlist()).toEqual([]);
+
+    // From the app itself the same requests reach their routes (anything but the guard's answers).
+    for (const [method, path, body] of requests) {
+      const own = await send(method, path, { cookie, ...(body && json()), origin: APP_URL }, body);
+      expect([403, 415], `${method} ${path}`).not.toContain(own.status);
+    }
+    expect(await allowlist()).toHaveLength(1);
+  });
+
   describe("request bodies", () => {
     it.each([
       ["text/plain", "{}"],
