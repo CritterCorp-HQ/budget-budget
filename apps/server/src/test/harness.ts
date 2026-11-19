@@ -95,6 +95,7 @@ export class TestClient {
   get = (path: string) => this.request("GET", path);
   post = (path: string, body?: unknown) => this.request("POST", path, body ?? {});
   patch = (path: string, body: unknown) => this.request("PATCH", path, body);
+  put = (path: string, body: unknown) => this.request("PUT", path, body);
   delete = (path: string) => this.request("DELETE", path);
 
   /** Signs up through the auth API; first call on an empty instance creates the owner. */

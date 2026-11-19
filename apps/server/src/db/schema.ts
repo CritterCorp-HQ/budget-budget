@@ -470,6 +470,43 @@ export const transactionSplits = pgTable(
   (t) => [index().on(t.transactionId, t.sortOrder), index().on(t.categoryId)],
 );
 
+/**
+ * Tags of a budget: a free classification of transactions that has no effect on anything else
+ * (docs/domain/data-model.md#tags).
+ */
+export const tags = pgTable(
+  "tags",
+  {
+    id: id(),
+    budgetId: uuid()
+      .notNull()
+      .references(() => budgets.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    /** Always `#rrggbb`, lower case. */
+    color: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Names are unique per budget, ignoring case, like payees.
+    uniqueIndex("tags_budget_name_unique").on(t.budgetId, sql`lower(${t.name})`),
+    check("tags_color_hex", sql`${t.color} ~ '^#[0-9a-f]{6}$'`),
+  ],
+);
+
+/** Tags of whole transactions (many-to-many). Each half of a transfer has its own. */
+export const transactionTags = pgTable(
+  "transaction_tags",
+  {
+    transactionId: uuid()
+      .notNull()
+      .references(() => transactions.id, { onDelete: "cascade" }),
+    tagId: uuid()
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.transactionId, t.tagId] }), index().on(t.tagId)],
+);
+
 /** `once` = a single future-dated transaction. */
 export const scheduleUnit = pgEnum("schedule_unit", ["once", "day", "week", "month", "year"]);
 

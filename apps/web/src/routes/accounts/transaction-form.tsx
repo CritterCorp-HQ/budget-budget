@@ -31,6 +31,7 @@ import {
   presetOf,
 } from "../scheduled/frequency.ts";
 import { useFrequencyLabel } from "../scheduled/labels.ts";
+import { TagField } from "../tags/tag-ui.tsx";
 import { plain } from "./plain-amount.ts";
 import type { Account, CategoryList, Payee, TransactionInput, TransactionRow } from "./queries.ts";
 import {
@@ -47,6 +48,9 @@ export const todayIso = () => {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
+
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id));
 
 export function shiftDay(iso: string, days: number) {
   const date = new Date(`${iso}T00:00:00Z`);
@@ -85,6 +89,8 @@ interface Fields {
   /** The lines of a split (ADR 0014) while the category field is replaced by the editor. */
   splits: SplitDraft[] | null;
   memo: string;
+  /** Tag ids, saved through their own endpoint. */
+  tagIds: string[];
   outflow: string;
   inflow: string;
   /** Repetition of a new entry (a schedule); "never" = a plain transaction. */
@@ -112,6 +118,7 @@ export function TransactionForm(props: Props) {
     categoryId: null,
     splits: null,
     memo: "",
+    tagIds: [],
     outflow: "",
     inflow: "",
     preset: "never",
@@ -125,6 +132,7 @@ export function TransactionForm(props: Props) {
     categoryId: row.categoryId,
     splits: row.splits.length > 0 ? draftsFromRow(row, currency) : null,
     memo: row.memo,
+    tagIds: row.tags.map((tag) => tag.id),
     outflow: row.amount < 0 ? plain(-row.amount, currency) : "",
     inflow: row.amount >= 0 ? plain(row.amount, currency) : "",
     preset: "never",
@@ -163,6 +171,7 @@ export function TransactionForm(props: Props) {
       categoryId: input.categoryId,
       splits: input.splits?.length ? draftsFromInput(input.splits, currency) : null,
       memo: input.memo,
+      tagIds: input.tagIds ?? [],
       outflow: input.amount < 0 ? plain(-input.amount, currency) : "",
       inflow: input.amount >= 0 ? plain(input.amount, currency) : "",
       ...(input.repeat
@@ -320,6 +329,12 @@ export function TransactionForm(props: Props) {
           ? { splits: null }
           : {}),
       memo: fields.memo.trim(),
+      // Tags have their own endpoint: an edit sends them only when they changed.
+      ...(mode === "new"
+        ? fields.tagIds.length > 0 && { tagIds: fields.tagIds }
+        : !sameIds(fields.tagIds, initial?.tags.map((tag) => tag.id) ?? []) && {
+            tagIds: fields.tagIds,
+          }),
       ...(mode === "new" && {
         repeat: frequencyOf(fields.preset, {
           interval: fields.customInterval,
@@ -490,6 +505,14 @@ export function TransactionForm(props: Props) {
             autoComplete="off"
             value={fields.memo}
             onChange={(e) => set({ memo: e.currentTarget.value })}
+          />
+          <TagField
+            style={grow(200)}
+            value={fields.tagIds}
+            onChange={(tagIds) => set({ tagIds })}
+            // Schedules (future date, repetition) don't carry tags.
+            disabled={scheduleBlocked}
+            {...(scheduleBlocked && { description: t("tags.noSchedule") })}
           />
         </Flex>
         <Flex wrap="wrap" gap="xs" align="flex-start">

@@ -1,0 +1,316 @@
+/** The "Tags" tab: create, rename, recolour and delete the budget's tags (docs/domain/data-model.md#tags). */
+import {
+  normalizeTagColor,
+  randomTagColor,
+  TAG_COLORS,
+  TAG_NAME_MAX_LENGTH,
+} from "@budget-budget/core";
+import {
+  ActionIcon,
+  Alert,
+  Anchor,
+  Button,
+  ColorInput,
+  Group,
+  Modal,
+  Skeleton,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+  Tooltip,
+} from "@mantine/core";
+import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { type FormEvent, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError, type Tag, tagsQuery } from "../accounts/queries.ts";
+import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useTagMutations } from "./queries.ts";
+import { TagBadge } from "./tag-ui.tsx";
+
+export function TagsPage() {
+  const { t } = useTranslation();
+  const budgetId = useBudgetId();
+  const budget = useCurrentBudget();
+  const canEdit = budget?.role !== "viewer";
+  const tags = useQuery(tagsQuery(budgetId));
+  const mutations = useTagMutations(budgetId);
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<Tag | null>(null);
+  const rows = tags.data?.tags ?? [];
+
+  return (
+    <Stack gap="lg" maw={800}>
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <Stack gap={4}>
+          <Title order={2}>{t("tags.title")}</Title>
+          <Text size="sm" c="dimmed">
+            {t("tags.intro")}
+          </Text>
+        </Stack>
+        {canEdit && (
+          <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
+            {t("tags.new")}
+          </Button>
+        )}
+      </Group>
+
+      {tags.isPending ? (
+        <Skeleton height={64} />
+      ) : tags.isError ? (
+        <Alert color="red">{t("tags.loadFailed")}</Alert>
+      ) : rows.length === 0 ? (
+        <Text c="dimmed">{t("tags.empty")}</Text>
+      ) : (
+        <Stack gap="xs">
+          {rows.map((tag) => (
+            <TagRow
+              // A change from elsewhere (another member renamed it) resets the inline fields.
+              key={`${tag.id}:${tag.name}:${tag.color}`}
+              budgetId={budgetId}
+              tag={tag}
+              canEdit={canEdit}
+              onDelete={() => setDeleting(tag)}
+            />
+          ))}
+        </Stack>
+      )}
+
+      {creating && <NewTagDialog budgetId={budgetId} onClose={() => setCreating(false)} />}
+      <Modal
+        opened={deleting !== null}
+        onClose={() => setDeleting(null)}
+        title={t("tags.deleteTitle")}
+      >
+        {deleting && (
+          <Stack>
+            <Text size="sm">{t("tags.deleteBody", { name: deleting.name })}</Text>
+            <Text size="sm" fw={500}>
+              {t("tags.deleteImpact", { count: deleting.count })}
+            </Text>
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setDeleting(null)}>
+                {t("tags.cancel")}
+              </Button>
+              <Button
+                color="red"
+                loading={mutations.remove.isPending}
+                onClick={async () => {
+                  try {
+                    await mutations.remove.mutateAsync(deleting.id);
+                  } catch {
+                    // Already gone elsewhere: the list reloads either way.
+                  }
+                  setDeleting(null);
+                }}
+              >
+                {t("tags.delete")}
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
+    </Stack>
+  );
+}
+
+/** The colour picker shared by the list and the dialog: the 12 theme colours as swatches, free hex. */
+function TagColorInput(props: {
+  value: string;
+  onChange: (value: string) => void;
+  onChangeEnd?: (value: string) => void;
+  onBlur?: () => void;
+  label?: string | undefined;
+  "aria-label"?: string | undefined;
+}) {
+  return (
+    <ColorInput
+      format="hex"
+      withEyeDropper={false}
+      swatches={[...TAG_COLORS]}
+      swatchesPerRow={6}
+      closeOnColorSwatchClick
+      {...props}
+    />
+  );
+}
+
+/** One tag with inline editing of name and colour (saved when leaving the field). */
+function TagRow({
+  budgetId,
+  tag,
+  canEdit,
+  onDelete,
+}: {
+  budgetId: string;
+  tag: Tag;
+  canEdit: boolean;
+  onDelete: () => void;
+}) {
+  const { t } = useTranslation();
+  const { update } = useTagMutations(budgetId);
+  const [name, setName] = useState(tag.name);
+  const [color, setColor] = useState(tag.color);
+  const [error, setError] = useState<string | null>(null);
+  // The colour last sent, so that picking a swatch and then leaving the field saves only once.
+  const sentColor = useRef(tag.color);
+
+  const save = (changes: { name?: string; color?: string }, revert: () => void) => {
+    setError(null);
+    update.mutate(
+      { id: tag.id, ...changes },
+      {
+        onError: (e) => {
+          revert();
+          setError(
+            e instanceof ApiError && e.code === "name_taken"
+              ? t("tags.nameTaken")
+              : t("tags.saveFailed"),
+          );
+        },
+      },
+    );
+  };
+  const saveName = () => {
+    const next = name.trim();
+    if (next === tag.name) return setName(tag.name);
+    if (next === "") {
+      setName(tag.name);
+      return;
+    }
+    save({ name: next }, () => setName(tag.name));
+  };
+  const saveColor = (value: string) => {
+    const next = normalizeTagColor(value);
+    if (!next) return setColor(tag.color);
+    if (next === sentColor.current) return;
+    sentColor.current = next;
+    save({ color: next }, () => {
+      sentColor.current = tag.color;
+      setColor(tag.color);
+    });
+  };
+
+  const count = (
+    <Anchor
+      renderRoot={(props) => (
+        <Link
+          to="/budgets/$budgetId/accounts"
+          params={{ budgetId }}
+          search={{ tags: tag.id }}
+          {...props}
+        />
+      )}
+      size="sm"
+      style={{ whiteSpace: "nowrap" }}
+    >
+      {t("tags.count", { count: tag.count })}
+    </Anchor>
+  );
+
+  if (!canEdit) {
+    return (
+      <Group justify="space-between" wrap="nowrap">
+        <TagBadge tag={tag} />
+        {count}
+      </Group>
+    );
+  }
+  return (
+    <Stack gap={2}>
+      <Group wrap="nowrap" gap="xs" align="flex-start">
+        <TagColorInput
+          aria-label={t("tags.color")}
+          value={color}
+          onChange={setColor}
+          onChangeEnd={saveColor}
+          onBlur={() => saveColor(color)}
+        />
+        <TextInput
+          style={{ flex: 1, minWidth: 0 }}
+          aria-label={t("tags.name")}
+          maxLength={TAG_NAME_MAX_LENGTH}
+          value={name}
+          error={error}
+          onChange={(e) => setName(e.currentTarget.value)}
+          onBlur={saveName}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            else if (e.key === "Escape") {
+              setName(tag.name);
+              e.currentTarget.blur();
+            }
+          }}
+        />
+        <Group gap="xs" wrap="nowrap" h={36}>
+          {count}
+          <Tooltip label={t("tags.delete")}>
+            <ActionIcon
+              variant="subtle"
+              color="red"
+              aria-label={`${t("tags.delete")}: ${tag.name}`}
+              onClick={onDelete}
+            >
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
+      </Group>
+    </Stack>
+  );
+}
+
+/** "Neuer Tag": name and colour, the colour pre-filled at random. Mounted per use. */
+function NewTagDialog({ budgetId, onClose }: { budgetId: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { create } = useTagMutations(budgetId);
+  const [name, setName] = useState("");
+  const [color, setColor] = useState(() => randomTagColor());
+  const [error, setError] = useState<string | null>(null);
+  const valid = name.trim() !== "" && normalizeTagColor(color) !== null;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const hex = normalizeTagColor(color);
+    if (!valid || !hex) return;
+    setError(null);
+    try {
+      await create.mutateAsync({ name: name.trim(), color: hex });
+      onClose();
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.code === "name_taken"
+          ? t("tags.nameTaken")
+          : t("tags.saveFailed"),
+      );
+    }
+  };
+
+  return (
+    <Modal opened onClose={onClose} title={t("tags.new")}>
+      <form onSubmit={submit}>
+        <Stack>
+          <TextInput
+            label={t("tags.name")}
+            data-autofocus
+            maxLength={TAG_NAME_MAX_LENGTH}
+            value={name}
+            error={error}
+            onChange={(e) => setName(e.currentTarget.value)}
+          />
+          <TagColorInput label={t("tags.color")} value={color} onChange={setColor} />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t("tags.cancel")}
+            </Button>
+            <Button type="submit" disabled={!valid} loading={create.isPending}>
+              {t("tags.add")}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  );
+}

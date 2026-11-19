@@ -43,6 +43,8 @@ import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
 import { RuleFromTransaction } from "../rules/from-transaction.tsx";
 import { useScheduledMutations } from "../scheduled/queries.ts";
 import { UpcomingScheduled } from "../scheduled/upcoming.tsx";
+import { parseTagsParam, tagsParam } from "../tags/filter.ts";
+import { RowTags, TagFilter } from "../tags/tag-ui.tsx";
 import { AccountDialog } from "./account-dialog.tsx";
 import { BankDetails } from "./bank-details.tsx";
 import {
@@ -53,6 +55,7 @@ import {
   payeesQuery,
   type TransactionInput,
   type TransactionRow,
+  tagsQuery,
   toReviewCountQuery,
   transactionsQuery,
   useAccountMutations,
@@ -77,9 +80,22 @@ export function RegisterPage() {
 
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search.trim(), 250);
-  const reviewParam = useSearch({ strict: false }) as { review?: boolean };
-  const [review, setReview] = useState(Boolean(reviewParam.review));
-  const reviewRequested = Boolean(reviewParam.review);
+  const searchParams = useSearch({ strict: false }) as { review?: boolean; tags?: string };
+  const [review, setReview] = useState(Boolean(searchParams.review));
+  const reviewRequested = Boolean(searchParams.review);
+  // The tag filter lives in the URL (`?tags=<id>,<id>`), so it survives reloads and links.
+  const navigate = useNavigate();
+  const tagFilterKey = parseTagsParam(searchParams.tags).join(",");
+  const setTagFilter = (ids: string[]) =>
+    navigate({
+      to: ".",
+      search: (previous) => {
+        const { tags: _replaced, ...rest } = previous;
+        const tags = tagsParam(ids);
+        return { ...rest, ...(tags && { tags }) };
+      },
+      replace: true,
+    });
   useEffect(() => {
     if (reviewRequested) setReview(true);
   }, [reviewRequested]);
@@ -99,12 +115,20 @@ export function RegisterPage() {
   const categories = useQuery(entryCategoriesQuery(budgetId));
   const payees = useQuery(payeesQuery(budgetId));
   const toReview = useQuery(toReviewCountQuery(budgetId));
+  const tagList = useQuery(tagsQuery(budgetId));
   const account = accounts.data?.accounts.find((a) => a.id === accountId);
 
+  // A link to a tag that was deleted since is ignored once the tags are known.
+  const tagFilter = useMemo(() => {
+    const ids = parseTagsParam(tagFilterKey);
+    const known = tagList.data?.tags;
+    return known ? ids.filter((id) => known.some((tag) => tag.id === id)) : ids;
+  }, [tagFilterKey, tagList.data]);
   const filters = {
     accountId,
     review: review || undefined,
     q: debouncedSearch || undefined,
+    tags: tagFilter.length > 0 ? tagFilter : undefined,
   };
   const list = useInfiniteQuery(transactionsQuery(budgetId, filters));
   const allRows = useMemo(() => list.data?.pages.flatMap((p) => p.transactions) ?? [], [list.data]);
@@ -250,6 +274,7 @@ export function RegisterPage() {
         categoryName={row.categoryId ? categoryNames.get(row.categoryId) : undefined}
         categoryNames={categoryNames}
         canEdit={canEdit}
+        onFilterTag={(tagId) => setTagFilter([tagId])}
         dateLabel={calendarDate(row.date)}
         outflow={row.amount < 0 ? money(-row.amount, currency) : ""}
         inflow={row.amount >= 0 ? money(row.amount, currency) : ""}
@@ -340,7 +365,7 @@ export function RegisterPage() {
         </Alert>
       )}
 
-      {!search && !review && (
+      {!search && !review && tagFilter.length === 0 && (
         <UpcomingScheduled
           budgetId={budgetId}
           currency={currency}
@@ -357,6 +382,11 @@ export function RegisterPage() {
           aria-label={t("transactions.search")}
           value={search}
           onChange={(e) => setSearch(e.currentTarget.value)}
+        />
+        <TagFilter
+          style={{ flex: "1 1 200px", maxWidth: 360 }}
+          value={tagFilter}
+          onChange={setTagFilter}
         />
         {canEdit && review && unapproved.length > 0 && (
           <Button
@@ -392,7 +422,9 @@ export function RegisterPage() {
       {list.isError && <Alert color="red">{t("transactions.loadFailed")}</Alert>}
       {list.isSuccess && rows.length === 0 && (
         <Text c="dimmed" ta="center" py="xl">
-          {search || review ? t("transactions.emptyFiltered") : t("transactions.empty")}
+          {search || review || tagFilter.length > 0
+            ? t("transactions.emptyFiltered")
+            : t("transactions.empty")}
         </Text>
       )}
       {rows.length > 0 &&
@@ -477,6 +509,7 @@ function TransactionLine({
   categoryName,
   categoryNames,
   canEdit,
+  onFilterTag,
   dateLabel,
   outflow,
   inflow,
@@ -492,6 +525,8 @@ function TransactionLine({
   categoryName: string | undefined;
   categoryNames: Map<string, string>;
   canEdit: boolean;
+  /** A click on a tag badge filters the list by that tag. */
+  onFilterTag: (tagId: string) => void;
   dateLabel: string;
   outflow: string;
   inflow: string;
@@ -607,6 +642,15 @@ function TransactionLine({
   ) : (
     row.payeeName
   );
+  const tags = (
+    <RowTags
+      transactionId={row.id}
+      tags={row.tags}
+      canEdit={canEdit}
+      pending={pending}
+      onFilter={onFilterTag}
+    />
+  );
   const category = isSplit ? (
     <SplitToggle
       count={row.splits.length}
@@ -647,9 +691,14 @@ function TransactionLine({
           </Table.Td>
           <Table.Td>{category}</Table.Td>
           <Table.Td c="dimmed">
-            <Text truncate inherit maw={320} title={row.memo || undefined}>
-              {row.memo}
-            </Text>
+            <Group gap={8} wrap="wrap">
+              {row.memo && (
+                <Text truncate inherit maw={320} title={row.memo}>
+                  {row.memo}
+                </Text>
+              )}
+              {tags}
+            </Group>
           </Table.Td>
           <Table.Td ta="right">{outflow}</Table.Td>
           <Table.Td ta="right">{inflow}</Table.Td>
@@ -693,6 +742,7 @@ function TransactionLine({
               {row.memo}
             </Text>
           )}
+          {tags}
         </Box>
         <Group gap={4} wrap="nowrap">
           <Text fw={500} {...(row.amount >= 0 && { c: "teal" })}>

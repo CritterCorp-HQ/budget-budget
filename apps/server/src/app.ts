@@ -27,6 +27,7 @@ import { ruleApplyRoutes } from "./rules/apply-routes.ts";
 import { ruleRoutes } from "./rules/routes.ts";
 import { scheduledTransactionRoutes } from "./scheduled/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
+import { tagRoutes } from "./tags/routes.ts";
 import { targetRoutes } from "./targets/routes.ts";
 import { transactionRoutes } from "./transactions/routes.ts";
 import { ynabRoutes } from "./ynab/routes.ts";
@@ -205,6 +206,7 @@ export function createApi({
       .route("/budgets", reportRoutes({ db, mw }))
       .route("/budgets", accountRoutes({ db, mw }))
       .route("/budgets", transactionRoutes({ db, mw }))
+      .route("/budgets", tagRoutes({ db, mw }))
       .route("/budgets", scheduledTransactionRoutes({ db, mw, today }))
       .route("/budgets", bankDetailsRoutes({ db, mw }))
       .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
