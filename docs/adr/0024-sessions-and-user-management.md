@@ -79,7 +79,7 @@ without disabling them (disabling and re-enabling does that).
 
 ## Consequences
 
-- One migration (`0018_user_disabled`), a nullable column: safe for existing data.
+- One migration (`0019_user_disabled`), a nullable column: safe for existing data.
 - Every authenticated request costs one more indexed primary-key read (the account state).
 - A user who is last owner of a shared budget and unreachable can't be deleted, only disabled.
   This is on purpose; the operator with database access can still do anything.
