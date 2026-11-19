@@ -1,7 +1,9 @@
 /**
  * Authorization building blocks for API routes.
  *
- * - {@link requireSession}: 401 unless the request carries a valid session cookie; sets `user`.
+ * - {@link requireSession}: 401 unless the request carries a valid session cookie of an enabled
+ *   account within the maximum session age (ADR 0024); sets `user` and `sessionId`. The account's
+ *   state is read from the database on every request, so disabling takes effect immediately.
  * - {@link requireInstanceOwner}: additionally 403 unless the user owns the installation.
  * - {@link requireBudgetRole}: for routes under `/budgets/:budgetId/...`. Resolves the budget from
  *   the route, checks the user's `budget_members.role` against a minimum (`viewer` < `editor` <
@@ -23,6 +25,7 @@ import { createMiddleware } from "hono/factory";
 import type { Database } from "../db/client.ts";
 import { budgetMembers, budgets } from "../db/schema.ts";
 import type { Auth } from "./auth.ts";
+import { discardIfDead } from "./sessions.ts";
 
 export type MemberRole = "owner" | "editor" | "viewer";
 export type InstanceRole = "owner" | "member";
@@ -42,7 +45,8 @@ export interface SessionUser {
 }
 
 export interface SessionEnv {
-  Variables: { user: SessionUser };
+  /** `sessionId` is the opaque id of the session row (not the token). */
+  Variables: { user: SessionUser; sessionId: string };
 }
 
 export interface BudgetEnv {
@@ -55,8 +59,11 @@ export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
   const requireSession = createMiddleware<SessionEnv>(async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "unauthorized" as const }, 401);
+    // Never trust anything cached: the account's state comes from the database on every request.
+    if (await discardIfDead(db, session)) return c.json({ error: "unauthorized" as const }, 401);
     const { id, name, email } = session.user;
     const instanceRole = (session.user as { instanceRole?: string }).instanceRole;
+    c.set("sessionId", session.session.id);
     c.set("user", {
       id,
       name,

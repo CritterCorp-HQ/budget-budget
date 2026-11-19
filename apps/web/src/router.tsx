@@ -18,6 +18,7 @@ import {
   IconSettings,
   IconShieldLock,
   IconUser,
+  IconUsers,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -50,6 +51,7 @@ import { SystemPage } from "./routes/system.tsx";
 import { fetchSystem, systemQueryKey, updateAvailable } from "./routes/system-query.ts";
 import { parseTagsParam, tagsParam } from "./routes/tags/filter.ts";
 import { TagsPage } from "./routes/tags/page.tsx";
+import { UsersPage } from "./routes/users.tsx";
 import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
 
 const LAST_BUDGET_KEY = "bb.lastBudget";
@@ -232,6 +234,15 @@ function AppLayout() {
                   {isOwner && (
                     <Menu.Item
                       component={Link}
+                      to="/admin/users"
+                      leftSection={<IconUsers size={14} />}
+                    >
+                      {t("nav.users")}
+                    </Menu.Item>
+                  )}
+                  {isOwner && (
+                    <Menu.Item
+                      component={Link}
                       to="/admin/system"
                       leftSection={<IconSettings size={14} />}
                       rightSection={
@@ -399,6 +410,16 @@ const systemRoute = createRoute({
   component: SystemPage,
 });
 
+const usersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/admin/users",
+  // Instance owner only; the API enforces it as well.
+  beforeLoad: ({ context: { me } }) => {
+    if (me.user.instanceRole !== "owner") throw redirect({ to: "/" });
+  },
+  component: UsersPage,
+});
+
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     publicRoute.addChildren([setupRoute, loginRoute, inviteRoute]),
@@ -419,6 +440,7 @@ export const router = createRouter({
       ]),
       accountSettingsRoute,
       systemRoute,
+      usersRoute,
     ]),
   ]),
 });

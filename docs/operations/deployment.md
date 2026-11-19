@@ -66,6 +66,21 @@ password is accepted; `PASSWORD_BREACH_CHECK=false` turns it off). Everyone can 
 password under **Konto & Sicherheit**; that signs out all other devices. There is no password
 _reset_ yet (it needs email or a CLI command, both not built); keep the owner's password safe.
 
+## Sessions and users
+
+Everyone sees and ends their own sessions under **Konto & Sicherheit** ("Aktive Sitzungen", also
+"Überall sonst abmelden"). A session ends after 7 days without use and in any case 30 days after
+signing in ([ADR 0024](../adr/0024-sessions-and-user-management.md)).
+
+The instance owner finds **Benutzer** in the user menu: all accounts with 2FA state, last
+activity and budgets. **Deactivate** blocks sign-in and ends all sessions of the person at once
+(also when someone left the household, or after a compromise); **Activate** undoes it. **Delete**
+removes the account for good. It is refused while the person is the last owner of a budget other
+people use (they have to make someone else owner on the budget's Members page first), and asks
+for confirmation if budgets only they belong to would be deleted too. The instance owner can't
+be deactivated or deleted. If a person can't be asked to hand over a budget, deactivating them is
+the way; or edit the database yourself.
+
 ## Two-factor authentication
 
 Every user can turn on a TOTP second factor for their own account under **Konto & Sicherheit** in

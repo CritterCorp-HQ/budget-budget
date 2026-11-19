@@ -53,6 +53,11 @@ export const users = pgTable(
     instanceRole: instanceRole().notNull().default("member"),
     /** better-auth's two-factor plugin (ADR 0021): true once a TOTP secret was verified. */
     twoFactorEnabled: boolean().notNull().default(false),
+    /**
+     * Set when the instance owner disabled the account (ADR 0024): no sign-in, no valid session.
+     * Reversible; the data stays. `null` = active.
+     */
+    disabledAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

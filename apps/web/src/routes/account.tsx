@@ -30,6 +30,7 @@ import {
   meQuery,
   regenerateBackupCodes,
 } from "../session.ts";
+import { SessionsCard } from "./account-sessions.tsx";
 
 /** Backup codes below this count get a hint to generate new ones. */
 const LOW_BACKUP_CODES = 3;
@@ -74,6 +75,8 @@ export function AccountPage() {
       )}
 
       <ChangePassword />
+
+      <SessionsCard />
 
       <Paper withBorder p="lg" radius="md">
         <Stack gap="md">

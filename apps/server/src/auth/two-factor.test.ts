@@ -1,8 +1,8 @@
-import { createHmac } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sessions, twoFactors, users } from "../db/schema.ts";
 import { createTestApp, createTestDatabase, type TestClient } from "../test/harness.ts";
+import { secretOf, totp } from "../test/totp.ts";
 import { disableTwoFactorByEmail } from "./two-factor-admin.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -16,35 +16,7 @@ const PASSWORD = "correct horse battery";
 const json = async <T = Record<string, unknown>>(res: Response) => (await res.json()) as T;
 const setup = () => createTestApp(database.db).client;
 
-/** RFC 4648 base32 → bytes (the secret in the otpauth URI). */
-function base32Decode(input: string): Buffer {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = 0;
-  let value = 0;
-  const out: number[] = [];
-  for (const char of input.replace(/=+$/, "").toUpperCase()) {
-    value = (value << 5) | alphabet.indexOf(char);
-    bits += 5;
-    if (bits >= 8) {
-      out.push((value >>> (bits - 8)) & 0xff);
-      bits -= 8;
-    }
-  }
-  return Buffer.from(out);
-}
-
-/** RFC 6238 TOTP (HMAC-SHA1, 30 s, 6 digits) — what authenticator apps compute. */
-function totp(secretBase32: string, at = Date.now()): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at / 1000 / 30)));
-  const hmac = createHmac("sha1", base32Decode(secretBase32)).update(counter).digest();
-  const offset = (hmac[hmac.length - 1] ?? 0) & 0xf;
-  const code = (hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
-  return String(code).padStart(6, "0");
-}
-
 const wrongCode = (right: string) => (right === "000000" ? "000001" : "000000");
-const secretOf = (uri: string) => new URL(uri).searchParams.get("secret") ?? "";
 
 /** Signs up an owner, runs the whole enable flow and returns the secret and backup codes. */
 async function signUpWithTwoFactor(client: () => TestClient, email = "owner@example.com") {
