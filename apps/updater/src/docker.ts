@@ -19,6 +19,11 @@ export interface ImageDetails {
   id: string;
   env: Record<string, string>;
   createdAt: string;
+  /**
+   * `repository@sha256:…` references the registry delivered this image under (the digest of the
+   * manifest or image index that was pulled); empty for images that were built locally.
+   */
+  repoDigests: string[];
 }
 
 /** Everything the updater does with Docker. Faked in tests. */
@@ -41,6 +46,7 @@ export interface DockerOps {
   appliedMigrations(service: string, user: string, database: string): Promise<string>;
   container(service: string): Promise<ContainerInfo | null>;
   self(): Promise<ContainerInfo>;
+  /** Inspects an image by tag, digest reference or id. Never runs anything from it. */
   image(ref: string): Promise<ImageDetails>;
   dumpDatabase(service: string, user: string, database: string, file: string): Promise<void>;
   recreate(service: string): Promise<void>;
@@ -166,7 +172,12 @@ export class DockerCli implements DockerOps {
 
   async image(ref: string): Promise<ImageDetails> {
     const [image] = JSON.parse(await this.#docker(["image", "inspect", ref]));
-    return { id: image.Id, env: parseEnv(image.Config?.Env), createdAt: image.Created };
+    return {
+      id: image.Id,
+      env: parseEnv(image.Config?.Env),
+      createdAt: image.Created,
+      repoDigests: image.RepoDigests ?? [],
+    };
   }
 
   async dumpDatabase(service: string, user: string, database: string, file: string) {

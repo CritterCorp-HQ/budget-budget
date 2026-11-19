@@ -18,6 +18,8 @@ POSTGRES_PASSWORD=e2e
 BUDGET_BUDGET_IMAGE=budget-budget:e2e
 PUBLISH=3000
 UPDATER_PULL=false
+# The images are built locally and have no signature; the last step switches verification on.
+UPDATER_VERIFY=false
 UPDATE_CHECK_INTERVAL_MINUTES=0
 DOCKER_CONFIG_DIR=$work/docker-config
 ENV
@@ -144,5 +146,32 @@ wait_for "update refused" \
 api GET /health | grep -q '"version":"e2e-v3"'
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
 echo "✓ blocked update changed nothing"
+
+# Signature verification (ADR 0025) is on unless switched off: an image without a registry
+# signature, like every local image here (whether or not Docker gives it a digest), is refused
+# before anything runs from it. The signature of real images can't be checked here; the unit tests
+# cover the policy and CI checks every signature it makes.
+grep -v '^UPDATER_VERIFY=' .env > .env.next
+echo 'UPDATER_VERIFY=true' >> .env.next
+mv .env.next .env
+docker compose up --detach --wait updater
+wait_for "updater is back with verification on" \
+  "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.kind == \"ok\" and .updater.status.verification.enabled == true'"
+refused="$(api POST /admin/system/check)"
+echo "$refused" | jq -e '.updater.status | .state == "failed" and .available == null and (.verification.rejected.reason | length > 0) and (.lastError | test("signature"))' > /dev/null ||
+  { echo "✗ expected a refusal, got: $(echo "$refused" | jq -c .updater.status)" >&2; exit 1; }
+echo "✓ unverifiable image refused"
+api POST /admin/system/update > /dev/null
+# Nothing to install: the refused image's tag went back to the running one (with pulling on, the
+# next pull is refused again). No backup, no restart; the update record is still the one for v3.
+sleep 3
+status="$(api GET /admin/system | jq -c .updater.status)"
+echo "$status" | jq -e '.state == "idle" and .available == null and .current.version == "e2e-v3" and .lastUpdate.to == "e2e-v3" and .lastUpdate.ok == true' > /dev/null ||
+  { echo "✗ unexpected updater status: $status" >&2; exit 1; }
+# The refused image no longer sits under the channel tag, so `docker compose` can't start it.
+[ "$(docker image inspect -f '{{.Id}}' budget-budget:edge)" = "$v3" ]
+api GET /health | grep -q '"version":"e2e-v3"'
+grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
+echo "✓ refused update changed nothing"
 
 docker compose down --volumes

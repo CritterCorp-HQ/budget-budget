@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24-alpine AS base
+# Base images are pinned by digest (the tag is only for humans and Dependabot, which moves both),
+# so what ends up in an image that runs as root on the host can't change under us (ADR 0025).
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS base
 RUN corepack enable
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -8,6 +10,13 @@ COPY apps/server/package.json apps/server/
 COPY apps/updater/package.json apps/updater/
 COPY apps/web/package.json apps/web/
 COPY packages/core/package.json packages/core/
+
+# --- Tools the updater needs -----------------------------------------------------
+FROM docker:29-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d AS docker-cli
+# cosign verifies the signature of every image the updater is about to use. Pinned by digest (the
+# multi-arch index of the official image, itself signed by the Sigstore project), not downloaded
+# by a script at build time. ci.yml signs with the same cosign release (cosign-release there).
+FROM ghcr.io/sigstore/cosign/cosign:v3.1.4@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d AS cosign
 
 # --- Build the web app --------------------------------------------------------
 FROM base AS web
@@ -29,11 +38,12 @@ ENV NODE_ENV=production \
     WEB_DIST=/app/apps/web/dist
 RUN pnpm install --prod --frozen-lockfile --filter "@budget-budget/server..." \
     && pnpm store prune
-# Docker CLI + Compose for the updater service (same image, different command).
+# Docker CLI + Compose and cosign for the updater service (same image, different command).
 # Static binaries; the app process never uses them and has no Docker socket.
-COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/docker
-COPY --from=docker:29-cli /usr/local/libexec/docker/cli-plugins/docker-compose \
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose \
      /usr/local/libexec/docker/cli-plugins/docker-compose
+COPY --from=cosign /ko-app/cosign /usr/local/bin/cosign
 COPY packages/core packages/core
 COPY apps/updater apps/updater
 COPY apps/server apps/server

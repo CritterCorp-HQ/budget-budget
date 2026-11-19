@@ -22,6 +22,7 @@ import {
   IconClockPause,
   IconRefresh,
   IconRocket,
+  IconShieldOff,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
@@ -179,6 +180,9 @@ function UpdatesCard({
     | NonNullable<UpdaterStatus["available"]>["migrations"]
     | undefined;
   const blocked = (migrations?.problems.length ?? 0) > 0;
+  // Optional too: an updater from before signature verification doesn't report it.
+  const verification = status.verification as UpdaterStatus["verification"] | undefined;
+  const rejected = verification?.rejected ?? null;
 
   return (
     <Card withBorder padding="lg">
@@ -254,7 +258,32 @@ function UpdatesCard({
           </Alert>
         )}
 
-        {status.lastError && status.state === "failed" && (
+        {rejected && (
+          <Alert
+            color="red"
+            icon={<IconShieldOff />}
+            title={t("system.updates.verification.rejectedTitle")}
+          >
+            <Stack gap={4}>
+              <Text size="sm">{t("system.updates.verification.rejectedBody")}</Text>
+              <Text size="sm" ff="monospace" style={{ overflowWrap: "anywhere" }}>
+                {rejected.reason}
+              </Text>
+            </Stack>
+          </Alert>
+        )}
+
+        {verification?.enabled === false && (
+          <Alert
+            color="orange"
+            icon={<IconShieldOff />}
+            title={t("system.updates.verification.offTitle")}
+          >
+            <Trans i18nKey="system.updates.verification.offBody" components={{ code: <Code /> }} />
+          </Alert>
+        )}
+
+        {status.lastError && status.state === "failed" && !rejected && (
           <Alert color="red" icon={<IconAlertTriangle />} title={t("system.updates.errorTitle")}>
             {status.lastError}
           </Alert>

@@ -27,7 +27,9 @@ import {
   type UpdateRecord,
   type UpdaterState,
   type UpdaterStatus,
+  type VerificationStatus,
 } from "./types.ts";
+import type { ImageVerifier } from "./verify.ts";
 
 export interface UpdaterOptions {
   appService: string;
@@ -45,6 +47,11 @@ export interface UpdaterOptions {
   keepBackups: number;
   /** Set to false for locally built images that aren't in a registry. */
   pull: boolean;
+  /**
+   * Checks that a pulled image was signed by this project's release workflow before anything
+   * from it runs or is installed (ADR 0025). `null` switches the check off.
+   */
+  verifier: ImageVerifier | null;
   healthTimeoutMs: number;
   pollIntervalMs: number;
   now?: () => Date;
@@ -90,6 +97,7 @@ export class Updater {
   readonly #migrations = new Map<string, Migration[]>();
   #lastCheckedAt: string | null = null;
   #lastError: string | null = null;
+  #rejected: VerificationStatus["rejected"] = null;
   #lastUpdate: UpdateRecord | null = null;
   #log: string[] = [];
 
@@ -108,6 +116,7 @@ export class Updater {
       current: this.#current,
       available: this.#available,
       behind: this.#behind,
+      verification: { enabled: this.#options.verifier !== null, rejected: this.#rejected },
       lastCheckedAt: this.#lastCheckedAt,
       lastError: this.#lastError,
       lastUpdate: this.#lastUpdate,
@@ -208,7 +217,10 @@ export class Updater {
         env: target.pinnedRef ? await readFile(this.#options.envFile, "utf8") : null,
         applied: await this.#appliedMigrations(),
       };
+      // Whatever Compose starts from now is the image that was verified, not whatever the tag
+      // says by the time it looks.
       if (target.pinnedRef) await this.#pin(target.imageId, target.pinnedRef, previousRef);
+      else await this.#docker.tag(target.imageId, previousRef);
       this.#info(`Recreating ${this.#options.appService}`);
       await this.#docker.recreate(this.#options.appService);
       await this.#waitUntilHealthy();
@@ -231,6 +243,11 @@ export class Updater {
       await this.#persist();
       await this.#updateSelf(target.imageId);
     } catch (error) {
+      if (error instanceof SignatureError && !rollback) {
+        // Refused before anything was touched: no update happened, so there is no record of one.
+        this.#fail(error);
+        return;
+      }
       this.#lastUpdate = record.to === "unknown" && previous ? previous : record;
       record.ok = false;
       record.error = errorMessage(error);
@@ -331,12 +348,15 @@ export class Updater {
     this.#current = imageInfo(running);
     this.#available = null;
     this.#behind = null;
+    this.#rejected = null;
     this.#lastCheckedAt = this.#now().toISOString();
 
     if (latest.id === running.id) {
       this.#info(`Up to date (${this.#current.version})`);
       return null;
     }
+    // Before anything is run from the new image (release info, migration listing) or installed.
+    await this.#verifySignature(latest, repository, ref, running.id);
     const [currentInfo, targetInfo] = await Promise.all([
       this.#releaseInfo(running.id),
       this.#releaseInfo(latest.id),
@@ -364,6 +384,60 @@ export class Updater {
       imageId: latest.id,
       pinnedRef: channel ? `${repository}:${targetInfo?.imageTag ?? CHANNEL_TAGS[channel]}` : null,
     };
+  }
+
+  /**
+   * Refuses an image that wasn't signed by this project's release workflow (ADR 0025). The
+   * signature is checked for the digest the registry delivered the image under, and the image is
+   * only used if that digest resolves to the very image that was pulled; from here on it is
+   * addressed by its id, so nothing a registry or a moved tag does later can swap it. On refusal
+   * the local tag goes back to the running image, so even a `docker compose up` on the host
+   * doesn't start what was pulled.
+   */
+  async #verifySignature(
+    latest: ImageDetails,
+    repository: string,
+    ref: string,
+    runningId: string,
+  ): Promise<void> {
+    const { verifier } = this.#options;
+    if (!verifier) {
+      this.#info("Signature verification is switched off (UPDATER_VERIFY=false)");
+      return;
+    }
+    const digests = latest.repoDigests.filter((digest) => digest.startsWith(`${repository}@`));
+    const failures: string[] = [];
+    if (digests.length === 0) {
+      failures.push("the registry gave no digest for this image, so it can't be verified");
+    }
+    for (const digest of digests) {
+      const result = await verifier
+        .verify(digest)
+        .catch((error): { ok: false; reason: string } => ({
+          ok: false,
+          reason: errorMessage(error),
+        }));
+      if (!result.ok) {
+        failures.push(`${digest}: ${result.reason}`);
+        continue;
+      }
+      const verified = await this.#docker.image(digest).catch(() => null);
+      if (verified?.id === latest.id) {
+        this.#info(`Signature verified: ${digest}`);
+        return;
+      }
+      failures.push(`${digest}: the verified digest is not the image that was pulled`);
+    }
+    const reason = failures.join(" ");
+    this.#rejected = {
+      digest: digests[0] ?? latest.id,
+      reason,
+      at: this.#now().toISOString(),
+    };
+    await this.#docker
+      .tag(runningId, ref)
+      .catch((error) => this.#info(`Restoring ${ref} failed: ${errorMessage(error)}`));
+    throw new SignatureError(reason);
   }
 
   /** Tags the new image with its exact version and points `.env` at it. */
@@ -476,6 +550,16 @@ export class BusyError extends Error {
   constructor(state: UpdaterState) {
     super(`Updater is busy (${state})`);
     this.name = "BusyError";
+  }
+}
+
+export class SignatureError extends Error {
+  constructor(reason: string) {
+    super(
+      `Update refused: the signature of the new image could not be verified (${reason}). ` +
+        "Nothing was run from it and nothing was installed.",
+    );
+    this.name = "SignatureError";
   }
 }
 

@@ -81,6 +81,17 @@ export interface UpdateRecord {
   rolledBack?: boolean | undefined;
 }
 
+/** The signature check of pulled images (ADR 0025). */
+export interface VerificationStatus {
+  /** False when `UPDATER_VERIFY=false`: pulled images are used without checking a signature. */
+  enabled: boolean;
+  /**
+   * Set while the channel's newest image is refused because its signature couldn't be verified.
+   * It was neither run nor installed.
+   */
+  rejected: { digest: string; reason: string; at: string } | null;
+}
+
 export interface UpdaterStatus {
   state: UpdaterState;
   /** The update channel, or null when the updater follows the image tag in `.env` as it is. */
@@ -99,6 +110,8 @@ export interface UpdaterStatus {
    * channel). Nothing is offered until the channel catches up — migrations only go forward.
    */
   behind: ImageInfo | null;
+  /** Signature verification of pulled images. */
+  verification: VerificationStatus;
   lastCheckedAt: string | null;
   lastError: string | null;
   lastUpdate: UpdateRecord | null;

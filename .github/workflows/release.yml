@@ -25,6 +25,10 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# Read-only by default; each job below asks for what it needs.
+permissions:
+  contents: read
+
 jobs:
   prepare:
     if: github.ref == 'refs/heads/main'
@@ -36,10 +40,12 @@ jobs:
       prerelease: ${{ steps.version.outputs.prerelease }}
       notes: ${{ steps.notes.outputs.body }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # No later step pushes with the job's token.
+          persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
       - id: version
@@ -76,9 +82,12 @@ jobs:
 
   build:
     needs: prepare
+    # What ci.yml's image job needs (a called workflow can't have more than its caller gives it):
+    # push the image and sign it keyless.
     permissions:
       contents: read
       packages: write
+      id-token: write
     uses: ./.github/workflows/ci.yml
     with:
       release_tag: ${{ needs.prepare.outputs.tag }}

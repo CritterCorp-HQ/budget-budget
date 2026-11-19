@@ -42,6 +42,7 @@ describe("admin system API", () => {
     current: { imageId: "sha256:a", version: "main@a", createdAt: "" },
     available: null,
     behind: null,
+    verification: { enabled: true, rejected: null },
     lastCheckedAt: null,
     lastError: null,
     lastUpdate: null,

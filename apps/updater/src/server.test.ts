@@ -20,6 +20,7 @@ async function start() {
     envFile: "/nonexistent/.env",
     keepBackups: 1,
     pull: false,
+    verifier: null,
     healthTimeoutMs: 1,
     pollIntervalMs: 1,
   });
