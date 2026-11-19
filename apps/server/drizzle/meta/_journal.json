@@ -141,6 +141,13 @@
       "when": 1795126197386,
       "tag": "0019_user_disabled",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795126502260,
+      "tag": "0020_healthcheck_allowlist",
+      "breakpoints": true
     }
   ]
 }
