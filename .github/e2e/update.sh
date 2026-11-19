@@ -162,11 +162,14 @@ echo "$refused" | jq -e '.updater.status | .state == "failed" and .available == 
   { echo "✗ expected a refusal, got: $(echo "$refused" | jq -c .updater.status)" >&2; exit 1; }
 echo "✓ unverifiable image refused"
 api POST /admin/system/update > /dev/null
-# Refused at once, before any backup or restart; the update record is still the one for v3.
+# Nothing to install: the refused image's tag went back to the running one (with pulling on, the
+# next pull is refused again). No backup, no restart; the update record is still the one for v3.
 sleep 3
 status="$(api GET /admin/system | jq -c .updater.status)"
-echo "$status" | jq -e '.state == "failed" and .lastUpdate.to == "e2e-v3" and .lastUpdate.ok == true' > /dev/null ||
+echo "$status" | jq -e '.state == "idle" and .available == null and .current.version == "e2e-v3" and .lastUpdate.to == "e2e-v3" and .lastUpdate.ok == true' > /dev/null ||
   { echo "✗ unexpected updater status: $status" >&2; exit 1; }
+# The refused image no longer sits under the channel tag, so `docker compose` can't start it.
+[ "$(docker image inspect -f '{{.Id}}' budget-budget:edge)" = "$v3" ]
 api GET /health | grep -q '"version":"e2e-v3"'
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
 echo "✓ refused update changed nothing"
