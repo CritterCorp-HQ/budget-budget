@@ -147,17 +147,19 @@ api GET /health | grep -q '"version":"e2e-v3"'
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
 echo "✓ blocked update changed nothing"
 
-# Signature verification (ADR 0025) is on unless switched off: an image that has no registry
-# digest and signature, like every local image here, is refused before anything runs from it.
-# (The signature itself can only be checked against real images; unit tests cover the policy.)
+# Signature verification (ADR 0025) is on unless switched off: an image without a registry
+# signature, like every local image here (whether or not Docker gives it a digest), is refused
+# before anything runs from it. The signature of real images can't be checked here; the unit tests
+# cover the policy and CI checks every signature it makes.
 grep -v '^UPDATER_VERIFY=' .env > .env.next
 echo 'UPDATER_VERIFY=true' >> .env.next
 mv .env.next .env
 docker compose up --detach --wait updater
 wait_for "updater is back with verification on" \
   "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.kind == \"ok\" and .updater.status.verification.enabled == true'"
-api POST /admin/system/check |
-  jq -e '.updater.status | .state == "failed" and .available == null and (.verification.rejected.reason | test("digest")) and (.lastError | test("signature"))' > /dev/null
+refused="$(api POST /admin/system/check)"
+echo "$refused" | jq -e '.updater.status | .state == "failed" and .available == null and (.verification.rejected.reason | length > 0) and (.lastError | test("signature"))' > /dev/null ||
+  { echo "✗ expected a refusal, got: $(echo "$refused" | jq -c .updater.status)" >&2; exit 1; }
 echo "✓ unverifiable image refused"
 api POST /admin/system/update > /dev/null
 wait_for "update refused" \
