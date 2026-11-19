@@ -534,7 +534,7 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
   const budgetId = useBudgetId();
   const queryClient = useQueryClient();
   const [url, setUrl] = useState(connection.healthcheckUrl ?? "");
-  const [pingResult, setPingResult] = useState<"ok" | "failed" | null>(null);
+  const [pingResult, setPingResult] = useState<"ok" | "failed" | "rejected" | null>(null);
 
   const patch = useMutation({
     mutationFn: async (json: {
@@ -545,7 +545,10 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
         param: { budgetId, connectionId: connection.id },
         json,
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? `HTTP ${res.status}`);
+      }
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: bankRoot(budgetId) }),
   });
@@ -555,7 +558,8 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
       const res = await api.budgets[":budgetId"].bank.connections[":connectionId"][
         "test-ping"
       ].$post({ param: { budgetId, connectionId: connection.id } });
-      setPingResult(res.ok ? "ok" : "failed");
+      if (!res.ok) return setPingResult("failed");
+      setPingResult((await res.json()).result);
     },
   });
 
@@ -575,17 +579,26 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
         }
         maw={320}
       />
-      <TextInput
-        label={t("bankConnections.healthcheck")}
-        description={t("bankConnections.healthcheckHint")}
-        placeholder="https://hc-ping.com/…"
-        value={url}
-        disabled={!editable}
-        onChange={(e) => {
-          setUrl(e.currentTarget.value);
-          setPingResult(null);
-        }}
-      />
+      {editable ? (
+        <TextInput
+          label={t("bankConnections.healthcheck")}
+          description={t("bankConnections.healthcheckHint")}
+          placeholder="https://hc-ping.com/…"
+          value={url}
+          onChange={(e) => {
+            setUrl(e.currentTarget.value);
+            setPingResult(null);
+          }}
+        />
+      ) : (
+        // The URL is a secret: only people who can edit it get to see it.
+        <Text size="sm">
+          {t("bankConnections.healthcheck")}:{" "}
+          {connection.healthcheckConfigured
+            ? t("bankConnections.healthcheckHidden")
+            : t("bankConnections.healthcheckNone")}
+        </Text>
+      )}
       {editable && (
         <Group>
           <Button
@@ -606,9 +619,18 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
           </Button>
           {pingResult === "ok" && <Text c="green">{t("bankConnections.pingOk")}</Text>}
           {pingResult === "failed" && <Text c="red">{t("bankConnections.pingFailed")}</Text>}
+          {pingResult === "rejected" && <Text c="red">{t("bankConnections.pingRejected")}</Text>}
         </Group>
       )}
-      {patch.isError && <Alert color="red">{t("bankConnections.failed")}</Alert>}
+      {patch.isError && (
+        <Alert color="red">
+          {patch.error.message === "healthcheck_url_not_allowed"
+            ? t("bankConnections.urlNotAllowed")
+            : patch.error.message === "healthcheck_url_invalid"
+              ? t("bankConnections.urlInvalid")
+              : t("bankConnections.failed")}
+        </Alert>
+      )}
     </Stack>
   );
 }

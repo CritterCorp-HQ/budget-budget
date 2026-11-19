@@ -19,6 +19,7 @@ import { budgetRoutes } from "./budgets/routes.ts";
 import { categoryRoutes } from "./categories/routes.ts";
 import type { Database } from "./db/client.ts";
 import { budgetMembers, budgets, users } from "./db/schema.ts";
+import type { HealthchecksDeps } from "./integrations/healthchecks/healthchecks.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
 import { localToday, type Today } from "./lib/clock.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
@@ -27,6 +28,7 @@ import { reportRoutes } from "./reports/routes.ts";
 import { ruleApplyRoutes } from "./rules/apply-routes.ts";
 import { ruleRoutes } from "./rules/routes.ts";
 import { scheduledTransactionRoutes } from "./scheduled/routes.ts";
+import { healthcheckAllowlistRoutes } from "./system/healthchecks-allowlist.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
 import { tagRoutes } from "./tags/routes.ts";
 import { targetRoutes } from "./targets/routes.ts";
@@ -45,6 +47,8 @@ export interface AppDeps {
   secrets: SecretBox;
   /** For outgoing calls to Enable Banking and Healthchecks; tests inject a fake. */
   fetch: typeof fetch;
+  /** DNS, HTTP and deadline of Healthchecks pings; tests inject fakes. Default: the real thing. */
+  healthchecks?: HealthchecksDeps | undefined;
   /** Runs and schedules bank syncs; defaults to syncing in-process without a scheduler. */
   importer?: Importer | undefined;
   /** Today's date in the container's time zone; tests pin it. */
@@ -68,10 +72,12 @@ export function createApi({
   secrets,
   fetch,
   importer,
+  healthchecks,
   today = localToday,
   proxies = trustedProxies([]),
 }: AppDeps) {
-  const bankImporter = importer ?? createInProcessImporter({ db, secrets, fetch, appUrl, today });
+  const bankImporter =
+    importer ?? createInProcessImporter({ db, secrets, fetch, appUrl, today, healthchecks });
   const mw = authMiddleware({ auth, db });
   const { requireSession, requireInstanceOwner } = mw;
 
@@ -102,7 +108,9 @@ export function createApi({
     .post("/system/channel", jsonBody(z.object({ channel: z.enum(CHANNELS) })), async (c) => {
       const { channel } = c.req.valid("json");
       return c.json({ version, updater: await updaterInfo((u) => u.setChannel(channel)) });
-    });
+    })
+    // Which local hosts and networks Healthchecks ping URLs may point to (SSRF protection).
+    .route("/healthchecks/allowlist", healthcheckAllowlistRoutes({ db }));
 
   return (
     new Hono()
@@ -217,7 +225,18 @@ export function createApi({
       .route("/budgets", ruleRoutes({ db, mw }))
       .route("/budgets", ruleApplyRoutes({ db, mw }))
       // Full paths inside: /budgets/:budgetId/bank/connections… and /bank/callback.
-      .route("/", bankConnectionRoutes({ db, appUrl, secrets, fetch, importer: bankImporter, mw }))
+      .route(
+        "/",
+        bankConnectionRoutes({
+          db,
+          appUrl,
+          secrets,
+          fetch,
+          importer: bankImporter,
+          healthchecks,
+          mw,
+        }),
+      )
       .route("/budgets", syncRoutes({ db, importer: bankImporter, mw }))
       .route("/ynab", ynabRoutes({ db, fetch, today, mw }))
   );

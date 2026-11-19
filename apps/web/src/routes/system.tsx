@@ -29,6 +29,7 @@ import { Trans, useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { HealthchecksAllowlistCard } from "./healthchecks-allowlist.tsx";
 import { fetchSystem, type SystemInfo, systemQueryKey } from "./system-query.ts";
 
 const CHANNELS: Channel[] = ["stable", "beta", "dev"];
@@ -124,6 +125,8 @@ export function SystemPage() {
             onChannel={(value) => channel.mutate(value)}
           />
         )}
+
+        <HealthchecksAllowlistCard />
       </Stack>
     </Container>
   );

@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bankAccounts, bankConnections, importRuns } from "../db/schema.ts";
-import { APP_URL, createTestApp, createTestDatabase } from "../test/harness.ts";
+import { APP_URL, createTestApp, createTestDatabase, resolvingTransport } from "../test/harness.ts";
 import { createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -28,6 +28,10 @@ interface Bank {
   sessionCounter: number;
   validUntil: string;
   pingStatus: number;
+  /** Pings that reached the (fake) transport. */
+  pings: { url: URL; method: string; body: string | undefined }[];
+  /** What the fake resolver answers for any host name. */
+  dns: { address: string; family: 4 | 6 }[];
   deleteFails: boolean;
 }
 
@@ -42,6 +46,8 @@ async function setup() {
     sessionCounter: 0,
     validUntil: new Date(Date.now() + 90 * 86_400_000).toISOString(),
     pingStatus: 200,
+    pings: [],
+    dns: [{ address: "93.184.216.34", family: 4 }],
     deleteFails: false,
   };
   const fakeFetch: typeof fetch = async (input, init) => {
@@ -50,10 +56,9 @@ async function setup() {
     const call = {
       method: init?.method ?? "GET",
       url,
-      body: text && url.hostname !== "hc.example.com" ? JSON.parse(text) : text,
+      body: text ? JSON.parse(text) : text,
     };
     calls.push(call);
-    if (url.hostname === "hc.example.com") return new Response("OK", { status: bank.pingStatus });
     const route = `${call.method} ${url.pathname}`;
     if (route === "GET /aspsps") {
       return Response.json({
@@ -92,7 +97,17 @@ async function setup() {
     }
     return Response.json({ error: "unexpected" }, { status: 500 });
   };
-  const app = createTestApp(database.db, { fetch: fakeFetch });
+  const app = createTestApp(database.db, {
+    fetch: fakeFetch,
+    healthchecks: {
+      resolve: async () => bank.dns,
+      transport: resolvingTransport(async ({ url, body }) => {
+        bank.pings.push({ url, method: "POST", body });
+        return { status: bank.pingStatus };
+      }),
+      timeoutMs: 40,
+    },
+  });
   const as = async (email: string) => {
     const client = app.client();
     expect((await client.signIn(email)).status).toBe(200);
@@ -137,6 +152,7 @@ interface ConnectionJson {
   daysRemaining: number | null;
   syncSchedule: string;
   healthcheckUrl: string | null;
+  healthcheckConfigured: boolean;
   bankAccounts: BankAccountJson[];
 }
 const list = async (s: Setup) =>
@@ -513,7 +529,7 @@ describe("schedule, healthcheck, attention and deletion", () => {
     });
   });
 
-  it("sends a test ping and reports failures", async () => {
+  it("sends a test ping and answers only ok, failed or rejected", async () => {
     const s = await setup();
     const id = await link(s);
     const ping = (client = s.editor) => client.post(`${s.base}/connections/${id}/test-ping`);
@@ -522,15 +538,163 @@ describe("schedule, healthcheck, attention and deletion", () => {
       healthcheckUrl: "https://hc.example.com/ping/abc",
     });
     const res = await ping();
-    expect(await json(res)).toEqual({ ok: true });
-    const sent = s.calls.find((c) => c.url.hostname === "hc.example.com");
-    expect(sent?.method).toBe("POST");
-    expect(sent?.url.pathname).toBe("/ping/abc");
-    s.bank.pingStatus = 500;
-    const failed = await ping();
-    expect(failed.status).toBe(502);
-    expect((await json<{ ok: boolean }>(failed)).ok).toBe(false);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ result: "ok" });
+    expect(s.bank.pings[0]?.method).toBe("POST");
+    expect(s.bank.pings[0]?.url.pathname).toBe("/ping/abc");
+
+    // Whatever Healthchecks (or something else) answers, the caller only learns "failed".
+    for (const status of [301, 404, 500, 503]) {
+      s.bank.pingStatus = status;
+      const failed = await ping();
+      expect(failed.status).toBe(200);
+      expect(await json(failed)).toEqual({ result: "failed" });
+    }
+    s.bank.pingStatus = 200;
     expect((await ping(s.viewer)).status).toBe(403);
+  });
+
+  it("a test ping into the internal network is rejected before anything is sent", async () => {
+    const s = await setup();
+    const id = await link(s);
+    const ping = () => s.editor.post(`${s.base}/connections/${id}/test-ping`);
+    // A URL stored before the check existed, or a name that was public when it was saved.
+    for (const url of [
+      "http://192.168.1.1/",
+      "http://localhost:3000/api/health",
+      "http://updater:8080/",
+      "http://169.254.169.254/latest/meta-data/",
+    ]) {
+      await database.db
+        .update(bankConnections)
+        .set({ healthcheckUrl: url })
+        .where(eq(bankConnections.id, id));
+      const res = await ping();
+      expect(res.status, url).toBe(200);
+      expect(await json(res), url).toEqual({ result: "rejected" });
+    }
+    await database.db
+      .update(bankConnections)
+      .set({ healthcheckUrl: "https://hc.example.com/ping/abc" })
+      .where(eq(bankConnections.id, id));
+    s.bank.dns = [{ address: "10.0.0.5", family: 4 }];
+    expect(await json(await ping())).toEqual({ result: "rejected" });
+    expect(s.bank.pings).toEqual([]);
+  });
+
+  it("rejects internal addresses when the URL is saved", async () => {
+    const s = await setup();
+    const id = await link(s);
+    const patch = (healthcheckUrl: string) =>
+      s.editor.patch(`${s.base}/connections/${id}`, { healthcheckUrl });
+    for (const url of [
+      "http://127.0.0.1/",
+      "http://10.0.0.1/ping/abc",
+      "http://192.168.1.1/",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://100.64.0.1/",
+      "http://[::1]/",
+      "http://[::ffff:7f00:1]/",
+      "http://2130706433/",
+      "http://0x7f.1/",
+      "http://0177.0.0.1/",
+      "http://localhost/",
+      "http://updater:8080/",
+      "http://db/",
+    ]) {
+      const res = await patch(url);
+      expect(res.status, url).toBe(400);
+      expect(await json(res), url).toEqual({ error: "healthcheck_url_not_allowed" });
+    }
+    expect(await json(await patch("https://user:pw@hc.example.com/x"))).toEqual({
+      error: "healthcheck_url_invalid",
+    });
+    // A public-looking name that resolves into the internal network, or not at all.
+    s.bank.dns = [{ address: "192.168.1.10", family: 4 }];
+    expect(await json(await patch("https://hc.example.com/x"))).toEqual({
+      error: "healthcheck_url_not_allowed",
+    });
+    s.bank.dns = [
+      { address: "93.184.216.34", family: 4 },
+      { address: "127.0.0.1", family: 4 },
+    ];
+    expect((await patch("https://hc.example.com/x")).status).toBe(400);
+    s.bank.dns = [];
+    expect((await patch("https://hc.example.com/x")).status).toBe(400);
+    expect((await list(s))[0]?.healthcheckUrl).toBeNull();
+  });
+
+  it("accepts internal targets the instance owner has allowed", async () => {
+    const s = await setup();
+    const id = await link(s);
+    const patch = (healthcheckUrl: string) =>
+      s.editor.patch(`${s.base}/connections/${id}`, { healthcheckUrl });
+    expect((await patch("http://hc.home.lan:8000/ping/abc")).status).toBe(400);
+    for (const value of ["hc.home.lan", "192.168.1.0/24", "healthchecks"]) {
+      expect((await s.owner.post("/admin/healthchecks/allowlist", { value })).status).toBe(201);
+    }
+    s.bank.dns = [{ address: "192.168.1.20", family: 4 }];
+    expect((await patch("http://hc.home.lan:8000/ping/abc")).status).toBe(200);
+    expect((await patch("http://192.168.1.20:8000/ping/abc")).status).toBe(200);
+    expect((await patch("http://healthchecks:8000/ping/abc")).status).toBe(200);
+    expect((await patch("http://192.168.2.20:8000/ping/abc")).status).toBe(400);
+    expect((await patch("http://other.home.lan/ping/abc")).status).toBe(400);
+    // The editor cannot allow anything.
+    expect((await s.editor.post("/admin/healthchecks/allowlist", { value: "x.lan" })).status).toBe(
+      403,
+    );
+
+    // Removing the entry stops the pings, too.
+    await patch("http://hc.home.lan:8000/ping/abc");
+    const ping = () => s.editor.post(`${s.base}/connections/${id}/test-ping`);
+    expect(await json(await ping())).toEqual({ result: "ok" });
+    const { entries } = await json<{ entries: { id: string; value: string }[] }>(
+      await s.owner.get("/admin/healthchecks/allowlist"),
+    );
+    for (const entry of entries) {
+      expect((await s.owner.delete(`/admin/healthchecks/allowlist/${entry.id}`)).status).toBe(204);
+    }
+    expect(await json(await ping())).toEqual({ result: "rejected" });
+  });
+
+  it("shows the ping URL to editors only", async () => {
+    const s = await setup();
+    const id = await link(s);
+    const url = "https://hc.example.com/ping/SECRET";
+    const saved = await s.editor.patch(`${s.base}/connections/${id}`, { healthcheckUrl: url });
+    expect((await json<{ connection: ConnectionJson }>(saved)).connection.healthcheckUrl).toBe(url);
+
+    const seenBy = async (client: typeof s.viewer) =>
+      (await json<{ connections: ConnectionJson[] }>(await client.get(`${s.base}/connections`)))
+        .connections[0];
+    for (const client of [s.owner, s.editor]) {
+      expect(await seenBy(client)).toMatchObject({
+        healthcheckUrl: url,
+        healthcheckConfigured: true,
+      });
+    }
+    const asViewer = await s.viewer.get(`${s.base}/connections`);
+    const text = await asViewer.text();
+    expect(text).not.toContain("SECRET");
+    expect(text).not.toContain("hc.example.com");
+    expect(JSON.parse(text).connections[0]).toMatchObject({
+      healthcheckUrl: null,
+      healthcheckConfigured: true,
+    });
+
+    // The other places that return a connection, and the remaining endpoints a viewer can read.
+    const everywhere = [
+      await s.viewer.get(`${s.base}/attention`),
+      await s.viewer.get(`${s.base}/connections/${id}/runs`),
+    ];
+    for (const res of everywhere) expect(await res.text()).not.toContain("SECRET");
+
+    // Not configured: viewers learn that, too.
+    await s.editor.patch(`${s.base}/connections/${id}`, { healthcheckUrl: null });
+    expect(await seenBy(s.viewer)).toMatchObject({
+      healthcheckUrl: null,
+      healthcheckConfigured: false,
+    });
   });
 
   it("reports connections that expire soon or have expired", async () => {

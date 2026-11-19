@@ -35,6 +35,7 @@ import {
   pendingForAccount,
   type ScheduleRow,
 } from "../scheduled/materialize.ts";
+import { loadPingPolicy } from "../system/healthchecks-allowlist.ts";
 import { loadDebtLinks } from "../transactions/debt.ts";
 import { payeeByName, type Tx } from "../transactions/payees.ts";
 import { linkTransfer } from "../transactions/transfers.ts";
@@ -139,9 +140,10 @@ async function run(
 
   const pinger = connection.healthcheckUrl
     ? new HealthcheckPinger(connection.healthcheckUrl, {
-        fetch: deps.fetch,
-        onError: (error) =>
-          log?.warn({ error: String(error), connectionId }, "healthcheck ping failed"),
+        ...deps.healthchecks,
+        policy: () => loadPingPolicy(db),
+        // No URL in the log: it contains the check's secret.
+        onError: (failure) => log?.warn({ ...failure, connectionId }, "healthcheck ping failed"),
       })
     : null;
   const renewHint = `Bank access expired — renew it in Budget Budget: ${appUrl}/budgets/${connection.budgetId}/bank`;
