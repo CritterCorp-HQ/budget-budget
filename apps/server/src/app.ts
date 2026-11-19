@@ -22,6 +22,7 @@ import { budgetMembers, budgets, users } from "./db/schema.ts";
 import type { HealthchecksDeps } from "./integrations/healthchecks/healthchecks.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
 import { localToday, type Today } from "./lib/clock.ts";
+import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
 import { reportRoutes } from "./reports/routes.ts";
@@ -55,6 +56,8 @@ export interface AppDeps {
   today?: Today | undefined;
   /** Reverse proxies whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`); default none. */
   proxies?: TrustedProxies | undefined;
+  /** Where rejected cross-origin requests are reported (once per distinct origin). */
+  log?: CsrfLog | undefined;
 }
 
 const signUpViaInvitation = z.object({
@@ -244,6 +247,8 @@ export function createApi({
 
 export function createApp(deps: AppDeps) {
   const app = new Hono()
+    // Before everything under /api, better-auth's routes included (ADR 0026).
+    .use("/api/*", csrfMiddleware({ appUrl: deps.appUrl, log: deps.log }))
     .route("/api", createApi(deps))
     .all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 

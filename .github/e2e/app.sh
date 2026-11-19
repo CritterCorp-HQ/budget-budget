@@ -71,3 +71,22 @@ echo "✓ first sign-up created the owner, sign-up is closed"
 
 curl -fsS -b "$jar" "$base/api/admin/system" | jq -e '.updater.kind == "ok"' > /dev/null
 echo "✓ app reaches the updater"
+
+# State-changing requests only from the app's own origin (ADR 0026), over a real HTTP connection
+# with the owner's cookie. The route is harmless: an unknown invitation answers 404 once the guard
+# lets the request through.
+csrf_status() { status_of -b "$jar" -X POST "$@" "$base/api/invitations/none/accept"; }
+[ "$(csrf_status -H "origin: $base")" = 404 ]
+[ "$(csrf_status -H "origin: $base" -H "sec-fetch-site: same-origin")" = 404 ]
+[ "$(csrf_status)" = 404 ] # no browser headers at all: curl, scripts
+[ "$(csrf_status -H "origin: https://evil.example")" = 403 ]
+[ "$(csrf_status -H "origin: http://evil.localhost:$port")" = 403 ] # same-site, other host
+[ "$(csrf_status -H "origin: null")" = 403 ]
+[ "$(csrf_status -H "sec-fetch-site: same-site")" = 403 ]
+[ "$(csrf_status -H "sec-fetch-site: cross-site")" = 403 ]
+# An empty form, as a <form method=post> sends it: the cookie travels, the content type is wrong.
+[ "$(csrf_status -H "origin: $base" -H 'content-type: application/x-www-form-urlencoded')" = 415 ]
+[ "$(status_of -b "$jar" -H "origin: https://evil.example" -H 'content-type: application/json' \
+  -d '{}' "$base/api/auth/sign-out")" = 403 ]
+curl -fsS -b "$jar" "$base/api/me" > /dev/null # still signed in
+echo "✓ requests from other origins are refused, own origin and curl work"

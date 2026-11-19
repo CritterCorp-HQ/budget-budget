@@ -63,6 +63,11 @@ curl -fsS localhost:3000/api/setup | jq -e '.needed == false' > /dev/null
   localhost:3000/api/auth/sign-up/email)" = 403 ]
 echo "✓ first sign-up created the owner, sign-up is closed"
 
+# A page on another origin can't change anything, even with the owner's cookie (ADR 0026).
+[ "$(status_of -b "$jar" -X POST -H 'origin: https://evil.example' localhost:3000/api/admin/system/check)" = 403 ]
+[ "$(status_of -b "$jar" -X POST -H 'sec-fetch-site: same-site' localhost:3000/api/admin/system/check)" = 403 ]
+echo "✓ requests from other origins are refused"
+
 # Sign out and back in: only here does the sign-in run on postgres-js against a real PostgreSQL.
 auth_post sign-out '{}' > /dev/null
 [ "$(status_of -b "$jar" localhost:3000/api/me)" = 401 ]

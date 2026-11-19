@@ -222,7 +222,7 @@ docker compose up -d
 
 | Variable                        | Required              | Default                  | Purpose                                                                                                                                                                                                                                                                            |
 | ------------------------------- | --------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_URL`                       | yes                   | `http://localhost:3000`  | Public URL; used for the bank redirect and links                                                                                                                                                                                                                                   |
+| `APP_URL`                       | yes                   | `http://localhost:3000`  | Public URL, exactly as users open it (scheme, host, port): the only origin that may change data ([reverse proxy](#reverse-proxy)); bank redirect and links                                                                                                                         |
 | `APP_SECRET`                    | yes                   | —                        | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored bank credentials unreadable** — they have to be entered again.                                                                                                                              |
 | `POSTGRES_PASSWORD`             | yes (Compose)         | —                        | Password of the bundled PostgreSQL                                                                                                                                                                                                                                                 |
 | `BUDGET_BUDGET_IMAGE`           | no (Compose)          | `…/budget-budget:latest` | Image to run; pinned by the updater when it installs a version from a channel                                                                                                                                                                                                      |
@@ -244,9 +244,16 @@ Everything else is configured in the UI.
 ## Reverse proxy
 
 Run behind a TLS-terminating reverse proxy (Caddy, Traefik, nginx) for anything beyond localhost.
-`APP_URL` must match the URL users open (scheme, host and port): login only accepts requests from
-that origin, and it becomes the Enable Banking redirect URL. With a wrong `APP_URL`, signing in
-fails — fix it in `.env` and run `docker compose up -d`.
+`APP_URL` must match the URL users open (scheme, host and port): the server only accepts
+state-changing requests (sign-in, saving, deleting — everything but reading) from that origin, as
+protection against forged requests from other sites ([ADR 0026](../adr/0026-csrf-protection-by-origin.md)),
+and it becomes the Enable Banking redirect URL. With a wrong `APP_URL` the app loads but signing in
+and every change fail with "403 forbidden_origin", and the server log says
+`rejected a state-changing request that does not come from <APP_URL origin>` with the origin it
+saw instead (`docker compose logs app`). Typical causes: `http` vs `https`, a missing or extra
+port, a different hostname than the one in the browser's address bar, or a reverse proxy that
+changes or drops the `Origin` header. Fix it in `.env` and run `docker compose up -d`. Requests
+without browser headers (curl, scripts) are not affected.
 
 ### Client IP and `TRUSTED_PROXIES`
 

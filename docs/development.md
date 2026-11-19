@@ -16,7 +16,8 @@ pnpm dev            # server on :3000 (auto-restarts), web on http://localhost:5
 ```
 
 The Vite dev server proxies `/api` to the server (and sends `Origin: http://localhost:3000`, which
-the auth library requires — keep `APP_URL` at that value in development). The first account you
+the server's CSRF check requires — keep `APP_URL` at that value in development; open the app at
+`http://localhost:5173`, the browser's `Sec-Fetch-Site: same-origin` passes the check). The first account you
 create in a fresh development database becomes the instance owner.
 
 ## Commands
