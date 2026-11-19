@@ -5,13 +5,34 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ContainerInfo, DockerOps } from "./docker.ts";
 import type { AppliedMigration, Migration } from "./migrations.ts";
 import type { ReleaseInfo } from "./types.ts";
-import { BusyError, ChannelUnavailableError, Updater, type UpdaterOptions } from "./updater.ts";
+import {
+  BusyError,
+  ChannelUnavailableError,
+  SignatureError,
+  Updater,
+  type UpdaterOptions,
+} from "./updater.ts";
+import type { ImageVerifier, VerifyResult } from "./verify.ts";
 
 const BASE_MIGRATIONS: Migration[] = [{ tag: "0000_init", when: 100, hash: "h0" }];
 const NEW_MIGRATION: Migration = { tag: "0001_next", when: 200, hash: "h1" };
 
 const REPO = "ghcr.io/frdnspnzr/budget-budget";
 const REF = `${REPO}:edge`;
+
+/** The digest reference the fake registry delivers an image under. */
+const digestRef = (id: string) => `${REPO}@sha256:${id.replace("sha256:", "")}`;
+
+/** Says yes unless told otherwise per digest reference, and remembers what it was asked. */
+class FakeVerifier implements ImageVerifier {
+  asked: string[] = [];
+  results = new Map<string, VerifyResult>();
+  fallback: VerifyResult = { ok: true };
+  async verify(imageRef: string) {
+    this.asked.push(imageRef);
+    return this.results.get(imageRef) ?? this.fallback;
+  }
+}
 
 /** A tiny in-memory Docker: images by id, local tags, a registry, an app and an updater. */
 class FakeDocker implements DockerOps {
@@ -29,6 +50,8 @@ class FakeDocker implements DockerOps {
   envFile: string | null = null;
   /** Health states the app goes through after each recreate. */
   healthAfterRecreate = ["starting", "healthy"];
+  /** RepoDigests per image id; images not listed have one derived from their id. */
+  digests = new Map<string, string[]>();
   /** Migrations per image id; images not listed have BASE_MIGRATIONS. */
   migrationsOf = new Map<string, Migration[]>();
   /** drizzle.__drizzle_migrations; recreate() applies the new image's migrations. */
@@ -37,6 +60,8 @@ class FakeDocker implements DockerOps {
   migrationsFail = false;
   #pendingHealth: string[] = [];
   calls: string[] = [];
+  /** Everything that runs code from an image: release info, migration listing, containers. */
+  executed: string[] = [];
 
   async pull() {
     this.calls.push("pull");
@@ -55,10 +80,12 @@ class FakeDocker implements DockerOps {
     this.local.delete(ref);
   }
   async releaseInfo(imageId: string) {
+    this.executed.push(`releaseInfo ${imageId}`);
     const info = this.infos.get(imageId);
     return info ? JSON.stringify(info) : null;
   }
   async migrations(imageId: string) {
+    this.executed.push(`migrations ${imageId}`);
     return JSON.stringify(this.migrationsOf.get(imageId) ?? BASE_MIGRATIONS);
   }
   async appliedMigrations() {
@@ -87,12 +114,15 @@ class FakeDocker implements DockerOps {
     };
   }
   async image(ref: string) {
-    const id = this.local.get(ref) ?? (this.images.has(ref) ? ref : undefined);
-    if (!id) throw new Error(`No such image: ${ref}`);
+    const byDigest = ref.startsWith(`${REPO}@sha256:`) ? `sha256:${ref.split(":").pop()}` : ref;
+    const id = this.local.get(ref) ?? byDigest;
+    if (!this.images.has(id)) throw new Error(`No such image: ${ref}`);
     return {
       id,
       env: { APP_VERSION: this.images.get(id) ?? "?" },
       createdAt: "2026-11-13T00:00:00Z",
+      // What the registry delivered the image under, unless a test says otherwise.
+      repoDigests: this.digests.get(id) ?? [digestRef(id)],
     };
   }
   async dumpDatabase(_service: string, _user: string, _db: string, file: string) {
@@ -101,6 +131,7 @@ class FakeDocker implements DockerOps {
   }
   async recreate() {
     this.calls.push("recreate");
+    this.executed.push("recreate");
     const env = this.envFile ? await readFile(this.envFile, "utf8") : "";
     const ref = /^BUDGET_BUDGET_IMAGE=(.*)$/m.exec(env)?.[1] ?? this.app.imageRef;
     const imageId = this.local.get(ref);
@@ -119,6 +150,7 @@ class FakeDocker implements DockerOps {
   }
   async handOffSelfUpdate(service: string, imageId: string) {
     this.calls.push(`handoff ${service} ${imageId}`);
+    this.executed.push(`handoff ${imageId}`);
   }
 
   /** Publishes a new image under `ref` (default: the app's tag). */
@@ -136,10 +168,12 @@ class FakeDocker implements DockerOps {
 }
 
 let docker: FakeDocker;
+let verifier: FakeVerifier;
 let options: UpdaterOptions;
 
 beforeEach(async () => {
   docker = new FakeDocker();
+  verifier = new FakeVerifier();
   options = {
     appService: "app",
     updaterService: "updater",
@@ -151,6 +185,7 @@ beforeEach(async () => {
     envFile: "/nonexistent/.env",
     keepBackups: 2,
     pull: true,
+    verifier,
     healthTimeoutMs: 60_000,
     pollIntervalMs: 1,
     sleep: async () => {},
@@ -193,6 +228,7 @@ describe("Updater", () => {
     expect(docker.calls).toEqual([
       "pull",
       "dump",
+      `tag ${REF}`,
       "recreate",
       "prune",
       "handoff updater sha256:new",
@@ -233,7 +269,7 @@ describe("Updater", () => {
     );
     expect(status.lastUpdate?.error).toMatch(/restore the backup/);
     expect(docker.app.imageId).toBe("sha256:new");
-    expect(docker.calls).toEqual(["pull", "dump", "recreate"]);
+    expect(docker.calls).toEqual(["pull", "dump", `tag ${REF}`, "recreate"]);
   });
 
   it("does nothing when already up to date", async () => {
@@ -308,7 +344,14 @@ describe("Updater", () => {
     expect(status.lastUpdate).toMatchObject({ ok: false, rolledBack: true });
     expect(status.lastUpdate?.error).toMatch(/Rolled back to main@old/);
     expect(docker.app.imageId).toBe("sha256:old");
-    expect(docker.calls).toEqual(["pull", "dump", "recreate", `tag ${REF}`, "recreate"]);
+    expect(docker.calls).toEqual([
+      "pull",
+      "dump",
+      `tag ${REF}`,
+      "recreate",
+      `tag ${REF}`,
+      "recreate",
+    ]);
   });
 
   it("skips pulling for locally built images", async () => {
@@ -450,5 +493,168 @@ describe("Updater with channels", () => {
     const replacement = new Updater(docker, options);
     await replacement.restore();
     expect(replacement.status().channel).toBe("beta");
+  });
+});
+
+describe("Updater signature verification", () => {
+  const NEW = `sha256:${"b".repeat(64)}`;
+
+  beforeEach(() => {
+    docker.publish(NEW, "main@new");
+  });
+
+  it("installs an image whose signature verifies, checked by digest", async () => {
+    const updater = new Updater(docker, options);
+    await updater.startUpdate();
+
+    expect(updater.status().lastUpdate).toMatchObject({ to: "main@new", ok: true });
+    expect(updater.status().verification).toEqual({ enabled: true, rejected: null });
+    // Only ever asked about the digest, never the tag.
+    expect(verifier.asked.length).toBeGreaterThan(0);
+    expect(new Set(verifier.asked)).toEqual(new Set([digestRef(NEW)]));
+    expect(docker.app.imageId).toBe(NEW);
+  });
+
+  it("verifies before anything runs from the new image", async () => {
+    const order: string[] = [];
+    verifier.verify = async (ref) => {
+      order.push(`verify ${ref}`, `executed so far: ${docker.executed.length}`);
+      return { ok: true };
+    };
+    await new Updater(docker, options).check();
+    expect(order).toEqual([`verify ${digestRef(NEW)}`, "executed so far: 0"]);
+    // Release info and the migration listing ran afterwards, on the verified image.
+    expect(docker.executed).toContain(`migrations ${NEW}`);
+  });
+
+  const refusals: [string, VerifyResult][] = [
+    ["an unsigned image", { ok: false, reason: "no signatures found" }],
+    [
+      "an image signed by another identity",
+      { ok: false, reason: "none of the expected identities matched" },
+    ],
+    ["a verification that fails to run", { ok: false, reason: "Could not run cosign: ENOENT" }],
+  ];
+  for (const [name, result] of refusals) {
+    it(`refuses ${name} and runs nothing from it`, async () => {
+      verifier.fallback = result;
+      const updater = new Updater(docker, options);
+
+      const checked = await updater.check();
+      expect(checked.state).toBe("failed");
+      expect(checked.available).toBeNull();
+      expect(checked.lastError).toMatch(/Update refused: the signature .* could not be verified/);
+      expect(checked.lastError).toContain(result.ok ? "" : result.reason);
+      expect(checked.verification.rejected).toMatchObject({ digest: digestRef(NEW) });
+
+      await updater.startUpdate();
+      expect(updater.status().state).toBe("failed");
+      expect(updater.status().lastUpdate).toBeNull();
+      // No release info, no migration listing, no backup, no container, no hand-off.
+      expect(docker.executed).toEqual([]);
+      expect(docker.calls).not.toContain("dump");
+      expect(docker.app.imageId).toBe("sha256:old");
+    });
+  }
+
+  it("treats a verifier that throws as a refusal", async () => {
+    verifier.verify = async () => {
+      throw new Error("boom");
+    };
+    const status = await new Updater(docker, options).check();
+    expect(status.state).toBe("failed");
+    expect(status.lastError).toContain("boom");
+    expect(docker.executed).toEqual([]);
+  });
+
+  it("puts the local tag back on the running image so compose can't start the refused one", async () => {
+    verifier.fallback = { ok: false, reason: "no signatures found" };
+    await new Updater(docker, options).check();
+    expect(docker.local.get(REF)).toBe("sha256:old");
+  });
+
+  it("refuses an image the registry gave no digest for", async () => {
+    docker.digests.set(NEW, []);
+    const status = await new Updater(docker, options).check();
+    expect(status.state).toBe("failed");
+    expect(status.lastError).toMatch(/no digest/);
+    expect(verifier.asked).toEqual([]);
+    expect(docker.executed).toEqual([]);
+  });
+
+  it("ignores digests from another repository", async () => {
+    docker.digests.set(NEW, [`ghcr.io/someone/else@sha256:${"b".repeat(64)}`]);
+    const status = await new Updater(docker, options).check();
+    expect(status.state).toBe("failed");
+    expect(verifier.asked).toEqual([]);
+  });
+
+  it("refuses a verified digest that is not the pulled image", async () => {
+    // The signed digest resolves to some other local image.
+    const other = `sha256:${"c".repeat(64)}`;
+    docker.digests.set(NEW, [digestRef(other)]);
+    docker.images.set(other, "main@other");
+    const status = await new Updater(docker, options).check();
+    expect(status.state).toBe("failed");
+    expect(status.lastError).toMatch(/not the image that was pulled/);
+    expect(docker.executed).toEqual([]);
+  });
+
+  it("accepts the image if one of its digests verifies", async () => {
+    const unsigned = `${REPO}@sha256:${"d".repeat(64)}`;
+    docker.digests.set(NEW, [unsigned, digestRef(NEW)]);
+    verifier.results.set(unsigned, { ok: false, reason: "no signatures found" });
+    const status = await new Updater(docker, options).check();
+    expect(status.state).toBe("idle");
+    expect(status.available?.version).toBe("main@new");
+  });
+
+  it("clears the refusal once a verified image comes along", async () => {
+    verifier.fallback = { ok: false, reason: "no signatures found" };
+    const updater = new Updater(docker, options);
+    await updater.check();
+    expect(updater.status().verification.rejected).not.toBeNull();
+
+    verifier.fallback = { ok: true };
+    const status = await updater.check();
+    expect(status.state).toBe("idle");
+    expect(status.verification.rejected).toBeNull();
+  });
+
+  it("does not verify when the registry has nothing new", async () => {
+    docker.remote.set(REF, "sha256:old");
+    await new Updater(docker, options).check();
+    expect(verifier.asked).toEqual([]);
+  });
+
+  it("verifies the channel's image too, before pinning it", async () => {
+    const envFile = join(options.dataDir, "project.env");
+    await writeFile(envFile, "APP_URL=http://localhost\n");
+    docker.envFile = envFile;
+    docker.infos.set("sha256:old", info("main@c2", "sha-c2", ["c2", "c1", "c0"]));
+    docker.publish(NEW, "main@c3", REF, info("main@c3", "sha-c3", ["c3", "c2", "c1"]));
+    verifier.fallback = { ok: false, reason: "no signatures found" };
+    const updater = new Updater(docker, { ...options, envFile });
+
+    await updater.startUpdate();
+    expect(updater.status().state).toBe("failed");
+    expect(await readFile(envFile, "utf8")).toBe("APP_URL=http://localhost\n");
+    expect(docker.calls.some((call) => call.startsWith(`tag ${REPO}:sha-`))).toBe(false);
+    expect(docker.executed).toEqual([]);
+  });
+
+  it("can be switched off, and says so", async () => {
+    verifier.fallback = { ok: false, reason: "no signatures found" };
+    const updater = new Updater(docker, { ...options, verifier: null });
+    const status = await updater.check();
+    expect(status.state).toBe("idle");
+    expect(status.available?.version).toBe("main@new");
+    expect(status.verification).toEqual({ enabled: false, rejected: null });
+    expect(status.log.join("\n")).toContain("Signature verification is switched off");
+    expect(verifier.asked).toEqual([]);
+  });
+
+  it("explains a refusal", () => {
+    expect(new SignatureError("x").message).toMatch(/Nothing was run from it/);
   });
 });

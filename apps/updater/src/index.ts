@@ -11,5 +11,6 @@ export type {
   UpdateRecord,
   UpdaterState,
   UpdaterStatus,
+  VerificationStatus,
 } from "./types.ts";
 export { CHANNELS } from "./types.ts";

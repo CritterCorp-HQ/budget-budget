@@ -15,7 +15,9 @@
 ```
 
 Next to it runs the **updater** — the same image with another command — which can update the app
-from the admin page ([ADR 0009](adr/0009-updates-via-updater-sidecar.md)).
+from the admin page ([ADR 0009](adr/0009-updates-via-updater-sidecar.md)). Images are signed by CI,
+and the updater refuses and never runs one that isn't
+([ADR 0025](adr/0025-signed-images-and-verified-updates.md)).
 
 One image, one app process by default ([ADR 0006](adr/0006-single-process-api-and-importer.md)): it
 serves the web app, the JSON API, and runs the import scheduler. PostgreSQL is the only other
@@ -55,6 +57,7 @@ apps/
     src/
       updater.ts     check / update state machine (backup → recreate → health → self-update)
       docker.ts      Docker and Compose commands, project discovery via Compose labels
+      verify.ts      signature policy and the cosign verifier (also run by CI after signing)
       server.ts      internal HTTP API, bearer token derived from APP_SECRET
   web/               React SPA (Vite, TanStack Router + Query, Mantine) — ADR 0008
 packages/
@@ -68,6 +71,8 @@ docs/                you are here
   tested exhaustively and reused by the web app (e.g. optimistic updates).
 - `apps/web` talks to the server only via HTTP. It imports the server's **types** (`Api`) for a
   typed client, never runtime code.
+- The updater runs nothing from a pulled image before `verify.ts` has accepted its digest
+  (`Updater.#verifySignature`); the verifier is injected and faked in tests.
 - The server only talks to the updater over HTTP (`system/updater-client.ts`) and imports its
   types and token derivation; it never touches Docker.
 - Integrations (`integrations/*`) know nothing about the database. The importer orchestrates:

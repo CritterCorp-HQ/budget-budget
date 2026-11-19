@@ -64,6 +64,14 @@ export const de = {
         blockedBody:
           "Die Datenbank lässt sich nicht sicher auf diese Version migrieren. Das Update wird deshalb nicht ausgeführt, deine Version bleibt unverändert.",
       },
+      verification: {
+        rejectedTitle: "Update abgelehnt: Das Image ist nicht von diesem Projekt signiert",
+        rejectedBody:
+          "Das neueste Image dieses Kanals hat keine gültige Signatur des Release-Workflows dieses Repositorys. Es wurde weder ausgeführt noch installiert, deine Version bleibt unverändert.",
+        offTitle: "Signaturprüfung ist ausgeschaltet",
+        offBody:
+          "Der Updater installiert alles, was er herunterlädt. Das ist für Forks und selbst gebaute Images gedacht; sonst <code>UPDATER_VERIFY=false</code> aus der <code>.env</code> entfernen.",
+      },
       backup: "Backup <code>{{file}}</code>",
       log: "Protokoll",
       channel: {

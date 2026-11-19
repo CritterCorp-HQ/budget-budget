@@ -63,6 +63,14 @@ export const en: Translation = {
         blockedBody:
           "The database can't be migrated safely to this version, so the update won't run and your version stays as it is.",
       },
+      verification: {
+        rejectedTitle: "Update refused: the image isn't signed by this project",
+        rejectedBody:
+          "The newest image of this channel has no valid signature from the release workflow of this repository, so it was neither run nor installed. Your version stays as it is.",
+        offTitle: "Signature check is switched off",
+        offBody:
+          "The updater installs whatever it pulls. This is meant for forks and locally built images; remove <code>UPDATER_VERIFY=false</code> from <code>.env</code> otherwise.",
+      },
       backup: "Backup <code>{{file}}</code>",
       log: "Log",
       channel: {

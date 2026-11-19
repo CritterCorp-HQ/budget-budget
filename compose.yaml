@@ -54,6 +54,9 @@ services:
       APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
       PORT: "8080"
       UPDATER_PULL: ${UPDATER_PULL:-true}
+      # Pulled images must carry a signature from this project's release workflow (docs/adr/0025-...).
+      # "false" only for forks and locally built images.
+      UPDATER_VERIFY: ${UPDATER_VERIFY:-true}
       UPDATE_CHECK_INTERVAL_MINUTES: ${UPDATE_CHECK_INTERVAL_MINUTES:-60}
       KEEP_BACKUPS: ${KEEP_BACKUPS:-14}
     volumes:

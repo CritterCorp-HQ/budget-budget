@@ -1,0 +1,52 @@
+# Keeps the pins moving (ADR 0025): Actions are pinned by commit SHA and base images by digest, and
+# both rot unless something proposes the next version. Every update is a pull request that goes
+# through CI (including the end-to-end update test) and is reviewed like any other change.
+#
+# Cooldown: a release that was published just now is not proposed for a week, so a compromised
+# release (tj-actions/changed-files, 2025) is more likely to be spotted and pulled before it gets
+# here. Security updates ignore the cooldown.
+version: 2
+
+updates:
+  # Third-party Actions in .github/workflows, pinned by SHA with the version as a comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    labels: ["type: chore", "topic: ops", "skip-changelog"]
+    commit-message:
+      prefix: "CI"
+    groups:
+      actions:
+        update-types: [minor, patch]
+
+  # Dockerfile base images (node, docker CLI, cosign), pinned by digest.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    labels: ["type: chore", "topic: ops", "skip-changelog"]
+    commit-message:
+      prefix: "Docker"
+    groups:
+      base-images:
+        update-types: [minor, patch]
+
+  # npm packages of all workspaces (one pnpm lockfile at the root).
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels: ["type: chore", "skip-changelog"]
+    commit-message:
+      prefix: "Deps"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]

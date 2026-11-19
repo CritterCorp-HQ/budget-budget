@@ -118,6 +118,15 @@ differently than described is written into the issue or the pull request.
   importer. It was not exercised against a live database when written (no Docker in the
   environment); on first use run `pnpm db:up && pnpm dev`, link a connection and check the
   `bank-sync` jobs and schedule in the `pgboss` schema (`select * from pgboss.schedule`).
+- **Supply chain** ([ADR 0025](adr/0025-signed-images-and-verified-updates.md)): every `uses:` in a
+  workflow is pinned by full commit SHA with the version as a comment, every `FROM` in the
+  `Dockerfile` by digest (Dependabot moves both; `apps/updater/src/supply-chain.test.ts` fails on
+  anything else), and workflows start from `permissions: contents: read`: only the job that
+  pushes and signs images gets `packages: write` and `id-token: write`. Resolve a tag to its
+  **commit** (annotated tags!) before pinning, see
+  [releasing.md](operations/releasing.md#pinned-dependencies-and-dependabot). Anything the
+  updater runs or installs from a pulled image must come after the signature check. Tests inject a
+  fake `ImageVerifier`; the real policy and cosign only run in CI on `main`.
 - **Docs** are updated in the same change as the behaviour they describe. Hard-to-reverse
   decisions get an ADR in `docs/adr/`.
 - **UI language**: German first, English second. No hard-coded UI strings: add the key to

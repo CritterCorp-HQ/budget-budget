@@ -18,6 +18,8 @@ POSTGRES_PASSWORD=e2e
 BUDGET_BUDGET_IMAGE=budget-budget:e2e
 PUBLISH=3000
 UPDATER_PULL=false
+# The images are built locally and have no signature; the last step switches verification on.
+UPDATER_VERIFY=false
 UPDATE_CHECK_INTERVAL_MINUTES=0
 DOCKER_CONFIG_DIR=$work/docker-config
 ENV
@@ -144,5 +146,24 @@ wait_for "update refused" \
 api GET /health | grep -q '"version":"e2e-v3"'
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
 echo "✓ blocked update changed nothing"
+
+# Signature verification (ADR 0025) is on unless switched off: an image that has no registry
+# digest and signature, like every local image here, is refused before anything runs from it.
+# (The signature itself can only be checked against real images; unit tests cover the policy.)
+grep -v '^UPDATER_VERIFY=' .env > .env.next
+echo 'UPDATER_VERIFY=true' >> .env.next
+mv .env.next .env
+docker compose up --detach --wait updater
+wait_for "updater is back with verification on" \
+  "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.kind == \"ok\" and .updater.status.verification.enabled == true'"
+api POST /admin/system/check |
+  jq -e '.updater.status | .state == "failed" and .available == null and (.verification.rejected.reason | test("digest")) and (.lastError | test("signature"))' > /dev/null
+echo "✓ unverifiable image refused"
+api POST /admin/system/update > /dev/null
+wait_for "update refused" \
+  "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.state == \"failed\" and .updater.status.lastUpdate.to == \"e2e-v3\"'"
+api GET /health | grep -q '"version":"e2e-v3"'
+grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
+echo "✓ refused update changed nothing"
 
 docker compose down --volumes

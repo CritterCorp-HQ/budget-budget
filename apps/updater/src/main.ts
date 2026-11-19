@@ -4,6 +4,7 @@ import { exec } from "./exec.ts";
 import { createUpdaterServer } from "./server.ts";
 import { deriveUpdaterToken } from "./token.ts";
 import { Updater } from "./updater.ts";
+import { CosignVerifier } from "./verify.ts";
 
 const env = process.env;
 const appSecret = env.APP_SECRET;
@@ -22,6 +23,8 @@ const updater = new Updater(new DockerCli(exec, { projectMount }), {
   envFile: join(projectMount, ".env"),
   keepBackups: Number(env.KEEP_BACKUPS ?? 14),
   pull: env.UPDATER_PULL !== "false",
+  // On unless explicitly switched off, which is for forks and locally built images (ADR 0025).
+  verifier: env.UPDATER_VERIFY === "false" ? null : new CosignVerifier(exec),
   healthTimeoutMs: Number(env.HEALTH_TIMEOUT_SECONDS ?? 180) * 1000,
   pollIntervalMs: 2000,
 });

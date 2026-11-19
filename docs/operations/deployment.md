@@ -20,6 +20,9 @@ Built by GitHub Actions ([`ci.yml`](../../.github/workflows/ci.yml)) for `linux/
 Releases are cut by hand ([releasing.md](releasing.md), [ADR 0018](../adr/0018-release-channels.md)).
 The UI and `/api/health` show the running version (`v1.2.3` or `main@<commit>`).
 
+Every image is **signed** by CI ([signed images](#signed-images)); the updater only installs
+signed ones.
+
 The repository is private, so the images are too. Log in on the server once:
 
 ```sh
@@ -138,7 +141,8 @@ The updater checks hourly, or when you click **Nach Updates suchen**. For an ava
 the page lists the release notes of every release between your version and the new one. On
 Dev, it lists the commits instead. **Jetzt aktualisieren**:
 
-1. pulls the image of the chosen channel,
+1. pulls the image of the chosen channel and **verifies its signature**
+   ([below](#signed-images)); an image that fails is refused and nothing runs from it,
 2. dumps the database to `data/backups/budget-<timestamp>-before-<version>.sql.gz` (keeps the
    newest `KEEP_BACKUPS`, default 14),
 3. pins the new version in `.env` (`BUDGET_BUDGET_IMAGE=…:1.2.3` or `…:sha-<commit>`),
@@ -158,6 +162,36 @@ The page reloads itself once the new version answers.
   unchanged, the updater starts the previous version again. That is the case when a migration
   fails, because the migrations run in one transaction. If migrations already went through,
   the update is marked as failed with its log, and the backup is the way back (below).
+
+#### Signed images
+
+Requirement: only images built by this repository's release workflow can be installed
+([ADR 0025](../adr/0025-signed-images-and-verified-updates.md)). The updater ships
+[cosign](https://github.com/sigstore/cosign) and, after every pull and **before anything is run
+from the new image** (even the hourly check starts a short-lived container of it), checks that the
+image's digest carries a keyless signature from `ci.yml` (or `release.yml`) of
+`Frdnspnzr/budget-budget` on `main` or a release tag, issued for GitHub's OIDC token. Without it,
+the update is refused: the System page shows a red message with the reason, nothing is backed up,
+changed or restarted, and the local tag goes back to the running image.
+
+- **What it needs:** outbound HTTPS to the registry and to Sigstore's TUF repository
+  (`tuf-repo-cdn.sigstore.dev`), and the same registry login as for pulling. If either isn't
+  reachable the check fails and updates are refused until it is, and the page says so. Nothing
+  needs configuring, the policy is part of the updater.
+- **Forks and self-built images:** `UPDATER_VERIFY=false` in `.env` (then
+  `docker compose up -d`) turns the check off; the page shows a warning. Locally built images
+  need `UPDATER_PULL=false` anyway.
+- **Updating an older installation.** An updater from before this check can't verify anything. It
+  updates as it always did and **trusts the registry for that one update**; the version it
+  installs verifies everything after. Nothing has to be changed in `compose.yaml` or `.env`. To
+  verify that first update yourself, run the
+  [`cosign verify` command](releasing.md#verifying-an-image-by-hand) on the new image first.
+  Until a signed release exists, Stable and Beta installations of a verifying updater see
+  "Update refused" for the old, unsigned releases; the Dev channel is signed from the first build.
+- **`update.sh`** runs the same check with the cosign of the running updater container, before
+  the app is touched, and puts the image tags back if it fails. Skipped for images that weren't
+  pulled from a registry, and while the running updater predates the check.
+  `SKIP_VERIFY=true ./update.sh` skips it on purpose.
 
 #### Update channels
 
@@ -194,7 +228,7 @@ must be the `.docker` directory of the user who ran `docker login ghcr.io`.
 ./update.sh
 ```
 
-Same steps for all services (including `db` image updates within PostgreSQL 18), backups in
+Same steps (including the [signature check](#signed-images)) for all services (including `db` image updates within PostgreSQL 18), backups in
 `data/backups/` as well. It runs the image that `.env` names. Once the admin page has pinned a
 version there, that is exactly that version, so it does not move to newer releases. To change the
 version from the command line, set `BUDGET_BUDGET_IMAGE` (a pinned tag, or a moving one like
@@ -231,6 +265,7 @@ docker compose up -d
 | `UPDATE_CHECK_INTERVAL_MINUTES` | no (Compose)          | `60`                     | How often the updater looks for new images (`0` = only on request)                                                                                                                                                                                                                 |
 | `KEEP_BACKUPS`                  | no (Compose)          | `14`                     | Database backups kept by the updater                                                                                                                                                                                                                                               |
 | `UPDATER_PULL`                  | no (Compose)          | `true`                   | `false` for locally built images that aren't in a registry                                                                                                                                                                                                                         |
+| `UPDATER_VERIFY`                | no (Compose)          | `true`                   | `false` turns off the [signature check](#signed-images) of pulled images, for forks and your own builds ([ADR 0025](../adr/0025-signed-images-and-verified-updates.md)); older `compose.yaml` files need the `UPDATER_VERIFY: ${UPDATER_VERIFY:-true}` line added (without it the default applies) |
 | `UPDATER_URL`                   | no                    | —                        | Internal URL of the updater; enables updates from the admin page                                                                                                                                                                                                                   |
 | `DATABASE_URL`                  | yes (without Compose) | —                        | PostgreSQL connection string                                                                                                                                                                                                                                                       |
 | `PORT`                          | no                    | `3000`                   | HTTP port inside the container                                                                                                                                                                                                                                                     |
@@ -307,7 +342,7 @@ Keep `APP_SECRET` with the backups — without it, stored bank credentials can't
 
 ```sh
 docker build -t budget-budget:local --build-arg APP_VERSION=local .
-# in .env: BUDGET_BUDGET_IMAGE=budget-budget:local and UPDATER_PULL=false
+# in .env: BUDGET_BUDGET_IMAGE=budget-budget:local, UPDATER_PULL=false and UPDATER_VERIFY=false
 docker compose up -d
 ```
 
