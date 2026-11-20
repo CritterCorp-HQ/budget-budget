@@ -163,8 +163,7 @@ Notation: `start(c, m) = available(c, m − 1)` is the balance a category enters
   - Spending from the pot is its purpose, so progress counts **available plus what was spent in
     m** (net negative activity) against the level: assigning X and paying X out still shows a
     full bar. If the level was reached and available is exactly 0 again, the target is _used_
-    (`used: true`): done, nothing more to do this month. The UI shows it as a full dark-green bar
-    labelled "Ziel erreicht und diesen Monat nicht mehr relevant".
+    (`used: true`): done, nothing more to do this month. The UI shows it as the full bar faded to 30 % opacity, without extra text, so it stops drawing the eye.
 
 For all types:
 

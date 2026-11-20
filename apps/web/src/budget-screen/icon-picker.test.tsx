@@ -65,24 +65,4 @@ describe("TargetIndicator", () => {
     expect(screen.getByText("benötigt: 50,00 €")).toBeTruthy();
     expect(screen.getByRole("progressbar")).toBeTruthy();
   });
-
-  it("marks a refill target that was reached and spent again", () => {
-    wrap(
-      <TargetIndicator
-        target={{
-          type: "refill",
-          amount: 20000,
-          unit: "months",
-          count: 1,
-          due: "2026-11-01",
-          needed: 0,
-          progress: 1,
-          funded: true,
-          used: true,
-        }}
-        money="0,00 €"
-      />,
-    );
-    expect(screen.getByText("Ziel erreicht und diesen Monat nicht mehr relevant")).toBeTruthy();
-  });
 });
