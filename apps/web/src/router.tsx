@@ -13,12 +13,14 @@ import {
 import {
   IconCheck,
   IconChevronRight,
+  IconLayoutList,
   IconLogout,
   IconPlus,
   IconSettings,
   IconShieldLock,
   IconUser,
   IconUsers,
+  IconWallet,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -194,7 +196,10 @@ function AppLayout() {
                   <Menu.Label>{t("shell.loggedInAs", { name: user.name })}</Menu.Label>
                   <Menu.Sub>
                     <Menu.Sub.Target>
-                      <Menu.Sub.Item rightSection={<IconChevronRight size={14} />}>
+                      <Menu.Sub.Item
+                        leftSection={<IconWallet size={14} />}
+                        rightSection={<IconChevronRight size={14} />}
+                      >
                         {t("shell.budget")}
                       </Menu.Sub.Item>
                     </Menu.Sub.Target>
@@ -221,7 +226,11 @@ function AppLayout() {
                   </Menu.Sub>
                   <LanguageSubMenu />
                   <Menu.Divider />
-                  <Menu.Item component={Link} to="/budgets">
+                  <Menu.Item
+                    component={Link}
+                    to="/budgets"
+                    leftSection={<IconLayoutList size={14} />}
+                  >
                     {t("shell.allBudgets")}
                   </Menu.Item>
                   <Menu.Item
