@@ -801,7 +801,6 @@ export const de = {
     invalidCount: "Ungültige Anzahl",
     invalidDate: "Ungültiges Datum",
     needed: "benötigt: {{amount}}",
-    used: "Ziel erreicht und diesen Monat nicht mehr relevant",
     summary: {
       balance: "{{amount}}",
       balanceByDate: "{{amount}} bis {{month}}",

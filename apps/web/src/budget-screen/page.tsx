@@ -286,7 +286,7 @@ export function BudgetOverviewPage() {
             <Text size="sm" c="dimmed">
               {t("budgetScreen.readyToAssign")}
             </Text>
-            <Text fz={32} fw={700} lh={1.1} c={ready < 0 ? "red" : "teal"}>
+            <Text fz={32} fw={700} lh={1.1} c={ready < 0 ? "red" : "green"}>
               {money(ready)}
             </Text>
           </div>

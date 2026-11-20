@@ -796,7 +796,6 @@ export const en: Translation = {
     invalidCount: "Invalid number",
     invalidDate: "Invalid date",
     needed: "needed: {{amount}}",
-    used: "Target reached and no longer relevant this month",
     summary: {
       balance: "{{amount}}",
       balanceByDate: "{{amount}} by {{month}}",
