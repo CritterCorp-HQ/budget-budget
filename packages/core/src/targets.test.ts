@@ -14,6 +14,7 @@ const inputs = (partial: Partial<TargetInputs> = {}): TargetInputs => ({
   available: 0,
   start: 0,
   assigned: 0,
+  activity: 0,
   assignedSincePeriodStart: 0,
   ...partial,
 });
@@ -283,6 +284,26 @@ describe("refill", () => {
   it("shows the balance as progress", () => {
     expect(targetProgress(monthly, inputs({ available: 12500 }), m("2026-11"))).toBe(0.25);
     expect(targetProgress(monthly, inputs({ available: -12500 }), m("2026-11"))).toBe(0);
+  });
+  it("counts what was spent as progress, so spending doesn't undo it", () => {
+    const spent = inputs({ start: 0, assigned: 50000, activity: -30000, available: 20000 });
+    expect(targetProgress(monthly, spent, m("2026-11"))).toBe(1);
+    expect(targetStatus(monthly, spent, m("2026-11"))).toMatchObject({ funded: true, used: false });
+    const partly = inputs({ assigned: 25000, activity: -5000, available: 20000 });
+    expect(targetProgress(monthly, partly, m("2026-11"))).toBe(0.5);
+  });
+  it("is used when reached and everything is spent again", () => {
+    const empty = inputs({ assigned: 50000, activity: -50000, available: 0 });
+    expect(targetStatus(monthly, empty, m("2026-11"))).toMatchObject({
+      progress: 1,
+      funded: true,
+      used: true,
+    });
+    // Nothing assigned and nothing spent is just unfunded, not used.
+    expect(targetStatus(monthly, inputs(), m("2026-11")).used).toBe(false);
+    // Not reached: spent 30 of 50 with 20 assigned is overspent, not used.
+    const short = inputs({ assigned: 20000, activity: -20000, available: 0 });
+    expect(targetStatus(monthly, short, m("2026-11")).used).toBe(false);
   });
   it("is funded when nothing is needed", () => {
     expect(targetStatus(monthly, inputs({ start: 50000 }), m("2026-11")).funded).toBe(true);

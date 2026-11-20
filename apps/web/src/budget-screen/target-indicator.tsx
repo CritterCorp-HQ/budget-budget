@@ -16,9 +16,14 @@ export function TargetIndicator({ target, money }: { target: TargetView; money: 
           mt={2}
           radius="xl"
           value={target.progress * 100}
-          color={target.funded ? "teal" : "blue"}
+          color={target.used ? "teal.9" : target.funded ? "teal" : "blue"}
           aria-label={t("targets.progress", { percent: Math.round(target.progress * 100) })}
         />
+      )}
+      {target.used && (
+        <Text size="xs" c="dimmed">
+          {t("targets.used")}
+        </Text>
       )}
       {target.needed > 0 && (
         <Text size="xs" c="dimmed">

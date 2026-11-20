@@ -50,6 +50,8 @@ export interface TargetInputs {
   start: MinorUnits;
   /** Assigned in m. */
   assigned: MinorUnits;
+  /** Net movement of transactions in m (negative: spent). */
+  activity: MinorUnits;
   /**
    * Set aside over longer periods only: assigned in the months strictly after
    * {@link assignedWindowStart} and before m (the current period so far).
@@ -63,6 +65,11 @@ export interface TargetStatus {
   progress: number | null;
   /** Nothing more needs to be assigned (balance: the balance is reached). */
   funded: boolean;
+  /**
+   * A refill target was reached in m and everything has been spent again (available is exactly
+   * 0): done and no longer relevant this month.
+   */
+  used: boolean;
 }
 
 const monthOf = (date: string): MonthKey => date.slice(0, 7) as MonthKey;
@@ -70,6 +77,8 @@ const monthIndex = (month: string) =>
   Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
 /** Months from `a` to `b` (negative when `b` is earlier). */
 const monthsBetween = (a: string, b: string) => monthIndex(b) - monthIndex(a);
+/** What left the category in m; refunds don't count against it. */
+const spentIn = (i: TargetInputs) => Math.max(0, -i.activity);
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
 const lastDayOf = (month: MonthKey) => addDays(`${addMonths(month, 1)}-01`, -1);
@@ -167,9 +176,11 @@ export function targetProgress(
     case "balance_by_date":
       return clamp01(i.available / t.amount);
     case "refill": {
-      if (t.unit !== "weeks") return clamp01(i.available / t.amount);
+      // Spending from the pot is what it is for, so it counts as funded: available plus spent.
+      const funded = i.available + spentIn(i);
+      if (t.unit !== "weeks") return clamp01(funded / t.amount);
       const dates = dueDatesIn(t, month);
-      return dates > 0 ? clamp01(i.available / (t.amount * dates)) : null;
+      return dates > 0 ? clamp01(funded / (t.amount * dates)) : null;
     }
     case "set_aside": {
       if (t.unit === "weeks") {
@@ -184,9 +195,11 @@ export function targetProgress(
 
 export function targetStatus(t: TargetDefinition, i: TargetInputs, month: MonthKey): TargetStatus {
   const needed = targetNeeded(t, i, month);
+  const progress = targetProgress(t, i, month);
   return {
     needed,
-    progress: targetProgress(t, i, month),
+    progress,
     funded: t.type === "balance" ? i.available >= t.amount : needed === 0,
+    used: t.type === "refill" && progress === 1 && i.available === 0 && spentIn(i) > 0,
   };
 }
