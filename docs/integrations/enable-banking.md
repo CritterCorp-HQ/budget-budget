@@ -131,7 +131,11 @@ URLs (e.g. `http://192.168.x.x`) in production._ (The owner's installation uses 
 PSD2 consents expire (typically 90–180 days, bank-specific). Re-authorizing must be a one-click
 affair in the UI:
 
-- Each connection shows its status and "access valid until" with days remaining.
+- The connection list is one compact row per connection: bank, its bank accounts, the Budget
+  Budget account each is mapped to, last import and the days of access left (or the status when
+  it is not active), with a **Renew** button right in the row. Clicking the row unfolds the
+  configuration (mapping, import cut-off, schedule, Healthchecks, sync now, remove) and the last
+  three import runs; the full log (latest 20 runs) opens in a dialog from there.
 - From 14 days before expiry, a banner on the budget screen says which bank needs attention, with
   a **Renew access** button.
 - After expiry (or when the bank revokes consent and the API answers with an auth error), the
