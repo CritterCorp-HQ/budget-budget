@@ -47,7 +47,7 @@ doesn't tempt anyone to treat targets as money.
     migration 0012 relaxes the check constraint). The category has to hold `amount` for every
     refill date of the month, counted like the due dates of a weekly set-aside, so
     `needed = amount × dates − start` (a month without a date needs nothing); progress is
-    `available ÷ (amount × dates)`, null without a date.
+    `(available + spent) ÷ (amount × dates)`, null without a date.
   - **Amendment: yearly refill.** Refill also takes `years` (migration 0016 relaxes the check
     constraint again): a period of 12 × `count` months, anchored like the monthly one (stored as
     the first of a month); `needed = amount − start` in the first month of each period.

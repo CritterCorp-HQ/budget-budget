@@ -134,6 +134,7 @@ export async function withTargets(
           available: row.available,
           start: row.available - row.assigned - row.activity,
           assigned: row.assigned,
+          activity: row.activity,
           assignedSincePeriodStart: since,
         },
         month,

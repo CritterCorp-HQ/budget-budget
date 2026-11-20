@@ -158,8 +158,13 @@ Notation: `start(c, m) = available(c, m − 1)` is the balance a category enters
     nothing. A yearly refill is a monthly one with a period of 12 × N months.
   - Weeks: the category must hold X for every refill date (D, D ± N weeks, …) in m, so
     `needed = X × refill dates in m − start` (counted like the due dates of a weekly set-aside;
-    a month without a refill date needs nothing). Progress is `available ÷ (X × refill dates)`.
+    a month without a refill date needs nothing). Progress is `(available + spent) ÷ (X × refill dates)`.
   - A negative `start` (overspending) raises the need in both variants.
+  - Spending from the pot is its purpose, so progress counts **available plus what was spent in
+    m** (net negative activity) against the level: assigning X and paying X out still shows a
+    full bar. If the level was reached and available is exactly 0 again, the target is _used_
+    (`used: true`): done, nothing more to do this month. The UI shows it as a full dark-green bar
+    labelled "Ziel erreicht und diesen Monat nicht mehr relevant".
 
 For all types:
 
@@ -180,7 +185,7 @@ Details the rules leave open ([ADR 0015](../adr/0015-category-targets.md)):
 **Storage.** `category_targets` holds one current definition per category, no history: changing a
 target recomputes `needed` for past months too (advisory only, nothing moves). Computation is
 `packages/core/src/targets.ts`; the month summary contains per category `target` (the definition
-plus `needed`, `progress` 0..1 or null, `funded`) or `null`, and `neededTotal` for the month.
+plus `needed`, `progress` 0..1 or null, `funded`, `used`) or `null`, and `neededTotal` for the month.
 
 | Route                                  | What it does                                                                                                                                                                                                                                                                                            |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
