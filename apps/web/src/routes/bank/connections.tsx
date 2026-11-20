@@ -1,9 +1,9 @@
 import {
+  ActionIcon,
   Alert,
   Avatar,
   Badge,
   Button,
-  Card,
   Group,
   Loader,
   Modal,
@@ -14,9 +14,11 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
   UnstyledButton,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
+import { IconAlertTriangle, IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -126,15 +128,13 @@ export function ConnectionsSection() {
       {connections.data?.connections.length === 0 && (
         <Text c="dimmed">{t("bankConnections.empty")}</Text>
       )}
-      {connections.data?.connections.map((connection) => (
-        <ConnectionCard
-          key={connection.id}
-          connection={connection}
-          all={connections.data.connections}
+      {connections.data && connections.data.connections.length > 0 && (
+        <ConnectionList
+          connections={connections.data.connections}
           editable={editable}
-          highlighted={callback.connection === connection.id}
+          highlighted={callback.connection}
         />
-      ))}
+      )}
       <LinkModal opened={linkOpen} onClose={link.close} />
     </Stack>
   );
@@ -216,7 +216,55 @@ const statusColor: Record<string, string> = {
   error: "red",
 };
 
-function ConnectionCard({
+/** From this many days before expiry the access counts as expiring (as the budget screen banner). */
+const EXPIRING_DAYS = 14;
+
+/** The connections as a compact table: one row each, the configuration unfolds below it. */
+function ConnectionList({
+  connections,
+  editable,
+  highlighted,
+}: {
+  connections: BankConnection[];
+  editable: boolean;
+  highlighted: string | null;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Table.ScrollContainer minWidth={760}>
+      <Table verticalSpacing="xs">
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th w={40} />
+            <Table.Th>{t("bankConnections.bank")}</Table.Th>
+            <Table.Th>{t("bankConnections.bankAccount")}</Table.Th>
+            <Table.Th>{t("bankConnections.mapTo")}</Table.Th>
+            <Table.Th>{t("bankConnections.lastImport")}</Table.Th>
+            <Table.Th>{t("bankConnections.validity")}</Table.Th>
+            {editable && <Table.Th />}
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {connections.map((connection) => (
+            <ConnectionRow
+              key={connection.id}
+              connection={connection}
+              all={connections}
+              editable={editable}
+              highlighted={highlighted === connection.id}
+            />
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
+  );
+}
+
+/** "DE89 … 3000" or the account name for the compact row. */
+const shortIban = (iban: string | null) =>
+  iban && iban.length > 8 ? `${iban.slice(0, 4)} … ${iban.slice(-4)}` : iban;
+
+function ConnectionRow({
   connection,
   all,
   editable,
@@ -231,6 +279,162 @@ function ConnectionCard({
   const { date, dateTime } = useFormat();
   const budgetId = useBudgetId();
   const reauthorize = useReauthorize(budgetId);
+  // A connection that just came back from the bank opens: its accounts need mapping.
+  const [open, setOpen] = useState(highlighted);
+  const active = connection.status === "active";
+  const expiring = active && (connection.daysRemaining ?? Infinity) <= EXPIRING_DAYS;
+  const accounts = connection.bankAccounts;
+  const columns = editable ? 7 : 6;
+
+  return (
+    <>
+      <Table.Tr
+        id={`bank-connection-${connection.id}`}
+        onClick={() => setOpen((o) => !o)}
+        style={{ cursor: "pointer", verticalAlign: "top" }}
+        {...(open && { bg: "var(--mantine-color-default-hover)" })}
+      >
+        <Table.Td>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            aria-expanded={open}
+            aria-label={t(open ? "bankConnections.hideDetails" : "bankConnections.showDetails", {
+              bank: connection.aspspName,
+            })}
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen((o) => !o);
+            }}
+          >
+            {open ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+          </ActionIcon>
+        </Table.Td>
+        <Table.Td>
+          <Text size="sm" fw={500}>
+            {connection.aspspName}
+          </Text>
+        </Table.Td>
+        <Table.Td>
+          {accounts.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              –
+            </Text>
+          ) : (
+            <Stack gap={2}>
+              {accounts.map((b) => (
+                <Text
+                  key={b.id}
+                  size="sm"
+                  truncate
+                  maw={220}
+                  {...(b.vanishedAt && { c: "dimmed" })}
+                  {...(b.iban && { title: b.iban })}
+                >
+                  {b.name ?? shortIban(b.iban)}
+                  {b.name && b.iban && (
+                    <Text span size="xs" c="dimmed" ff="monospace">
+                      {" "}
+                      {b.iban.slice(-4)}
+                    </Text>
+                  )}
+                </Text>
+              ))}
+            </Stack>
+          )}
+        </Table.Td>
+        <Table.Td>
+          <Stack gap={2}>
+            {accounts.map((b) => (
+              <Text key={b.id} size="sm" truncate maw={200} {...(!b.accountId && { c: "dimmed" })}>
+                {b.accountName ?? t("bankConnections.ignore")}
+              </Text>
+            ))}
+          </Stack>
+        </Table.Td>
+        <Table.Td>
+          <Group gap={4} wrap="nowrap">
+            <Text size="sm" {...(!connection.lastSyncedAt && { c: "dimmed" })}>
+              {connection.lastSyncedAt ? dateTime(connection.lastSyncedAt) : "–"}
+            </Text>
+            {connection.lastError && (
+              <Tooltip label={connection.lastError} multiline maw={320}>
+                <IconAlertTriangle
+                  size={16}
+                  color="var(--mantine-color-red-filled)"
+                  aria-label={connection.lastError}
+                />
+              </Tooltip>
+            )}
+          </Group>
+        </Table.Td>
+        <Table.Td>
+          {active ? (
+            <Text
+              size="sm"
+              {...(expiring && { c: "orange", fw: 500 })}
+              {...(connection.validUntil && { title: date(connection.validUntil) })}
+            >
+              {connection.daysRemaining === null
+                ? "–"
+                : t("bankConnections.daysLeft", { count: connection.daysRemaining })}
+            </Text>
+          ) : (
+            <Badge color={statusColor[connection.status] ?? "gray"} variant="light">
+              {t(`bankConnections.status.${statusKey(connection.status)}`)}
+            </Badge>
+          )}
+        </Table.Td>
+        {editable && (
+          <Table.Td ta="right">
+            {connection.status !== "pending_authorization" && (
+              <Button
+                size="compact-sm"
+                variant={active && !expiring ? "default" : "filled"}
+                {...(!active ? { color: "red" } : expiring && { color: "orange" })}
+                loading={reauthorize.isPending}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  reauthorize.mutate(connection.id);
+                }}
+              >
+                {t("bankConnections.renewShort")}
+              </Button>
+            )}
+          </Table.Td>
+        )}
+      </Table.Tr>
+      {reauthorize.isError && (
+        <Table.Tr>
+          <Table.Td colSpan={columns}>
+            <Alert color="red">{t("bankConnections.linkFailed")}</Alert>
+          </Table.Td>
+        </Table.Tr>
+      )}
+      {open && (
+        <Table.Tr>
+          <Table.Td colSpan={columns} p="md">
+            <ConnectionDetails connection={connection} all={all} editable={editable} />
+          </Table.Td>
+        </Table.Tr>
+      )}
+    </>
+  );
+}
+
+/** The configuration of a connection: mapping, schedule, Healthchecks, the latest runs. */
+function ConnectionDetails({
+  connection,
+  all,
+  editable,
+}: {
+  connection: BankConnection;
+  all: BankConnection[];
+  editable: boolean;
+}) {
+  const { t } = useTranslation();
+  const { date } = useFormat();
+  const budgetId = useBudgetId();
   const [confirming, confirm] = useDisclosure(false);
   const queryClient = useQueryClient();
 
@@ -248,59 +452,36 @@ function ConnectionCard({
   });
 
   return (
-    <Card withBorder id={`bank-connection-${connection.id}`} shadow={highlighted ? "md" : "xs"}>
-      <Stack gap="md">
-        <Group justify="space-between" align="flex-start">
-          <Group>
-            <Title order={4}>{connection.aspspName}</Title>
-            <Badge color={statusColor[connection.status] ?? "gray"}>
-              {t(`bankConnections.status.${statusKey(connection.status)}`)}
-            </Badge>
-          </Group>
-          {editable && (
-            <Group>
-              {connection.status !== "pending_authorization" && (
-                <Button
-                  variant="light"
-                  loading={reauthorize.isPending}
-                  onClick={() => reauthorize.mutate(connection.id)}
-                >
-                  {t("bankConnections.renew")}
-                </Button>
-              )}
-              <Button variant="subtle" color="red" onClick={confirm.open}>
-                {t("bankConnections.remove")}
-              </Button>
-            </Group>
-          )}
-        </Group>
-        {reauthorize.isError && <Alert color="red">{t("bankConnections.linkFailed")}</Alert>}
+    <Stack gap="md">
+      {connection.validUntil && (
+        <Text size="sm" c="dimmed">
+          {connection.status === "active"
+            ? t("bankConnections.validUntil", { date: date(connection.validUntil) })
+            : t("bankConnections.expiredOn", { date: date(connection.validUntil) })}
+        </Text>
+      )}
+      {connection.lastError && <Alert color="red">{connection.lastError}</Alert>}
 
-        {connection.validUntil && (
-          <Text size="sm" c={connection.status === "active" ? "dimmed" : "red"}>
-            {connection.status === "active"
-              ? t("bankConnections.validUntil", {
-                  date: date(connection.validUntil),
-                  count: connection.daysRemaining ?? 0,
-                })
-              : t("bankConnections.expiredOn", { date: date(connection.validUntil) })}
-          </Text>
-        )}
-        {connection.lastSyncedAt && (
-          <Text size="sm" c="dimmed">
-            {t("bankConnections.lastSynced", { date: dateTime(connection.lastSyncedAt) })}
-          </Text>
-        )}
-        {connection.lastError && <Alert color="red">{connection.lastError}</Alert>}
-
-        <MappingTable connection={connection} all={all} editable={editable} />
-        <SettingsForm connection={connection} editable={editable} />
-        {editable && connection.status === "active" && (
-          <Group>
+      <MappingTable connection={connection} all={all} editable={editable} />
+      <SettingsForm connection={connection} editable={editable} />
+      {editable && (
+        <Group>
+          {connection.status === "active" && (
             <SyncNowButton budgetId={budgetId} connectionId={connection.id} />
-          </Group>
-        )}
-        <ImportHistory budgetId={budgetId} connectionId={connection.id} />
+          )}
+          <Button variant="subtle" color="red" onClick={confirm.open}>
+            {t("bankConnections.remove")}
+          </Button>
+        </Group>
+      )}
+      <Stack gap="xs">
+        <Text fw={500}>{t("bankConnections.recentRuns")}</Text>
+        <ImportHistory
+          budgetId={budgetId}
+          connectionId={connection.id}
+          limit={3}
+          title={t("bankConnections.historyTitle", { bank: connection.aspspName })}
+        />
       </Stack>
 
       <Modal opened={confirming} onClose={confirm.close} title={t("bankConnections.removeTitle")}>
@@ -317,7 +498,7 @@ function ConnectionCard({
           </Group>
         </Stack>
       </Modal>
-    </Card>
+    </Stack>
   );
 }
 

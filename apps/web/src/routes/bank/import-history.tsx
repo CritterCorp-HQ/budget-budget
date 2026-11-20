@@ -1,4 +1,5 @@
-import { Alert, Badge, Button, Table, Text } from "@mantine/core";
+import { Alert, Badge, Button, Group, Modal, Table, Text } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -21,15 +22,23 @@ interface RunStats {
 
 const statusColor = { running: "blue", succeeded: "green", failed: "red" } as const;
 
-/** The last import runs of a connection. */
+/**
+ * The import runs of a connection. With `limit`, only the latest runs and a button that opens the
+ * whole log (`title` names it) in a modal.
+ */
 export function ImportHistory({
   budgetId,
   connectionId,
+  limit,
+  title,
 }: {
   budgetId: string;
   connectionId: string;
+  limit?: number;
+  title?: string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const [fullOpen, full] = useDisclosure(false);
   const { data: runs, isError } = useQuery({
     queryKey: runsKey(budgetId, connectionId),
     queryFn: () => fetchRuns(budgetId, connectionId),
@@ -37,6 +46,27 @@ export function ImportHistory({
   if (isError) return <Alert color="red">{t("bankSync.loadFailed")}</Alert>;
   if (!runs) return null;
   if (runs.length === 0) return <Text c="dimmed">{t("bankSync.noRuns")}</Text>;
+  if (limit === undefined) return <RunsTable runs={runs} />;
+
+  return (
+    <>
+      <RunsTable runs={runs.slice(0, limit)} />
+      {runs.length > limit && (
+        <Group>
+          <Button variant="subtle" size="compact-sm" onClick={full.open}>
+            {t("bankSync.showAll")}
+          </Button>
+        </Group>
+      )}
+      <Modal opened={fullOpen} onClose={full.close} title={title} size="xl">
+        <RunsTable runs={runs} />
+      </Modal>
+    </>
+  );
+}
+
+function RunsTable({ runs }: { runs: Awaited<ReturnType<typeof fetchRuns>> }) {
+  const { t, i18n } = useTranslation();
   const format = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
 
   return (
