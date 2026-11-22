@@ -33,6 +33,10 @@ create in a fresh development database becomes the instance owner.
 | `pnpm --filter @budget-budget/server db:migrate`                | apply migrations (also happens on server start) |
 | `pnpm db:up` / `pnpm db:down`                                   | start / stop the dev database                   |
 
+All workflows run on the self-hosted runner (`runs-on: [self-hosted, Linux, X64]`). It needs Docker
+(service container, image builds), `bash`, `git`, and `gh`; the repository is private, so no untrusted
+fork code runs on it.
+
 CI runs `check` (with the migration check), `typecheck`, `test`, `build`, and two end-to-end
 tests on every push and PR, as parallel jobs. [`.github/e2e/app.sh`](../.github/e2e/app.sh) starts
 server and updater from the sources (no image; run it locally with `pnpm db:up`) and checks the
