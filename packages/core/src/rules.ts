@@ -3,7 +3,8 @@
  *
  * A rule has one condition — the bank's payee name or the remittance text (memo) `contains`,
  * `equals` or `starts_with` a value, optionally only for an exact amount — and up to two
- * actions: set the payee, set the category. Rules are checked in order; for each action the
+ * actions: set the payee (or make it a transfer to an own account), set the category. Rules are
+ * checked in order; for each action the
  * first matching rule that has it wins, so a broad "rename" rule and a more specific
  * "categorize" rule can both apply to one transaction.
  */
@@ -19,6 +20,8 @@ export interface Rule<Id = string> {
   /** Signed minor units; null matches any amount. */
   amount: number | null;
   setPayeeId: Id | null;
+  /** Makes the transaction a transfer to this account; takes the payee's place, so never set together with `setPayeeId`. */
+  setTransferAccountId?: Id | null;
   setCategoryId: Id | null;
 }
 
@@ -31,6 +34,8 @@ export interface RuleSubject {
 
 export interface RuleOutcome<Id = string> {
   payeeId: Id | null;
+  /** Set instead of `payeeId` when the winning payee action is a transfer. */
+  transferAccountId: Id | null;
   categoryId: Id | null;
   /** Ids of the rules whose actions were used, in order. */
   appliedRuleIds: Id[];
@@ -58,17 +63,33 @@ export function ruleMatches(rule: Rule<unknown>, subject: RuleSubject): boolean 
   }
 }
 
+const hasPayeeAction = (rule: Rule<unknown>) =>
+  rule.setPayeeId !== null || (rule.setTransferAccountId ?? null) !== null;
+
 /** Applies ordered rules to one transaction. Rules without any action are ignored. */
 export function applyRules<Id>(rules: readonly Rule<Id>[], subject: RuleSubject): RuleOutcome<Id> {
-  const outcome: RuleOutcome<Id> = { payeeId: null, categoryId: null, appliedRuleIds: [] };
+  const outcome: RuleOutcome<Id> = {
+    payeeId: null,
+    transferAccountId: null,
+    categoryId: null,
+    appliedRuleIds: [],
+  };
   for (const rule of rules) {
-    const setsPayee = outcome.payeeId === null && rule.setPayeeId !== null;
+    const payeeDecided = outcome.payeeId !== null || outcome.transferAccountId !== null;
+    const setsPayee = !payeeDecided && hasPayeeAction(rule);
     const setsCategory = outcome.categoryId === null && rule.setCategoryId !== null;
     if (!(setsPayee || setsCategory) || !ruleMatches(rule, subject)) continue;
-    if (setsPayee) outcome.payeeId = rule.setPayeeId;
+    if (setsPayee) {
+      outcome.payeeId = rule.setPayeeId;
+      outcome.transferAccountId = rule.setTransferAccountId ?? null;
+    }
     if (setsCategory) outcome.categoryId = rule.setCategoryId;
     outcome.appliedRuleIds.push(rule.id);
-    if (outcome.payeeId !== null && outcome.categoryId !== null) break;
+    if (
+      (outcome.payeeId !== null || outcome.transferAccountId !== null) &&
+      outcome.categoryId !== null
+    )
+      break;
   }
   return outcome;
 }
@@ -83,17 +104,19 @@ export function outcomeOfRule<Id>(
   rules: readonly Rule<Id>[],
   subject: RuleSubject,
   ruleId: Id,
-): { payeeId: Id | null; categoryId: Id | null } {
+): { payeeId: Id | null; transferAccountId: Id | null; categoryId: Id | null } {
   const outcome = applyRules(rules, subject);
   const rule = outcome.appliedRuleIds.includes(ruleId) ? rules.find((r) => r.id === ruleId) : null;
-  if (!rule) return { payeeId: null, categoryId: null };
+  if (!rule) return { payeeId: null, transferAccountId: null, categoryId: null };
   // A rule's action counts when it is the first matching rule with that action: it is then the
   // value the outcome took.
-  const first = (pick: (r: Rule<Id>) => Id | null) =>
-    rules.find((r) => pick(r) !== null && ruleMatches(r, subject));
+  const first = (has: (r: Rule<Id>) => boolean) =>
+    rules.find((r) => has(r) && ruleMatches(r, subject));
+  const payeeWins = first(hasPayeeAction) === rule;
   return {
-    payeeId: first((r) => r.setPayeeId) === rule ? rule.setPayeeId : null,
-    categoryId: first((r) => r.setCategoryId) === rule ? rule.setCategoryId : null,
+    payeeId: payeeWins ? rule.setPayeeId : null,
+    transferAccountId: payeeWins ? (rule.setTransferAccountId ?? null) : null,
+    categoryId: first((r) => r.setCategoryId !== null) === rule ? rule.setCategoryId : null,
   };
 }
 

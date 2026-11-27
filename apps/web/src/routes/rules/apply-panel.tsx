@@ -90,7 +90,14 @@ export function ApplyPanel({
                       <Table.Td>{row.accountName}</Table.Td>
                       <Table.Td ta="right">{money(row.amount, currency)}</Table.Td>
                       <Table.Td>
-                        {change(row.before.payeeName, row.after.payeeName)}
+                        {change(
+                          row.before.payeeName,
+                          row.after.transferAccountName
+                            ? t("transactions.transferOption", {
+                                account: row.after.transferAccountName,
+                              })
+                            : row.after.payeeName,
+                        )}
                         <br />
                         <Text span inherit c="dimmed">
                           {change(label(row.before), label(row.after))}

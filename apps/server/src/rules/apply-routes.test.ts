@@ -288,6 +288,54 @@ describe("applying rules to existing transactions", () => {
     expect(half).toMatchObject({ amount: 50000, transferTransactionId: id });
   });
 
+  it("turns a row into a transfer when a rule's payee action is a transfer", async () => {
+    const { w, giro, account } = await setup();
+    const savings = await account("Sparen", "savings", true);
+    const id = await importedRow(giro, bank("SPARPLAN", "Sparen"), { amount: -20000 });
+    const ruleId = await rule(w, {
+      field: "payee",
+      operator: "contains",
+      value: "sparplan",
+      setTransferAccountId: savings,
+    });
+
+    const dry = await json<Result & { transactions: { after: { transferAccountName: string } }[] }>(
+      await applyTo(w, `/${ruleId}/apply`, { scope: "unreviewed", dryRun: true }),
+    );
+    expect(dry).toMatchObject({ changed: 1 });
+    expect(dry.transactions[0]?.after.transferAccountName).toBe("Sparen");
+    expect((await rowOf(id))?.transferTransactionId).toBeNull();
+
+    await applyTo(w, `/${ruleId}/apply`, { scope: "unreviewed" });
+    const row = await rowOf(id);
+    expect(row).toMatchObject({ payeeId: null, approved: false });
+    expect(row?.transferTransactionId).not.toBeNull();
+    const [half] = await database.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.accountId, savings));
+    expect(half).toMatchObject({ amount: 20000, transferTransactionId: id });
+  });
+
+  it("rejects a transfer target of another budget and a payee next to it", async () => {
+    const { w, giro } = await setup();
+    const own = await w.owner.post(rules(w), {
+      field: "payee",
+      operator: "contains",
+      value: "x",
+      setTransferAccountId: giro,
+      setPayeeName: "X",
+    });
+    expect(own.status).toBe(400);
+    const foreign = await w.owner.post(rules(w), {
+      field: "payee",
+      operator: "contains",
+      value: "x",
+      setTransferAccountId: crypto.randomUUID(),
+    });
+    expect(foreign.status).toBe(400);
+  });
+
   it("scopes to the budget, and viewers may only dry-run", async () => {
     const { w, giro, food } = await setup();
     const id = await importedRow(giro, bank("REWE", "x"));

@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { categories, payeeRules, payees, ruleField, ruleOperator } from "../db/schema.ts";
+import { accounts, categories, payeeRules, payees, ruleField, ruleOperator } from "../db/schema.ts";
 import { minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
 import { payeeByName, type Tx } from "../transactions/payees.ts";
@@ -23,11 +23,15 @@ const condition = {
 const actions = {
   setPayeeId: z.uuid().nullable().optional(),
   setPayeeName: z.string().trim().min(1).max(200).optional(),
+  setTransferAccountId: z.uuid().nullable().optional(),
   setCategoryId: z.uuid().nullable().optional(),
 };
-const exclusive = (r: { setPayeeId?: unknown; setPayeeName?: unknown }) =>
-  !(r.setPayeeId && r.setPayeeName);
-const exclusiveMessage = "setPayeeId and setPayeeName are mutually exclusive";
+const exclusive = (r: {
+  setPayeeId?: unknown;
+  setPayeeName?: unknown;
+  setTransferAccountId?: unknown;
+}) => [r.setPayeeId, r.setPayeeName, r.setTransferAccountId].filter(Boolean).length <= 1;
+const exclusiveMessage = "setPayeeId, setPayeeName and setTransferAccountId are mutually exclusive";
 
 const createRule = z
   .object({ ...condition, amount: condition.amount.optional(), ...actions })
@@ -66,6 +70,8 @@ export function ruleRoutes({
         amount: payeeRules.amount,
         setPayeeId: payeeRules.setPayeeId,
         setPayeeName: payees.name,
+        setTransferAccountId: payeeRules.setTransferAccountId,
+        setTransferAccountName: accounts.name,
         setCategoryId: payeeRules.setCategoryId,
         setCategoryName: categories.name,
         setCategoryIcon: categories.icon,
@@ -73,6 +79,7 @@ export function ruleRoutes({
       })
       .from(payeeRules)
       .leftJoin(payees, eq(payees.id, payeeRules.setPayeeId))
+      .leftJoin(accounts, eq(accounts.id, payeeRules.setTransferAccountId))
       .leftJoin(categories, eq(categories.id, payeeRules.setCategoryId))
       .where(and(eq(payeeRules.budgetId, budgetId), ruleId ? eq(payeeRules.id, ruleId) : undefined))
       .orderBy(asc(payeeRules.sortOrder), asc(payeeRules.createdAt), asc(payeeRules.id));
@@ -99,6 +106,13 @@ export function ruleRoutes({
         .from(payees)
         .where(and(eq(payees.budgetId, budgetId), eq(payees.id, id)))
     ).length > 0;
+  const ownAccount = async (budgetId: string, id: string) =>
+    (
+      await db
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)))
+    ).length > 0;
   // Regular categories and the income category ("Ready to Assign") both belong to the budget.
   const ownCategory = async (budgetId: string, id: string) =>
     (
@@ -117,9 +131,16 @@ export function ruleRoutes({
       .post("/:budgetId/rules", requireBudgetRole("editor"), jsonBody(createRule), async (c) => {
         const budgetId = c.get("budget").id;
         const input = c.req.valid("json");
-        if (!input.setPayeeId && !input.setPayeeName && !input.setCategoryId)
+        if (
+          !input.setPayeeId &&
+          !input.setPayeeName &&
+          !input.setTransferAccountId &&
+          !input.setCategoryId
+        )
           return c.json(noAction, 400);
         if (input.setPayeeId && !(await ownPayee(budgetId, input.setPayeeId)))
+          return c.json(invalidReference, 400);
+        if (input.setTransferAccountId && !(await ownAccount(budgetId, input.setTransferAccountId)))
           return c.json(invalidReference, 400);
         if (input.setCategoryId && !(await ownCategory(budgetId, input.setCategoryId)))
           return c.json(invalidReference, 400);
@@ -141,6 +162,7 @@ export function ruleRoutes({
               value: input.value,
               amount: input.amount ?? null,
               setPayeeId,
+              setTransferAccountId: input.setTransferAccountId ?? null,
               setCategoryId: input.setCategoryId ?? null,
             })
             .returning({ id: payeeRules.id });
@@ -191,6 +213,7 @@ export function ruleRoutes({
           value: r.value,
           amount: r.amount,
           setPayeeId: r.setPayeeId,
+          setTransferAccountId: r.setTransferAccountId,
           setCategoryId: r.setCategoryId,
         }));
         const outcome = applyRules(engine, {
@@ -204,6 +227,10 @@ export function ruleRoutes({
         return c.json({
           payeeId: outcome.payeeId,
           payeeName: applied.find((r) => r.setPayeeId === outcome.payeeId)?.setPayeeName ?? null,
+          transferAccountId: outcome.transferAccountId,
+          transferAccountName:
+            applied.find((r) => r.setTransferAccountId === outcome.transferAccountId)
+              ?.setTransferAccountName ?? null,
           categoryId: outcome.categoryId,
           categoryName:
             applied.find((r) => r.setCategoryId === outcome.categoryId)?.setCategoryName ?? null,
@@ -226,11 +253,19 @@ export function ruleRoutes({
             return c.json(invalidReference, 400);
           if (input.setCategoryId && !(await ownCategory(budgetId, input.setCategoryId)))
             return c.json(invalidReference, 400);
-          const payeeTouched = input.setPayeeId !== undefined || input.setPayeeName !== undefined;
+          if (
+            input.setTransferAccountId &&
+            !(await ownAccount(budgetId, input.setTransferAccountId))
+          )
+            return c.json(invalidReference, 400);
+          const payeeTouched =
+            input.setPayeeId !== undefined ||
+            input.setPayeeName !== undefined ||
+            input.setTransferAccountId !== undefined;
           const categoryTouched = input.setCategoryId !== undefined;
           const keepsPayee = payeeTouched
-            ? Boolean(input.setPayeeId || input.setPayeeName)
-            : existing.setPayeeId !== null;
+            ? Boolean(input.setPayeeId || input.setPayeeName || input.setTransferAccountId)
+            : existing.setPayeeId !== null || existing.setTransferAccountId !== null;
           const keepsCategory = categoryTouched
             ? input.setCategoryId !== null
             : existing.setCategoryId !== null;
@@ -248,7 +283,11 @@ export function ruleRoutes({
                 ...(input.operator !== undefined && { operator: input.operator }),
                 ...(input.value !== undefined && { value: input.value }),
                 ...(input.amount !== undefined && { amount: input.amount }),
-                ...(setPayeeId !== undefined && { setPayeeId }),
+                // The payee and the transfer share one action slot: setting one clears the other.
+                ...(setPayeeId !== undefined && {
+                  setPayeeId,
+                  setTransferAccountId: input.setTransferAccountId ?? null,
+                }),
                 ...(categoryTouched && { setCategoryId: input.setCategoryId ?? null }),
               })
               .where(and(eq(payeeRules.budgetId, budgetId), eq(payeeRules.id, id)));

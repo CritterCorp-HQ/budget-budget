@@ -148,6 +148,13 @@
       "when": 1795126502260,
       "tag": "0020_healthcheck_allowlist",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795762325450,
+      "tag": "0021_rule_transfer_action",
+      "breakpoints": true
     }
   ]
 }

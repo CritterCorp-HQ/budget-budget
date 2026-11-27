@@ -604,6 +604,67 @@ describe("categorization", () => {
     expect(other?.transferTransactionId).toBe(paid?.id);
   });
 
+  it("turns an import into a transfer when a rule's payee action is a transfer", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const [savings] = await database.db
+      .insert(accounts)
+      .values({
+        budgetId: w.home,
+        name: "Sparen",
+        type: "savings",
+        onBudget: true,
+        currency: "EUR",
+      })
+      .returning();
+    await database.db.insert(payeeRules).values({
+      budgetId: w.home,
+      field: "payee",
+      operator: "contains",
+      value: "bank",
+      setTransferAccountId: savings?.id ?? null,
+    });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [
+      [bookTx("a", "200", "2026-03-01", { creditor: { name: "Meine Bank" } })],
+    ];
+    await sync(bank, connection.id);
+
+    const [sent] = await txRows(account.id);
+    expect(sent).toMatchObject({ payeeId: null, approved: false });
+    expect(sent?.transferTransactionId).not.toBeNull();
+    const [other] = await txRows(savings?.id ?? "");
+    expect(other).toMatchObject({ amount: -(sent?.amount ?? 0) });
+    expect(other?.transferTransactionId).toBe(sent?.id);
+  });
+
+  it("ignores a transfer rule whose target is closed", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const [savings] = await database.db
+      .insert(accounts)
+      .values({
+        budgetId: w.home,
+        name: "Sparen",
+        type: "savings",
+        onBudget: true,
+        currency: "EUR",
+        closedAt: new Date(),
+      })
+      .returning();
+    await database.db.insert(payeeRules).values({
+      budgetId: w.home,
+      field: "memo",
+      operator: "contains",
+      value: "einkauf",
+      setTransferAccountId: savings?.id ?? null,
+    });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[bookTx("a", "1", "2026-03-01")]];
+    await sync(bank, connection.id);
+    expect((await txRows(account.id))[0]?.transferTransactionId).toBeNull();
+  });
+
   it("keeps the import uncategorized when the loan is closed", async () => {
     const w = await createWorld(database);
     const { connection, account } = await setup(w);

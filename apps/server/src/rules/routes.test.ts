@@ -207,6 +207,8 @@ describe("trying rules", () => {
     expect(await test({ payee: "REWE SAGT  DANKE", memo: "Wochenmarkt", amount: -1250 })).toEqual({
       payeeId: rename.setPayeeId,
       payeeName: "REWE",
+      transferAccountId: null,
+      transferAccountName: null,
       categoryId: c.food,
       categoryName: "Essen",
       categoryIcon: null,
@@ -215,6 +217,8 @@ describe("trying rules", () => {
     expect(await test({ payee: "Edeka" })).toEqual({
       payeeId: null,
       payeeName: null,
+      transferAccountId: null,
+      transferAccountName: null,
       categoryId: null,
       categoryName: null,
       categoryIcon: null,

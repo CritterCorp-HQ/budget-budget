@@ -15,7 +15,7 @@ import type { Transaction } from "../integrations/enable-banking/types.ts";
 import { jsonBody } from "../lib/validate.ts";
 import { loadDebtLinks } from "../transactions/debt.ts";
 import { hasSplits } from "../transactions/splits.ts";
-import { linkTransfer } from "../transactions/transfers.ts";
+import { linkTransfer, ruleTransferTarget } from "../transactions/transfers.ts";
 
 const body = z.object({
   scope: z.enum(["unreviewed", "all"]).default("unreviewed"),
@@ -26,6 +26,8 @@ const PREVIEW_LIMIT = 50;
 
 interface Side {
   payeeName: string | null;
+  /** Set instead of `payeeName` for a transfer. */
+  transferAccountName: string | null;
   categoryName: string | null;
   categoryIcon: string | null;
 }
@@ -58,6 +60,7 @@ export function ruleApplyRoutes({
           value: payeeRules.value,
           amount: payeeRules.amount,
           setPayeeId: payeeRules.setPayeeId,
+          setTransferAccountId: payeeRules.setTransferAccountId,
           setCategoryId: payeeRules.setCategoryId,
         })
         .from(payeeRules)
@@ -68,6 +71,7 @@ export function ruleApplyRoutes({
       const rows = await tx
         .select({
           id: transactions.id,
+          accountId: transactions.accountId,
           date: transactions.date,
           amount: transactions.amount,
           payeeId: transactions.payeeId,
@@ -101,8 +105,10 @@ export function ruleApplyRoutes({
         id: string;
         payeeId: string | null;
         categoryId: string | null;
-        /** The debt account the transaction becomes a transfer to. */
+        /** The account the transaction becomes a transfer to (a rule's, else the debt account). */
         transferTo: string | null;
+        /** Only the transfer a rule asked for, for the preview. */
+        ruleTransfer: string | null;
         row: (typeof rows)[number];
       }[] = [];
       let matched = 0;
@@ -110,16 +116,33 @@ export function ruleApplyRoutes({
         const subject = ruleSubject(row.importData as Transaction, row.amount);
         const outcome =
           ruleId === null ? applyRules(rules, subject) : outcomeOfRule(rules, subject, ruleId);
-        if (outcome.payeeId === null && outcome.categoryId === null) continue;
+        if (
+          outcome.payeeId === null &&
+          outcome.transferAccountId === null &&
+          outcome.categoryId === null
+        )
+          continue;
         matched++;
-        const payeeId = outcome.payeeId ?? row.payeeId;
+        // An unusable transfer target (closed, the account itself) counts as no action.
+        const ruleTransfer = await ruleTransferTarget(
+          tx,
+          budgetId,
+          row.accountId,
+          outcome.transferAccountId,
+        );
+        const payeeId = ruleTransfer ? null : (outcome.payeeId ?? row.payeeId);
         let categoryId = row.onBudget ? (outcome.categoryId ?? row.categoryId) : row.categoryId;
-        const debt = debtLinks.find((l) => l.categoryId === categoryId);
+        let debt = debtLinks.find((l) => l.categoryId === categoryId);
         // A closed account can't take a transfer: the category stays as it was.
         if (debt?.closed) categoryId = row.categoryId;
-        const transferTo = debt && !debt.closed ? debt.accountId : null;
-        if (payeeId === row.payeeId && categoryId === row.categoryId) continue;
-        changes.push({ id: row.id, payeeId, categoryId, transferTo, row });
+        // A transfer rule decides the target; a debt category of another account can't stay.
+        if (ruleTransfer) {
+          if (debt && debt.accountId !== ruleTransfer) categoryId = null;
+          debt = undefined;
+        }
+        const transferTo = ruleTransfer ?? (debt && !debt.closed ? debt.accountId : null);
+        if (!ruleTransfer && payeeId === row.payeeId && categoryId === row.categoryId) continue;
+        changes.push({ id: row.id, payeeId, categoryId, transferTo, ruleTransfer, row });
       }
 
       if (!dryRun) {
@@ -136,6 +159,14 @@ export function ruleApplyRoutes({
       const unique = (values: (string | null)[]) => [
         ...new Set(values.filter((v): v is string => v !== null)),
       ];
+      const transferNames = new Map(
+        (
+          await tx
+            .select({ id: accounts.id, name: accounts.name })
+            .from(accounts)
+            .where(eq(accounts.budgetId, budgetId))
+        ).map((a) => [a.id, a.name] as const),
+      );
       const payeeIds = unique(shown.flatMap((c) => [c.payeeId, c.row.payeeId]));
       const categoryIds = unique(shown.flatMap((c) => [c.categoryId, c.row.categoryId]));
       const payeeNames = new Map(
@@ -158,8 +189,15 @@ export function ruleApplyRoutes({
                 .where(inArray(categories.id, categoryIds))
             ).map((p) => [p.id, { name: p.name, icon: p.icon }] as const),
       );
-      const side = (payeeId: string | null, categoryId: string | null): Side => ({
+      const side = (
+        payeeId: string | null,
+        categoryId: string | null,
+        transferAccountId: string | null = null,
+      ): Side => ({
         payeeName: payeeId ? (payeeNames.get(payeeId) ?? null) : null,
+        transferAccountName: transferAccountId
+          ? (transferNames.get(transferAccountId) ?? null)
+          : null,
         categoryName: categoryId ? (categoryNames.get(categoryId)?.name ?? null) : null,
         categoryIcon: categoryId ? (categoryNames.get(categoryId)?.icon ?? null) : null,
       });
@@ -172,7 +210,7 @@ export function ruleApplyRoutes({
           amount: c.row.amount,
           accountName: c.row.accountName,
           before: side(c.row.payeeId, c.row.categoryId),
-          after: side(c.payeeId, c.categoryId),
+          after: side(c.payeeId, c.categoryId, c.ruleTransfer),
         })),
       };
     });
