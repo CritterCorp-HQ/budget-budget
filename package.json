@@ -6,6 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "demo": "node apps/server/src/demo/run.ts",
     "dev": "pnpm --parallel --filter @budget-budget/server --filter @budget-budget/web dev",
     "build": "pnpm --recursive build",
     "typecheck": "pnpm --recursive typecheck",

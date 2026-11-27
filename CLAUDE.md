@@ -7,6 +7,8 @@ Start with `docs/vision.md` (hard requirements R1–R7) and `docs/architecture.m
 
 - `pnpm test` · `pnpm typecheck` · `pnpm check` (Biome; `pnpm fix` to autofix) — run all three before finishing a change
 - `pnpm dev` — server :3000 + web :5173 (needs `pnpm db:up` and `.env`)
+- `pnpm demo` — complete instance with demo data per worktree, no Docker (`--reset` reseeds);
+  for UI work and screenshots see `docs/agents/ui-review.md`
 - `pnpm --filter @budget-budget/server db:generate --name <name>` after editing `apps/server/src/db/schema.ts`
 
 pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different version).

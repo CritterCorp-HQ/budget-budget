@@ -8,3 +8,4 @@
 secrets
 docs
 *.md
+.local
