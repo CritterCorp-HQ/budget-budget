@@ -1,8 +1,19 @@
-/** Account list for the budget layout's navigation: on-budget and tracking, with balances. */
+/** The "Konten" entry of the budget navigation: all accounts on click, the single accounts unfolded. */
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { Badge, Box, Button, Group, NavLink, Skeleton, Stack, Text, Tooltip } from "@mantine/core";
-import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
+import {
+  Badge,
+  Box,
+  Button,
+  Collapse,
+  Group,
+  NavLink,
+  Skeleton,
+  Stack,
+  Text,
+  Tooltip,
+} from "@mantine/core";
+import { IconAlertTriangle, IconPlus, IconWallet } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
@@ -16,10 +27,13 @@ export function AccountsNav({
   budgetId,
   currency,
   canEdit,
+  alwaysOpen = false,
 }: {
   budgetId: string;
   currency: string;
   canEdit: boolean;
+  /** Phones: the drawer closes on every navigation, so the accounts are listed right away. */
+  alwaysOpen?: boolean;
 }) {
   const { t } = useTranslation();
   const { money } = useFormat();
@@ -27,6 +41,8 @@ export function AccountsNav({
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [showClosed, setShowClosed] = useState(false);
   const [adding, setAdding] = useState(false);
+  // Unfolds while an accounts page is shown and folds again once you leave: no state of its own.
+  const onAccounts = pathname.includes("/accounts");
   const accounts = useQuery(accountsQuery(budgetId, showClosed));
   const review = useQuery(toReviewCountQuery(budgetId));
   const reorder = useReorderAccounts(budgetId);
@@ -98,53 +114,76 @@ export function AccountsNav({
   };
 
   return (
-    <Stack gap="sm" component="nav" aria-label={t("accounts.title")}>
-      <NavLink
-        renderRoot={(props) => (
-          <Link to="/budgets/$budgetId/accounts" params={{ budgetId }} {...props} />
-        )}
-        active={!accountId && pathname.endsWith("/accounts")}
-        label={t("accounts.all")}
-        rightSection={
-          review.data && review.data.count > 0 ? (
-            <Badge color="yellow" variant="filled" size="sm" title={t("transactions.toReview")}>
-              {review.data.count}
-            </Badge>
-          ) : undefined
-        }
-        style={{ borderRadius: "var(--mantine-radius-sm)" }}
-      />
-      {accounts.isPending ? (
-        <Skeleton height={80} />
-      ) : accounts.isError ? (
-        <Text size="sm" c="red">
-          {t("accounts.loadFailed")}
-        </Text>
-      ) : accounts.data.accounts.length === 0 ? (
-        <Text size="sm" c="dimmed" px="sm">
-          {t("accounts.empty")}
-        </Text>
-      ) : (
-        <>
-          {group(t("accounts.onBudget"), true, accounts.data.totals.onBudget)}
-          {group(t("accounts.tracking"), false, accounts.data.totals.tracking)}
-        </>
-      )}
-      <Group gap="xs" px="xs">
-        {canEdit && (
-          <Button
-            size="xs"
-            variant="light"
-            leftSection={<IconPlus size={14} />}
-            onClick={() => setAdding(true)}
-          >
-            {t("accounts.add")}
-          </Button>
-        )}
-        <Button size="xs" variant="subtle" color="gray" onClick={() => setShowClosed((v) => !v)}>
-          {showClosed ? t("accounts.hideClosed") : t("accounts.showClosed")}
-        </Button>
+    <Box>
+      <Group gap={2} wrap="nowrap">
+        <NavLink
+          renderRoot={(props) => (
+            <Link
+              to="/budgets/$budgetId/accounts"
+              params={{ budgetId }}
+              activeOptions={{ exact: true }}
+              {...props}
+            />
+          )}
+          active={!accountId && pathname.endsWith("/accounts")}
+          label={t("accounts.title")}
+          leftSection={<IconWallet size={18} stroke={1.5} />}
+          rightSection={
+            review.data && review.data.count > 0 ? (
+              <Badge color="yellow" variant="filled" size="sm" title={t("transactions.toReview")}>
+                {review.data.count}
+              </Badge>
+            ) : undefined
+          }
+          style={{ borderRadius: "var(--mantine-radius-sm)", flex: 1, minWidth: 0 }}
+        />
       </Group>
+      <Collapse expanded={alwaysOpen || onAccounts}>
+        <Stack
+          gap="sm"
+          ml="md"
+          mt={4}
+          pl="xs"
+          style={{ borderLeft: "1px solid var(--mantine-color-default-border)" }}
+        >
+          {accounts.isPending ? (
+            <Skeleton height={80} />
+          ) : accounts.isError ? (
+            <Text size="sm" c="red">
+              {t("accounts.loadFailed")}
+            </Text>
+          ) : accounts.data.accounts.length === 0 ? (
+            <Text size="sm" c="dimmed" px="sm">
+              {t("accounts.empty")}
+            </Text>
+          ) : (
+            <>
+              {group(t("accounts.onBudget"), true, accounts.data.totals.onBudget)}
+              {group(t("accounts.tracking"), false, accounts.data.totals.tracking)}
+            </>
+          )}
+          <Group gap="xs">
+            {canEdit && (
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconPlus size={14} />}
+                onClick={() => setAdding(true)}
+              >
+                {t("accounts.add")}
+              </Button>
+            )}
+            <Button
+              size="xs"
+              variant="subtle"
+              color="gray"
+              onClick={() => setShowClosed((v) => !v)}
+            >
+              {showClosed ? t("accounts.hideClosed") : t("accounts.showClosed")}
+            </Button>
+          </Group>
+        </Stack>
+      </Collapse>
       {adding && (
         <AccountDialog
           budgetId={budgetId}
@@ -153,7 +192,7 @@ export function AccountsNav({
           onClose={() => setAdding(false)}
         />
       )}
-    </Stack>
+    </Box>
   );
 }
 

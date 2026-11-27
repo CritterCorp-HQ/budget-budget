@@ -115,6 +115,7 @@ export const de = {
     viewer: "Nur lesen",
   },
   shell: {
+    navigation: "Navigation",
     budget: "Budget",
     newBudget: "Neues Budget …",
     allBudgets: "Alle Budgets",
@@ -226,7 +227,6 @@ export const de = {
     fromSchedule: "Aus einer wiederkehrenden Buchung",
     futureHint:
       "Das Datum liegt in der Zukunft: Die Buchung wird geplant und erst am {{date}} eingetragen.",
-    hint: "Enter speichert · Tab wechselt das Feld · Esc leert · + und − ändern das Datum",
     errors: {
       date: "Bitte ein Datum angeben.",
       account: "Bitte ein Konto wählen.",
@@ -247,11 +247,8 @@ export const de = {
     loadFailed: "Die geplanten Buchungen konnten nicht geladen werden.",
     saveFailed: "Die geplante Buchung konnte nicht gespeichert werden.",
     actionFailed: "Das hat nicht geklappt.",
-    upcoming: "Geplant",
+    show: "Geplante anzeigen",
     badge: "geplant",
-    showAll: "Alle geplanten Buchungen",
-    showAllMore: "Alle geplanten Buchungen ({{count}} weitere)",
-    nothingSoon: "Nichts in den nächsten {{days}} Tagen.",
     enterNow: "Jetzt buchen",
     skip: "Überspringen",
     deleteTitle: "Geplante Buchung löschen?",
@@ -624,6 +621,7 @@ export const de = {
     },
   },
   budget: {
+    manage: "Verwalten",
     overview: "Budget",
     bank: "Bankimport",
     rules: "Regeln",

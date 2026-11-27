@@ -7,9 +7,9 @@ import {
   Badge,
   Box,
   Button,
-  Card,
   Group,
   Menu,
+  Modal,
   Paper,
   Stack,
   Switch,
@@ -28,6 +28,7 @@ import {
   IconCircleDashed,
   IconDotsVertical,
   IconLock,
+  IconPlus,
   IconRepeat,
   IconSearch,
 } from "@tabler/icons-react";
@@ -41,8 +42,9 @@ import { useSyncNow } from "../bank/import-history.tsx";
 import { useBankConnections } from "../bank/queries.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
 import { RuleFromTransaction } from "../rules/from-transaction.tsx";
+import { useScheduleControls } from "../scheduled/controls.tsx";
 import { useScheduledMutations } from "../scheduled/queries.ts";
-import { UpcomingScheduled } from "../scheduled/upcoming.tsx";
+import { ScheduledLine, useUpcoming } from "../scheduled/upcoming.tsx";
 import { parseTagsParam, tagsParam } from "../tags/filter.ts";
 import { RowTags, TagFilter } from "../tags/tag-ui.tsx";
 import { AccountDialog } from "./account-dialog.tsx";
@@ -107,7 +109,9 @@ export function RegisterPage() {
     | { kind: "edit"; id: string; patch: Parameters<typeof update.mutate>[0]["patch"] }
     | { kind: "delete"; id: string }
   >();
-  const [hideReconciled, setHideReconciled] = useHideReconciled();
+  const [hideReconciled, setHideReconciled] = useStoredFlag(HIDE_KEY, false);
+  const [showScheduled, setShowScheduled] = useStoredFlag(SHOW_SCHEDULED_KEY, true);
+  const [entering, setEntering] = useState(false);
   const [restore, setRestore] = useState<{ nonce: number; input: TransactionInput }>();
 
   // Closed accounts are only listed on request, but we still need the one we're looking at.
@@ -139,6 +143,8 @@ export function RegisterPage() {
 
   const create = useCreateTransaction(budgetId);
   const schedule = useScheduledMutations(budgetId);
+  const scheduleControls = useScheduleControls(budgetId, currency, accountId);
+  const upcoming = useUpcoming(budgetId, accountId);
   const update = useUpdateTransaction(budgetId);
   const remove = useDeleteTransaction(budgetId);
   const approve = useApproveTransactions(budgetId);
@@ -162,9 +168,11 @@ export function RegisterPage() {
   const fail = (message: string) => setProblem(message);
   const submitNew = (input: TransactionInput) => {
     setProblem(null);
+    setEntering(false);
     const onError = () => {
       fail(t("transactions.saveFailed"));
       setRestore({ nonce: Date.now(), input });
+      setEntering(true);
     };
     // A repetition, or a date in the future, makes a schedule (ADR 0013); the server enters the
     // first occurrence right away when it is already due.
@@ -230,6 +238,24 @@ export function RegisterPage() {
 
   const formAccounts = account && !account.closedAt ? [account] : selectable;
   const entryDisabled = (account?.closedAt ?? null) !== null || selectable.length === 0;
+
+  // Scheduled transactions are the top lines of the unfiltered list.
+  const unfiltered = !search && !review && tagFilter.length === 0;
+  const scheduledShown = unfiltered && upcoming.any;
+  const scheduledRows = scheduledShown && showScheduled ? upcoming.soon : [];
+  const renderScheduled = (wideLine: boolean) =>
+    scheduledRows.map((schedule) => (
+      <ScheduledLine
+        key={`schedule-${schedule.id}`}
+        schedule={schedule}
+        wide={wideLine}
+        showAccount={!accountId}
+        accountId={accountId}
+        currency={currency}
+        canEdit={canEdit}
+        controls={scheduleControls}
+      />
+    ));
 
   const renderRow = (row: TransactionRow) => {
     const rowAccount = accountById.get(row.accountId);
@@ -320,14 +346,19 @@ export function RegisterPage() {
             </Text>
           )}
         </div>
-        {account && canEdit && (
+        {canEdit && (
           <Group gap="xs" wrap="nowrap">
-            {!account.closedAt && (
+            {!entryDisabled && (
+              <Button leftSection={<IconPlus size={16} />} onClick={() => setEntering(true)}>
+                {t("transactions.newEntry")}
+              </Button>
+            )}
+            {account && !account.closedAt && (
               <Button variant="light" size="xs" onClick={() => setReconciling(true)}>
                 {t("reconcile.action")}
               </Button>
             )}
-            <AccountMenu budgetId={budgetId} account={account} currency={currency} />
+            {account && <AccountMenu budgetId={budgetId} account={account} currency={currency} />}
           </Group>
         )}
       </Group>
@@ -343,9 +374,16 @@ export function RegisterPage() {
       )}
 
       {canEdit && !entryDisabled && (
-        <Card withBorder padding="sm" radius="md">
+        <Modal
+          opened={entering}
+          onClose={() => setEntering(false)}
+          title={t("transactions.newEntry")}
+          size="xl"
+          centered
+        >
           <TransactionForm
             mode="new"
+            autoFocus
             currency={currency}
             accounts={formAccounts}
             transferAccounts={accounts.data?.accounts ?? []}
@@ -356,22 +394,13 @@ export function RegisterPage() {
             restore={restore}
             onSubmit={submitNew}
           />
-        </Card>
+        </Modal>
       )}
 
       {problem && (
         <Alert color="red" withCloseButton onClose={() => setProblem(null)}>
           {problem}
         </Alert>
-      )}
-
-      {!search && !review && tagFilter.length === 0 && (
-        <UpcomingScheduled
-          budgetId={budgetId}
-          currency={currency}
-          accountId={accountId}
-          canEdit={canEdit}
-        />
       )}
 
       <Group gap="md" align="flex-end">
@@ -398,6 +427,13 @@ export function RegisterPage() {
             {t("approval.approveAll")} ({unapproved.length})
           </Button>
         )}
+        {scheduledShown && (
+          <Switch
+            label={t("scheduled.show")}
+            checked={showScheduled}
+            onChange={(e) => setShowScheduled(e.currentTarget.checked)}
+          />
+        )}
         <Switch
           label={t("reconcile.hide")}
           checked={hideReconciled}
@@ -420,29 +456,36 @@ export function RegisterPage() {
       </Group>
 
       {list.isError && <Alert color="red">{t("transactions.loadFailed")}</Alert>}
-      {list.isSuccess && rows.length === 0 && (
+      {list.isSuccess && rows.length === 0 && scheduledRows.length === 0 && (
         <Text c="dimmed" ta="center" py="xl">
           {search || review || tagFilter.length > 0
             ? t("transactions.emptyFiltered")
             : t("transactions.empty")}
         </Text>
       )}
-      {rows.length > 0 &&
+      {(rows.length > 0 || scheduledRows.length > 0) &&
         (wide ? (
-          <Table verticalSpacing={6} highlightOnHover>
+          // Fixed layout: date, amounts and buttons keep their width, the text columns share the
+          // rest and shrink (no horizontal scrolling).
+          <Table verticalSpacing={6} highlightOnHover layout="fixed" w="100%">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th w={120}>{t("transactions.date")}</Table.Th>
-                {!accountId && <Table.Th>{t("transactions.account")}</Table.Th>}
-                <Table.Th>{t("transactions.payee")}</Table.Th>
-                <Table.Th>{t("transactions.category")}</Table.Th>
+                <Table.Th w={110}>{t("transactions.date")}</Table.Th>
+                {!accountId && <Table.Th w="12%">{t("transactions.account")}</Table.Th>}
+                <Table.Th w="20%">{t("transactions.payee")}</Table.Th>
+                <Table.Th w="20%">{t("transactions.category")}</Table.Th>
                 <Table.Th>{t("transactions.memo")}</Table.Th>
-                <Table.Th ta="right">{t("transactions.outflow")}</Table.Th>
-                <Table.Th ta="right">{t("transactions.inflow")}</Table.Th>
-                <Table.Th w={84} />
+                <Table.Th w={100} ta="right">
+                  {t("transactions.outflow")}
+                </Table.Th>
+                <Table.Th w={100} ta="right">
+                  {t("transactions.inflow")}
+                </Table.Th>
+                <Table.Th w={116} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
+              {renderScheduled(true)}
               {rows.map((row) =>
                 editingId === row.id ? (
                   <Table.Tr key={row.id}>
@@ -455,8 +498,12 @@ export function RegisterPage() {
             </Table.Tbody>
           </Table>
         ) : (
-          <Stack gap="xs">{rows.map(renderRow)}</Stack>
+          <Stack gap="xs">
+            {renderScheduled(false)}
+            {rows.map(renderRow)}
+          </Stack>
         ))}
+      {scheduleControls.dialogs}
       {reconciling && account && (
         <ReconcileDialog
           budgetId={budgetId}
@@ -675,9 +722,9 @@ function TransactionLine({
           style={{ background: highlight, opacity: pending ? 0.6 : 1 }}
         >
           <Table.Td>{dateLabel}</Table.Td>
-          {showAccount && <Table.Td>{row.accountName}</Table.Td>}
-          <Table.Td {...(!row.approved && { fw: 600 })}>
-            <Group gap={0} wrap="nowrap" maw={260}>
+          {showAccount && <Table.Td style={cellClip}>{row.accountName}</Table.Td>}
+          <Table.Td style={cellClip} {...(!row.approved && { fw: 600 })}>
+            <Group gap={0} wrap="nowrap">
               {markers}
               <Text
                 span
@@ -689,11 +736,11 @@ function TransactionLine({
               </Text>
             </Group>
           </Table.Td>
-          <Table.Td>{category}</Table.Td>
-          <Table.Td c="dimmed">
-            <Group gap={8} wrap="wrap">
+          <Table.Td style={cellClip}>{category}</Table.Td>
+          <Table.Td c="dimmed" style={cellClip}>
+            <Group gap={8} wrap="nowrap">
               {row.memo && (
-                <Text truncate inherit maw={320} title={row.memo}>
+                <Text truncate inherit style={{ minWidth: 0 }} title={row.memo}>
                   {row.memo}
                 </Text>
               )}
@@ -962,25 +1009,30 @@ function AccountMenu({
   );
 }
 
+/** Long texts are clipped with an ellipsis instead of widening the table. */
+const cellClip = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+
 const HIDE_KEY = "bb.hideReconciled";
-/** "Hide reconciled" is a per-viewer preference, off by default; storage may be unavailable. */
-function useHideReconciled() {
-  const [hide, setHide] = useState(() => {
+const SHOW_SCHEDULED_KEY = "bb.showScheduled";
+/** A per-viewer switch of the register; storage may be unavailable, then it lasts until reload. */
+function useStoredFlag(key: string, fallback: boolean) {
+  const [value, setValue] = useState(() => {
     try {
-      return localStorage.getItem(HIDE_KEY) === "true";
+      const stored = localStorage.getItem(key);
+      return stored === null ? fallback : stored === "true";
     } catch {
-      return false;
+      return fallback;
     }
   });
-  const set = (value: boolean) => {
-    setHide(value);
+  const set = (next: boolean) => {
+    setValue(next);
     try {
-      localStorage.setItem(HIDE_KEY, String(value));
+      localStorage.setItem(key, String(next));
     } catch {
       // Not persisted; the choice still applies until the page is closed.
     }
   };
-  return [hide, set] as const;
+  return [value, set] as const;
 }
 
 /** "Payment ready": what the budget holds for paying the card off (ADR 0016), as of this month. */

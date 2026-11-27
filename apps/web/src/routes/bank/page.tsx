@@ -1,16 +1,30 @@
 import { Stack } from "@mantine/core";
+import { useBudgetId } from "../budgets.tsx";
 import { ConnectionsSection } from "./connections.tsx";
 import { CredentialsSection } from "./credentials.tsx";
+import { useBankCredentials } from "./queries.ts";
 
 /**
- * Bank import: first the budget's Enable Banking application (setup wizard), then the bank
- * connections that use it (docs/integrations/enable-banking.md#setup-flow-ui).
+ * Bank import: the budget's Enable Banking application (setup wizard) and the bank connections
+ * that use it (docs/integrations/enable-banking.md#setup-flow-ui). Until the application is set up
+ * it comes first; afterwards the connections are what matters and move to the top.
  */
 export function BankImportPage() {
+  const credentials = useBankCredentials(useBudgetId());
+  const connectionsFirst = Boolean(credentials.data?.credentials);
   return (
     <Stack gap="xl">
-      <CredentialsSection />
-      <ConnectionsSection />
+      {connectionsFirst ? (
+        <>
+          <ConnectionsSection />
+          <CredentialsSection />
+        </>
+      ) : (
+        <>
+          <CredentialsSection />
+          <ConnectionsSection />
+        </>
+      )}
     </Stack>
   );
 }
