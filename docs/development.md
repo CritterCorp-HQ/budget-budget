@@ -32,6 +32,47 @@ create in a fresh development database becomes the instance owner.
 | `pnpm --filter @budget-budget/server db:generate --name <name>` | generate a migration from `schema.ts`           |
 | `pnpm --filter @budget-budget/server db:migrate`                | apply migrations (also happens on server start) |
 | `pnpm db:up` / `pnpm db:down`                                   | start / stop the dev database                   |
+| `pnpm demo` / `pnpm demo --reset`                               | complete instance with demo data, see below     |
+
+## Demo instance
+
+`pnpm demo` starts a complete instance with realistic demo data, for looking at the UI, design
+feedback and screenshots. It needs no Docker and no `.env`, only PostgreSQL's server binaries
+(macOS: `brew install postgresql@18`; Debian/Ubuntu: `postgresql-18`; elsewhere set `PG_BIN` to
+the directory with `pg_ctl`). Each checkout or worktree gets its own database cluster in
+`.local/demo/` and its own ports, so several demos run side by side:
+
+```sh
+pnpm demo           # first run: creates the database and seeds it (~20 s), then starts
+pnpm demo --reset   # throw the data away and seed afresh, relative to today
+pnpm demo --stop    # stop a database left running (e.g. after the terminal was closed)
+```
+
+It prints the address, `http://<worktree>.localhost:<port>` (browsers resolve every
+`*.localhost` name to this machine; the per-worktree host name keeps the login cookies of
+parallel demos apart). Log in as `demo@example.com` / `demo-demo-demo`; `sam@example.com` has the
+same password and is an editor of the household budget. Server and web app run in watch mode,
+so code changes show up right away (the server restarts, Vite hot-reloads). Ctrl+C stops server,
+web app and database.
+
+The data ([`apps/server/src/demo/dataset.ts`](../apps/server/src/demo/dataset.ts)) is
+deterministic and relative to the day it is seeded: a two-person household with about two and a
+half years of history (~2,000 transactions; checking, joint, savings, credit card with payment
+category, cash, a closed account, an ETF depot and a car loan with debt category; splits,
+transfers, tags, targets of every kind, schedules, rules, a reconciliation), six imported
+transactions waiting for review, one overspent and some underfunded categories in the current
+month, a second member and an open invitation, plus a small club budget. The seed
+([`seed.ts`](../apps/server/src/demo/seed.ts)) goes through the API, so it follows the same
+rules as the app; `seed.test.ts` keeps it working when the API changes. When the UI needs a state
+the data doesn't show yet, extend the data set rather than clicking it together.
+
+Homebrew's `postgresql@18` bottle may expect its files under `share/postgresql@18` and
+`lib/postgresql@18` while it installs them without the suffix (`initdb` then fails with
+"postgres.bki does not exist" or "could not access file dict_snowball"). Link them:
+`ln -s ../opt/postgresql@18/share/postgresql /opt/homebrew/share/postgresql@18` and
+`ln -s ../opt/postgresql@18/lib/postgresql /opt/homebrew/lib/postgresql@18`.
+
+For agents and the Orca review loop, see [agents/ui-review.md](agents/ui-review.md).
 
 CI runs `check` (with the migration check), `typecheck`, `test`, `build`, and two end-to-end
 tests on every push and PR, as parallel jobs. [`.github/e2e/app.sh`](../.github/e2e/app.sh) starts
