@@ -65,6 +65,7 @@ describe("applyRules", () => {
     );
     expect(outcome).toEqual({
       payeeId: "rewe",
+      transferAccountId: null,
       categoryId: "groceries",
       appliedRuleIds: ["rename", "cat"],
     });
@@ -73,9 +74,24 @@ describe("applyRules", () => {
   it("returns nulls when nothing matches", () => {
     expect(applyRules([rule({ value: "lidl", setPayeeId: "p" })], subject)).toEqual({
       payeeId: null,
+      transferAccountId: null,
       categoryId: null,
       appliedRuleIds: [],
     });
+  });
+
+  it("lets a transfer action take the payee's place", () => {
+    const rules = [
+      rule({ id: "transfer", setTransferAccountId: "savings" }),
+      rule({ id: "rename", setPayeeId: "rewe", setCategoryId: "groceries" }),
+    ];
+    expect(applyRules(rules, subject)).toEqual({
+      payeeId: null,
+      transferAccountId: "savings",
+      categoryId: "groceries",
+      appliedRuleIds: ["transfer", "rename"],
+    });
+    expect(applyRules([...rules].reverse(), subject).payeeId).toBe("rewe");
   });
 });
 
@@ -86,15 +102,21 @@ describe("outcomeOfRule", () => {
     rule({ id: "miss", value: "lidl", setPayeeId: "lidl" }),
   ];
   it("keeps only the actions that rule supplies", () => {
-    expect(outcomeOfRule(rules, subject, "late")).toEqual({ payeeId: "rewe", categoryId: null });
+    expect(outcomeOfRule(rules, subject, "late")).toEqual({
+      payeeId: "rewe",
+      transferAccountId: null,
+      categoryId: null,
+    });
     expect(outcomeOfRule(rules, subject, "early")).toEqual({
       payeeId: null,
+      transferAccountId: null,
       categoryId: "early-cat",
     });
   });
   it("is empty for rules that do not match or do not exist", () => {
-    expect(outcomeOfRule(rules, subject, "miss")).toEqual({ payeeId: null, categoryId: null });
-    expect(outcomeOfRule(rules, subject, "nope")).toEqual({ payeeId: null, categoryId: null });
+    const none = { payeeId: null, transferAccountId: null, categoryId: null };
+    expect(outcomeOfRule(rules, subject, "miss")).toEqual(none);
+    expect(outcomeOfRule(rules, subject, "nope")).toEqual(none);
   });
 });
 

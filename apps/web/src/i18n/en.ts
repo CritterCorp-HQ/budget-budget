@@ -1131,6 +1131,8 @@ export const en: Translation = {
     condition: "If {{field}} {{operator}} “{{value}}”",
     conditionAmount: " and amount {{amount}}",
     actionPayee: "payee “{{name}}”",
+    actionTransfer: "transfer to “{{name}}”",
+    unknownAccount: "(unknown account)",
     actionCategory: "category “{{name}}”",
     unknownCategory: "?",
     conditionField: "If this field of the bank transaction …",
@@ -1140,7 +1142,7 @@ export const en: Translation = {
     amount: "Only for this amount (optional)",
     amountHint: "Signed: -12.50 for an outflow, 12.50 for an inflow.",
     setPayee: "Set payee",
-    setPayeeHint: "Pick an existing payee or type a new name.",
+    setPayeeHint: "Pick an existing payee or a transfer, or type a new name.",
     setCategory: "Set category",
     errors: {
       valueRequired: "Please enter some text.",

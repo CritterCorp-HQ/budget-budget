@@ -164,6 +164,10 @@ function useRuleSentence(currency: string) {
         : t("payeeRules.conditionAmount", { amount: money(rule.amount, currency) });
     const actions = [
       rule.setPayeeName && t("payeeRules.actionPayee", { name: rule.setPayeeName }),
+      rule.setTransferAccountId &&
+        t("payeeRules.actionTransfer", {
+          name: rule.setTransferAccountName ?? t("payeeRules.unknownAccount"),
+        }),
       rule.setCategoryId &&
         t("payeeRules.actionCategory", {
           name: rule.setCategoryName
@@ -384,7 +388,11 @@ function TryRules({
                 <Stack gap={4}>
                   <Text size="sm">
                     {t("payeeRules.testResult", {
-                      payee: result.payeeName ?? t("payeeRules.testUnchanged"),
+                      payee: result.transferAccountId
+                        ? t("transactions.transferOption", {
+                            account: result.transferAccountName ?? t("payeeRules.unknownAccount"),
+                          })
+                        : (result.payeeName ?? t("payeeRules.testUnchanged")),
                       category: result.categoryName ?? t("payeeRules.testRemembered"),
                     })}
                   </Text>

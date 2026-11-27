@@ -380,17 +380,26 @@ creating/editing); see the ADR.
   signed amount. For imported transactions the **memo condition matches the bank's full
   remittance text** (including mandate reference and creditor ID), not the shortened memo
   that is displayed;
-- actions: set the payee (e.g. "REWE SAGT DANKE 4711" → "REWE"), set the category.
+- actions: set the payee (e.g. "REWE SAGT DANKE 4711" → "REWE") **or** make it a transfer to an
+  own account (`set_transfer_account_id`, FK to `accounts.id`, `ON DELETE SET NULL`; same
+  "Umbuchung: <account>" choice as the transaction form), and set the category.
 
-Rules are checked in `sort_order`; for each action the first matching rule that has it wins. A
+Rules are checked in `sort_order`; for each action the first matching rule that has it wins (the
+payee and the transfer share one slot). A transfer action turns the imported transaction into a
+transfer as for a manual one ([ADR 0012](../adr/0012-transfers.md): `linkTransfer` links a
+matching transaction of the target account or creates the counterpart; no payee, and the category
+only where the transfer allows one). A target that is closed or the transaction's own account
+counts as no action, so the import is never blocked by it. Transfer wins over a debt category
+([ADR 0020](../adr/0020-debt-categories.md)) the rule sets. A
 rule that sets no category leaves categorization to the payee's remembered category.
 
 API (`/api/budgets/:budgetId/rules`, viewers read, editors write; the importer applies the rules, existing transactions via the apply endpoints below):
 
-- `GET` lists the rules in checking order, each with `setPayeeName` and `setCategoryName`.
+- `GET` lists the rules in checking order, each with `setPayeeName`, `setTransferAccountId`/`setTransferAccountName` and `setCategoryName`.
 - `POST`: `field` (`payee`|`memo`), `operator` (`contains`|`equals`|`starts_with`), `value`
   (trimmed, 1–200 characters), optional `amount` (signed minor units) and the actions
-  `setPayeeId` or `setPayeeName` (mutually exclusive; the name finds or creates the payee) and
+  `setPayeeId`, `setPayeeName` or `setTransferAccountId` (mutually exclusive; the name finds or
+  creates the payee; the account must belong to the budget) and
   `setCategoryId` (any category of the budget, including the income category). At least one action
   is required (400 `no_action`); ids of another budget are rejected (400 `invalid_reference`). A new
   rule goes to the end.

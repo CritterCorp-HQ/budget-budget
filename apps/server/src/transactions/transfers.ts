@@ -161,6 +161,22 @@ export async function transferTarget(
   return target;
 }
 
+/**
+ * The account a rule's transfer action can turn a transaction of `ownAccountId` into, or null
+ * when it can't (target missing, closed or the account itself): the rule then leaves the
+ * transaction alone instead of failing the import.
+ */
+export async function ruleTransferTarget(
+  tx: Tx,
+  budgetId: string,
+  ownAccountId: string,
+  targetAccountId: string | null,
+): Promise<string | null> {
+  if (targetAccountId === null || targetAccountId === ownAccountId) return null;
+  const target = await loadAccount(tx, budgetId, targetAccountId);
+  return target && !target.closed ? target.id : null;
+}
+
 export interface NewTransfer {
   accountId: string;
   targetAccountId: string;

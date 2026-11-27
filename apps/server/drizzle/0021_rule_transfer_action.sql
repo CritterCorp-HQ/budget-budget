@@ -1,0 +1,2 @@
+ALTER TABLE "payee_rules" ADD COLUMN "set_transfer_account_id" uuid;--> statement-breakpoint
+ALTER TABLE "payee_rules" ADD CONSTRAINT "payee_rules_set_transfer_account_id_accounts_id_fk" FOREIGN KEY ("set_transfer_account_id") REFERENCES "public"."accounts"("id") ON DELETE set null ON UPDATE no action;

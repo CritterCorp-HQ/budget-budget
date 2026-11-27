@@ -19,6 +19,7 @@ import { plainAmount } from "../../budget-screen/data.ts";
 import { useFormat } from "../../i18n/format.ts";
 import {
   ApiError,
+  accountsQuery,
   type CategoryList,
   entryCategoriesQuery,
   type Payee,
@@ -62,6 +63,8 @@ export function RuleDialog({
   const mutations = useRuleMutations(budgetId);
   const categories: CategoryList | undefined = useQuery(entryCategoriesQuery(budgetId)).data;
   const payees: Payee[] | undefined = useQuery(payeesQuery(budgetId)).data?.payees;
+  const accounts = useQuery(accountsQuery(budgetId, true)).data?.accounts;
+  const transferLabel = (name: string) => t("transactions.transferOption", { account: name });
 
   const [field, setField] = useState<(typeof RULE_FIELDS)[number]>(
     rule?.field ?? draft?.field ?? "payee",
@@ -73,7 +76,11 @@ export function RuleDialog({
   const [amount, setAmount] = useState(
     rule?.amount != null ? plainAmount(rule.amount, currency, locale) : "",
   );
-  const [payee, setPayee] = useState(rule?.setPayeeName ?? draft?.payee ?? "");
+  const [payee, setPayee] = useState(
+    rule?.setTransferAccountName
+      ? transferLabel(rule.setTransferAccountName)
+      : (rule?.setPayeeName ?? draft?.payee ?? ""),
+  );
   const [categoryId, setCategoryId] = useState<string | null>(
     rule?.setCategoryId ?? draft?.categoryId ?? null,
   );
@@ -83,7 +90,31 @@ export function RuleDialog({
   const [savedId, setSavedId] = useState<string | null>(null);
   const pending = mutations.create.isPending || mutations.update.isPending;
 
-  const payeeNames = useMemo(() => (payees ?? []).map((p) => p.name), [payees]);
+  // Transfer targets are offered as "Umbuchung: <account>" next to the payees, like in the
+  // transaction form; typing or picking exactly such an entry makes the action a transfer.
+  const transferOptions = useMemo(
+    () =>
+      (accounts ?? [])
+        .filter((a) => !a.closedAt || a.id === rule?.setTransferAccountId)
+        .map((a) => ({
+          id: a.id,
+          label: t("transactions.transferOption", { account: a.name }),
+        })),
+    [accounts, rule?.setTransferAccountId, t],
+  );
+  const transferTarget = transferOptions.find((o) => o.label === payee.trim());
+  const payeeData = useMemo(() => {
+    const names = (payees ?? []).map((p) => p.name);
+    return transferOptions.length === 0
+      ? names
+      : [
+          {
+            group: t("transactions.transfersGroup"),
+            items: transferOptions.map((o) => o.label),
+          },
+          { group: t("transactions.payeesGroup"), items: names },
+        ];
+  }, [payees, transferOptions, t]);
   const categoryData = useMemo(() => {
     if (!categories) return [];
     return [
@@ -125,7 +156,11 @@ export function RuleDialog({
           operator,
           value: trimmedValue,
           amount: parsedAmount,
-          ...(trimmedPayee === "" ? { setPayeeId: null } : { setPayeeName: trimmedPayee }),
+          ...(transferTarget
+            ? { setTransferAccountId: transferTarget.id }
+            : trimmedPayee === ""
+              ? { setPayeeId: null, setTransferAccountId: null }
+              : { setPayeeName: trimmedPayee }),
           setCategoryId: categoryId,
         });
         setSavedId(rule.id);
@@ -135,7 +170,9 @@ export function RuleDialog({
           operator,
           value: trimmedValue,
           ...(parsedAmount !== null && { amount: parsedAmount }),
-          ...(trimmedPayee !== "" && { setPayeeName: trimmedPayee }),
+          ...(transferTarget
+            ? { setTransferAccountId: transferTarget.id }
+            : trimmedPayee !== "" && { setPayeeName: trimmedPayee }),
           ...(categoryId !== null && { setCategoryId: categoryId }),
         });
         setSavedId(created.id);
@@ -219,7 +256,7 @@ export function RuleDialog({
             <Autocomplete
               label={t("payeeRules.setPayee")}
               description={t("payeeRules.setPayeeHint")}
-              data={payeeNames}
+              data={payeeData}
               limit={8}
               autoComplete="off"
               value={payee}

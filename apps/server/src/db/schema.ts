@@ -615,6 +615,8 @@ export const payeeRules = pgTable(
     /** Optional: the rule only matches this exact signed amount. */
     amount: money(),
     setPayeeId: uuid().references(() => payees.id, { onDelete: "set null" }),
+    /** Instead of a payee: turns the transaction into a transfer to this account. */
+    setTransferAccountId: uuid().references(() => accounts.id, { onDelete: "set null" }),
     setCategoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

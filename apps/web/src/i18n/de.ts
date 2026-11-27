@@ -1141,6 +1141,8 @@ export const de = {
     condition: "Wenn {{field}} {{operator}} „{{value}}“",
     conditionAmount: " und Betrag {{amount}}",
     actionPayee: "Empfänger „{{name}}“",
+    actionTransfer: "Umbuchung auf „{{name}}“",
+    unknownAccount: "(unbekanntes Konto)",
     actionCategory: "Kategorie „{{name}}“",
     unknownCategory: "?",
     conditionField: "Wenn dieses Feld der Bankbuchung …",
@@ -1150,7 +1152,8 @@ export const de = {
     amount: "Nur bei diesem Betrag (optional)",
     amountHint: "Mit Vorzeichen: -12,50 für eine Ausgabe, 12,50 für eine Einnahme.",
     setPayee: "Empfänger setzen",
-    setPayeeHint: "Bestehenden Empfänger wählen oder einen neuen Namen eingeben.",
+    setPayeeHint:
+      "Bestehenden Empfänger oder eine Umbuchung wählen, oder einen neuen Namen eingeben.",
     setCategory: "Kategorie setzen",
     errors: {
       valueRequired: "Bitte einen Text eingeben.",
