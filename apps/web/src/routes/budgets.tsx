@@ -7,19 +7,18 @@ import {
   Flex,
   Group,
   Stack,
-  Tabs,
   Text,
   TextInput,
   Title,
 } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Outlet, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
+import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery } from "../session.ts";
-import { AccountsNav } from "./accounts/accounts-nav.tsx";
+import { BudgetNav } from "./budget-nav.tsx";
 import { YnabImport } from "./ynab-import.tsx";
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
@@ -141,74 +140,25 @@ export function BudgetsPage() {
   );
 }
 
-/** Frame of everything under `/budgets/$budgetId`: title and section tabs. */
+/** Frame of everything under `/budgets/$budgetId`: navigation (wide screens) next to the page. */
 export function BudgetLayout() {
-  const { t } = useTranslation();
   const budget = useCurrentBudget();
-  // Subscribes to navigation; reading `router.state` directly wouldn't re-render the tabs.
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const section =
-    (["members", "settings", "bank", "rules", "tags", "scheduled", "reports"] as const).find(
-      (tab) => pathname.endsWith(`/${tab}`),
-    ) ?? (pathname.includes("/accounts") ? null : "overview");
-  const navigate = useNavigate();
   const budgetId = useBudgetId();
-
   if (!budget) return null;
+  // The navigation scrolls with the page: one scroll position, not two.
   return (
-    <Flex
-      direction={{ base: "column", md: "row" }}
-      gap="xl"
-      align="flex-start"
-      maw={1400}
-      mx="auto"
-    >
-      <Box w={{ base: "100%", md: 260 }} style={{ flexShrink: 0 }}>
-        <AccountsNav
+    <Flex gap="xl" align="flex-start" maw={1500} mx="auto">
+      <Box w={260} visibleFrom="sm" style={{ flexShrink: 0 }}>
+        <BudgetNav
           budgetId={budgetId}
+          name={budget.name}
           currency={budget.currency}
           canEdit={budget.role !== "viewer"}
         />
       </Box>
-      <Stack gap="md" style={{ flex: 1, minWidth: 0, width: "100%" }}>
-        <Title order={2}>{budget.name}</Title>
-        <Tabs
-          value={section}
-          onChange={(value) =>
-            navigate({
-              to:
-                value === "members"
-                  ? "/budgets/$budgetId/members"
-                  : value === "settings"
-                    ? "/budgets/$budgetId/settings"
-                    : value === "bank"
-                      ? "/budgets/$budgetId/bank"
-                      : value === "rules"
-                        ? "/budgets/$budgetId/rules"
-                        : value === "tags"
-                          ? "/budgets/$budgetId/tags"
-                          : value === "scheduled"
-                            ? "/budgets/$budgetId/scheduled"
-                            : value === "reports"
-                              ? "/budgets/$budgetId/reports"
-                              : "/budgets/$budgetId",
-              params: { budgetId },
-            })
-          }
-        >
-          <Tabs.List>
-            <Tabs.Tab value="overview">{t("budget.overview")}</Tabs.Tab>
-            <Tabs.Tab value="reports">{t("budget.reports")}</Tabs.Tab>
-            <Tabs.Tab value="bank">{t("budget.bank")}</Tabs.Tab>
-            <Tabs.Tab value="scheduled">{t("budget.scheduled")}</Tabs.Tab>
-            <Tabs.Tab value="rules">{t("budget.rules")}</Tabs.Tab>
-            <Tabs.Tab value="tags">{t("budget.tags")}</Tabs.Tab>
-            <Tabs.Tab value="members">{t("budget.members")}</Tabs.Tab>
-            <Tabs.Tab value="settings">{t("budget.settings")}</Tabs.Tab>
-          </Tabs.List>
-        </Tabs>
+      <Box style={{ flex: 1, minWidth: 0 }}>
         <Outlet />
-      </Stack>
+      </Box>
     </Flex>
   );
 }

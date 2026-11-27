@@ -1,123 +1,126 @@
-/** The "geplant" block above the register: the next occurrence of each schedule that is due soon. */
+/** Scheduled transactions as the top lines of the register: the next occurrence, dimmed. */
 import { addDays, categoryLabel } from "@budget-budget/core";
-import { Anchor, Badge, Box, Group, Paper, Stack, Text } from "@mantine/core";
+import { Box, Group, Paper, Table, Text } from "@mantine/core";
 import { IconArrowsExchange, IconCalendarEvent, IconCalendarRepeat } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
 import { todayIso } from "../accounts/transaction-form.tsx";
-import { scheduleView, useScheduleControls } from "./controls.tsx";
+import { scheduleView, type useScheduleControls } from "./controls.tsx";
 import { useFrequencyLabel } from "./labels.ts";
-import { scheduledQuery } from "./queries.ts";
+import { type ScheduleRow, scheduledQuery } from "./queries.ts";
 
 /** How far ahead the register shows scheduled transactions. */
 export const UPCOMING_DAYS = 30;
 
-export function UpcomingScheduled({
-  budgetId,
-  currency,
+/** The schedules of the register's account (none = all accounts), plus how many are due soon. */
+export function useUpcoming(budgetId: string, accountId: string | undefined) {
+  const query = useQuery(scheduledQuery(budgetId, accountId));
+  const all = query.data?.scheduledTransactions ?? [];
+  const horizon = addDays(todayIso(), UPCOMING_DAYS);
+  // Latest first, like the transactions below them: the next one sits right above the list.
+  const soon = all
+    .filter((s) => s.nextDate <= horizon)
+    .sort((a, b) => b.nextDate.localeCompare(a.nextDate));
+  return { any: all.length > 0, soon };
+}
+
+/** One scheduled transaction as a register line: a table row (wide) or a card (phones). */
+export function ScheduledLine({
+  schedule,
+  wide,
+  showAccount,
   accountId,
+  currency,
   canEdit,
+  controls,
 }: {
-  budgetId: string;
-  currency: string;
-  /** The register's account; none = all accounts. */
+  schedule: ScheduleRow;
+  wide: boolean;
+  showAccount: boolean;
   accountId: string | undefined;
+  currency: string;
   canEdit: boolean;
+  controls: ReturnType<typeof useScheduleControls>;
 }) {
   const { t } = useTranslation();
   const { money, calendarDate } = useFormat();
   const frequencyLabel = useFrequencyLabel();
-  const query = useQuery(scheduledQuery(budgetId, accountId));
-  const controls = useScheduleControls(budgetId, currency, accountId);
+  const view = scheduleView(schedule, accountId);
+  const title = schedule.transferAccountId ? (
+    <>
+      <IconArrowsExchange
+        size={14}
+        aria-hidden
+        style={{ verticalAlign: "middle", marginRight: 4 }}
+      />
+      {t(view.amount < 0 ? "transactions.transferOut" : "transactions.transferIn", {
+        account: view.otherAccountName ?? "",
+      })}
+    </>
+  ) : (
+    schedule.payeeName
+  );
+  const Icon = schedule.frequency.unit === "once" ? IconCalendarEvent : IconCalendarRepeat;
+  const icon = <Icon size={14} aria-label={t("scheduled.badge")} style={{ flexShrink: 0 }} />;
+  const category = schedule.categoryName
+    ? categoryLabel({ name: schedule.categoryName, icon: schedule.categoryIcon })
+    : null;
+  const detail = [frequencyLabel(schedule.frequency), schedule.memo].filter(Boolean).join(" · ");
+  const outflow = view.amount < 0 ? money(-view.amount, currency) : "";
+  const inflow = view.amount >= 0 ? money(view.amount, currency) : "";
 
-  const all = query.data?.scheduledTransactions ?? [];
-  const horizon = addDays(todayIso(), UPCOMING_DAYS);
-  const soon = all.filter((s) => s.nextDate <= horizon);
-  if (all.length === 0) return null;
-
+  if (wide) {
+    return (
+      <Table.Tr c="dimmed" data-scheduled>
+        <Table.Td>{calendarDate(schedule.nextDate)}</Table.Td>
+        {showAccount && <Table.Td style={cell}>{view.accountName}</Table.Td>}
+        <Table.Td style={cell}>
+          <Group gap={6} wrap="nowrap">
+            {icon}
+            <Text inherit truncate>
+              {title || schedule.memo || "–"}
+            </Text>
+          </Group>
+        </Table.Td>
+        <Table.Td style={cell}>{category}</Table.Td>
+        <Table.Td style={cell} title={detail}>
+          {detail}
+        </Table.Td>
+        <Table.Td ta="right">{outflow}</Table.Td>
+        <Table.Td ta="right">{inflow}</Table.Td>
+        <Table.Td>{controls.buttons(schedule, canEdit)}</Table.Td>
+      </Table.Tr>
+    );
+  }
   return (
-    <Paper withBorder p="sm" radius="md" aria-label={t("scheduled.upcoming")}>
-      <Stack gap="xs">
-        <Group justify="space-between">
-          <Text fw={600} size="sm">
-            {t("scheduled.upcoming")}
+    <Paper withBorder p="sm" radius="sm" c="dimmed" data-scheduled>
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <Box style={{ minWidth: 0 }}>
+          <Group gap={6} wrap="nowrap">
+            {icon}
+            <Text fw={500} truncate inherit>
+              {title || schedule.memo || "–"}
+            </Text>
+          </Group>
+          <Text size="xs">
+            {calendarDate(schedule.nextDate)}
+            {showAccount && ` · ${view.accountName}`}
           </Text>
-          <Anchor
-            size="sm"
-            renderRoot={(props) => (
-              <Link to="/budgets/$budgetId/scheduled" params={{ budgetId }} {...props} />
-            )}
-          >
-            {all.length > soon.length
-              ? t("scheduled.showAllMore", { count: all.length - soon.length })
-              : t("scheduled.showAll")}
-          </Anchor>
+          {category && <Text size="sm">{category}</Text>}
+          <Text size="xs" truncate title={detail}>
+            {detail}
+          </Text>
+        </Box>
+        <Group gap={4} wrap="nowrap">
+          <Text fw={500} inherit>
+            {outflow ? `−${outflow}` : inflow}
+          </Text>
+          {controls.buttons(schedule, canEdit)}
         </Group>
-        {soon.length === 0 && (
-          <Text size="sm" c="dimmed">
-            {t("scheduled.nothingSoon", { days: UPCOMING_DAYS })}
-          </Text>
-        )}
-        {soon.map((schedule) => {
-          const view = scheduleView(schedule, accountId);
-          const title = schedule.transferAccountId
-            ? t(view.amount < 0 ? "transactions.transferOut" : "transactions.transferIn", {
-                account: view.otherAccountName ?? "",
-              })
-            : schedule.payeeName;
-          const Icon = schedule.frequency.unit === "once" ? IconCalendarEvent : IconCalendarRepeat;
-          return (
-            <Group
-              key={schedule.id}
-              justify="space-between"
-              wrap="nowrap"
-              gap="xs"
-              style={{ opacity: 0.75 }}
-            >
-              <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-                <Icon size={18} aria-hidden style={{ flexShrink: 0 }} />
-                <Box style={{ minWidth: 0 }}>
-                  <Text size="sm" truncate>
-                    <Text span fw={500}>
-                      {calendarDate(schedule.nextDate)}
-                    </Text>
-                    {" · "}
-                    {schedule.transferAccountId && (
-                      <IconArrowsExchange
-                        size={14}
-                        aria-hidden
-                        style={{ verticalAlign: "middle", marginRight: 4 }}
-                      />
-                    )}
-                    {title || schedule.memo || "–"}
-                    {!accountId && ` · ${view.accountName}`}
-                  </Text>
-                  <Text size="xs" c="dimmed" truncate>
-                    {frequencyLabel(schedule.frequency)}
-                    {schedule.categoryName &&
-                      ` · ${categoryLabel({ name: schedule.categoryName, icon: schedule.categoryIcon })}`}
-                    {schedule.memo && title && ` · ${schedule.memo}`}
-                  </Text>
-                </Box>
-              </Group>
-              <Group gap="xs" wrap="nowrap">
-                <Badge size="xs" variant="light" color="gray" visibleFrom="sm">
-                  {t("scheduled.badge")}
-                </Badge>
-                <Text size="sm" fw={500} {...(view.amount >= 0 && { c: "teal" })}>
-                  {view.amount < 0
-                    ? `−${money(-view.amount, currency)}`
-                    : money(view.amount, currency)}
-                </Text>
-                {controls.buttons(schedule, canEdit)}
-              </Group>
-            </Group>
-          );
-        })}
-        {controls.dialogs}
-      </Stack>
+      </Group>
     </Paper>
   );
 }
+
+const cell = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;

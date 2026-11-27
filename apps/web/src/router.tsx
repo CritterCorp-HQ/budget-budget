@@ -2,7 +2,9 @@ import {
   Anchor,
   AppShell,
   Box,
+  Burger,
   Container,
+  Drawer,
   Group,
   Image,
   Indicator,
@@ -10,6 +12,7 @@ import {
   Paper,
   Title,
 } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import {
   IconCheck,
   IconChevronRight,
@@ -32,7 +35,9 @@ import {
   redirect,
   useNavigate,
   useParams,
+  useRouterState,
 } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { parseMonthParam } from "./budget-screen/data.ts";
 import { type CategoryFilter, parseFilterParam } from "./budget-screen/filter.ts";
@@ -43,6 +48,7 @@ import { AccountPage } from "./routes/account.tsx";
 import { RegisterPage } from "./routes/accounts/register.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
 import { BankImportPage } from "./routes/bank/page.tsx";
+import { BudgetNav } from "./routes/budget-nav.tsx";
 import { BudgetLayout, BudgetSettingsPage, BudgetsPage } from "./routes/budgets.tsx";
 import { InvitePage } from "./routes/invite.tsx";
 import { MembersPage } from "./routes/members.tsx";
@@ -167,14 +173,31 @@ function AppLayout() {
   const budgets = me.data?.budgets ?? [];
   const isOwner = user?.instanceRole === "owner";
   const available = useUpdateAvailable(isOwner);
+  const currentBudget = budgets.find((b) => b.id === budgetId);
+  // Phones: the navigation is a drawer behind the burger and closes with every navigation.
+  const [navOpened, nav] = useDisclosure(false);
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: closes on navigation only
+  useEffect(() => nav.close(), [pathname]);
 
   return (
     <AppShell header={{ height: 56 }} padding="md">
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Anchor component={Link} to="/" underline="never" c="inherit">
-            <AppTitle />
-          </Anchor>
+          <Group gap="sm" wrap="nowrap">
+            {currentBudget && (
+              <Burger
+                opened={navOpened}
+                onClick={nav.toggle}
+                hiddenFrom="sm"
+                size="sm"
+                aria-label={t("shell.navigation")}
+              />
+            )}
+            <Anchor component={Link} to="/" underline="never" c="inherit">
+              <AppTitle />
+            </Anchor>
+          </Group>
           <Group gap="sm" wrap="nowrap">
             {user && (
               <Menu position="bottom-end" withinPortal>
@@ -278,6 +301,26 @@ function AppLayout() {
           </Group>
         </Group>
       </AppShell.Header>
+      {currentBudget && (
+        // Phones only; on wider screens the navigation is part of the page (see BudgetLayout).
+        <Drawer
+          opened={navOpened}
+          onClose={nav.close}
+          hiddenFrom="sm"
+          size={300}
+          padding={0}
+          withCloseButton={false}
+          title={null}
+        >
+          <BudgetNav
+            alwaysOpenAccounts
+            budgetId={currentBudget.id}
+            name={currentBudget.name}
+            currency={currentBudget.currency}
+            canEdit={currentBudget.role !== "viewer"}
+          />
+        </Drawer>
+      )}
       <AppShell.Main>
         <Outlet />
       </AppShell.Main>

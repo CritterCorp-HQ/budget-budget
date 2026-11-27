@@ -608,11 +608,6 @@ export function TransactionForm(props: Props) {
           {t("transactions.futureHint", { date: calendarDate(fields.date) })}
         </Text>
       )}
-      {mode === "new" && (
-        <Text size="xs" c="dimmed" mt={6} visibleFrom="sm">
-          {t("transactions.hint")}
-        </Text>
-      )}
     </form>
   );
 }

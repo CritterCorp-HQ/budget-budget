@@ -114,6 +114,7 @@ export const en: Translation = {
     viewer: "Read only",
   },
   shell: {
+    navigation: "Navigation",
     budget: "Budget",
     newBudget: "New budget …",
     allBudgets: "All budgets",
@@ -224,7 +225,6 @@ export const en: Translation = {
     fromSchedule: "From a recurring transaction",
     futureHint:
       "The date is in the future: the transaction is scheduled and only entered on {{date}}.",
-    hint: "Enter saves · Tab moves to the next field · Esc clears · + and − change the date",
     errors: {
       date: "Please enter a date.",
       account: "Please choose an account.",
@@ -245,11 +245,8 @@ export const en: Translation = {
     loadFailed: "The scheduled transactions could not be loaded.",
     saveFailed: "The scheduled transaction could not be saved.",
     actionFailed: "That did not work.",
-    upcoming: "Scheduled",
+    show: "Show scheduled",
     badge: "scheduled",
-    showAll: "All scheduled transactions",
-    showAllMore: "All scheduled transactions ({{count}} more)",
-    nothingSoon: "Nothing in the next {{days}} days.",
     enterNow: "Enter now",
     skip: "Skip",
     deleteTitle: "Delete scheduled transaction?",
@@ -620,6 +617,7 @@ export const en: Translation = {
     },
   },
   budget: {
+    manage: "Manage",
     overview: "Overview",
     bank: "Bank import",
     rules: "Rules",
