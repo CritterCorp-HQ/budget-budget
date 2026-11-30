@@ -16,6 +16,11 @@ label() { # label <name> <color> <description>
   echo "✓ $1"
 }
 
+# GitHub's defaults that the scheme replaces.
+for old in bug documentation enhancement wontfix; do
+  gh label delete "$old" --yes > /dev/null 2>&1 || true
+done
+
 label "type: feature" 1d76db "New functionality"
 label "type: bug" d73a4a "Something doesn't work as intended"
 label "type: documentation" 0075ca "Documentation only"
