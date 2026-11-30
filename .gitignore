@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+# Local secrets (Enable Banking private keys etc.)
+secrets/
+*.pem
+# Written by CI before building the image
+release-info.json
+# pnpm demo: database cluster and ports per checkout
+.local/

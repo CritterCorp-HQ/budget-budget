@@ -1,0 +1,6 @@
+# Orca workspace setup. New worktrees get their dependencies installed
+# before an agent starts. `pnpm demo` then starts a complete instance with demo data
+# (docs/development.md#demo-instance).
+scripts:
+  setup: corepack pnpm install --frozen-lockfile
+setupAgentStartupPolicy: wait-for-setup

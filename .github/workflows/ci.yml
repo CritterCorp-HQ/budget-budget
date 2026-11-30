@@ -1,0 +1,280 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Called by release.yml to check and publish a release (images `1.2.3`, `beta`, `latest`, …).
+  workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        required: true
+      release_prerelease:
+        type: boolean
+        required: true
+      release_notes:
+        type: string
+        required: false
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Read-only by default; the one job that pushes and signs images asks for more (ADR 0025).
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/frdnspnzr/budget-budget
+
+jobs:
+  # Lint, typecheck, unit tests, web build and the end-to-end tests run side by side; the end-to-end test and the
+  # image push (below) don't wait for them either, only the push waits for all of them.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No later step pushes with the job's token.
+          persist-credentials: false
+          # Migrations are checked against the base and every release tag.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - name: Migration path from main and every release
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: node apps/updater/scripts/check-migrations.ts "$BASE"
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  # Split into shards: the suite is CPU-bound and the runners are small.
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test --shard=${{ matrix.shard }}/3
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+  # End-to-end test of the app from the sources, no image (.github/e2e/app.sh; runs locally too).
+  e2e-app:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: budget
+          POSTGRES_PASSWORD: budget
+          POSTGRES_DB: budget
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U budget -d budget" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: .github/e2e/app.sh
+        env:
+          DATABASE_URL: postgres://budget:budget@localhost:5432/budget
+
+  # End-to-end: deploy v1 with compose.yaml, update to v2 through the admin API, then switch
+  # to the dev channel and update to v3. Builds amd64 only; this runs on pull requests too.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No later step pushes with the job's token.
+          persist-credentials: false
+          # History and tags for the release info baked into the image.
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: version
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          echo "value=${RELEASE_TAG:-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}@${GITHUB_SHA::7}}" >> "$GITHUB_OUTPUT"
+      - name: Release info (history and release notes for the updater)
+        env:
+          APP_VERSION: ${{ steps.version.outputs.value }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_PRERELEASE: ${{ inputs.release_prerelease }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: node apps/updater/scripts/release-info.ts > release-info.json
+      - name: Build e2e images
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: budget-budget:e2e-v1
+          build-args: APP_VERSION=e2e-v1
+          cache-from: |
+            type=gha,scope=image
+            type=gha,scope=e2e
+          cache-to: type=gha,scope=e2e,mode=max
+      # Same layers, only the version differs: served from the cache of the first build.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: budget-budget:e2e-v2
+          build-args: APP_VERSION=e2e-v2
+          cache-from: |
+            type=gha,scope=image
+            type=gha,scope=e2e
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: budget-budget:e2e-v3
+          build-args: APP_VERSION=e2e-v3
+          cache-from: |
+            type=gha,scope=image
+            type=gha,scope=e2e
+      - name: Deploy and update end to end
+        run: .github/e2e/update.sh
+
+  # Only `main` and releases publish images (`edge` + `sha-<commit>` for the dev channel; releases
+  # `1.2.3` + `1.2` + `latest` + `beta`, pre-releases `1.3.0-beta.1` + `beta`), so pull requests
+  # skip this job and its slow arm64 build.
+  image:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    needs: [lint, typecheck, test, build, e2e-app, e2e]
+    permissions:
+      contents: read
+      # Push the image and its signature to ghcr.io.
+      packages: write
+      # Keyless signing: the job's OIDC token is what Sigstore's certificate is issued for.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No later step pushes with the job's token.
+          persist-credentials: false
+          # History and tags for the release info baked into the image.
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=edge,branch=main,enable=${{ !inputs.release_tag }}
+            type=sha,prefix=sha-,enable=${{ github.ref == 'refs/heads/main' && !inputs.release_tag }}
+            type=semver,pattern={{version}},value=${{ inputs.release_tag }},enable=${{ !!inputs.release_tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.release_tag }},enable=${{ !!inputs.release_tag && !inputs.release_prerelease }}
+            type=raw,value=latest,enable=${{ !!inputs.release_tag && !inputs.release_prerelease }}
+            type=raw,value=beta,enable=${{ !!inputs.release_tag }}
+      - id: version
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          echo "value=${RELEASE_TAG:-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}@${GITHUB_SHA::7}}" >> "$GITHUB_OUTPUT"
+      - name: Release info (history and release notes for the updater)
+        env:
+          APP_VERSION: ${{ steps.version.outputs.value }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_PRERELEASE: ${{ inputs.release_prerelease }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: node apps/updater/scripts/release-info.ts > release-info.json
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: APP_VERSION=${{ steps.version.outputs.value }}
+          cache-from: |
+            type=gha,scope=image
+            type=gha,scope=e2e
+          cache-to: type=gha,scope=image,mode=max
+      # Keep the version in step with the cosign in the Dockerfile (the updater's verifier).
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: v3.1.4
+      # Keyless signature (Sigstore, ADR 0025) of the digest that was just pushed, never of a
+      # tag: it covers the multi-arch index, so every tag of this push (`edge`, `sha-…`, `1.2.0`,
+      # `latest`, …) points at a signed image. The updater on every installation refuses images
+      # without a signature from this workflow. Right after signing, the updater's own policy
+      # (apps/updater/src/verify.ts) is checked against the real signature, so a policy that
+      # doesn't match what CI signs fails here and not on the installations.
+      - name: Sign the image and verify the signature
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No image digest: '$DIGEST'" >&2; exit 1; }
+          cosign sign --yes "$IMAGE@$DIGEST"
+          node apps/updater/scripts/verify-image.ts "$IMAGE@$DIGEST"

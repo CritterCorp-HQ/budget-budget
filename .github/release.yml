@@ -1,0 +1,14 @@
+# Groups the generated release notes by pull request label (release.yml workflow).
+# Unlabelled pull requests end up under "Other changes".
+changelog:
+  exclude:
+    labels: [skip-changelog, "type: documentation"]
+  categories:
+    - title: New features
+      labels: ["type: feature"]
+    - title: Fixes
+      labels: ["type: bug"]
+    - title: Security
+      labels: ["type: security"]
+    - title: Other changes
+      labels: ["*"]

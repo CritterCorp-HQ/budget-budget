@@ -1,0 +1,79 @@
+# Budget Budget + PostgreSQL + updater. Copy this file and .env.example to your server:
+#   cp .env.example .env   # set APP_URL, APP_SECRET and POSTGRES_PASSWORD
+#   docker compose up -d
+# Updates: admin page (System) in the app, or ./update.sh (see docs/operations/deployment.md)
+services:
+  app:
+    # Pinned by the updater when you switch the update channel on the System page.
+    image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/frdnspnzr/budget-budget:latest}
+    restart: unless-stopped
+    ports:
+      # Localhost only by default: put a reverse proxy in front, or set PUBLISH=3000 to expose it.
+      - "${PUBLISH:-127.0.0.1:3000}:3000"
+    environment:
+      APP_URL: ${APP_URL:?set APP_URL in .env}
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
+      DATABASE_URL: postgres://budget:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/budget
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Time zone of the scheduled bank syncs (06:00, 18:00, …).
+      TZ: ${TZ:-UTC}
+      # Reverse proxies whose X-Forwarded-For is believed (docs/operations/deployment.md).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # Breached-password check on sign-up and password change (docs/adr/0022-...); "false" turns it off.
+      PASSWORD_BREACH_CHECK: ${PASSWORD_BREACH_CHECK:-true}
+      # Remove together with the updater service if you don't want updates from the UI.
+      UPDATER_URL: http://updater:8080
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: budget
+      POSTGRES_DB: budget
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U budget -d budget"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Pulls new images, backs up the database and recreates the app when you click
+  # "update" on the admin page. Only reachable inside this Compose network.
+  # It has the Docker socket, i.e. root-equivalent access to this host.
+  updater:
+    image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/frdnspnzr/budget-budget:latest}
+    restart: unless-stopped
+    command: ["node", "/app/apps/updater/src/main.ts"]
+    user: root
+    environment:
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
+      PORT: "8080"
+      UPDATER_PULL: ${UPDATER_PULL:-true}
+      # Pulled images must carry a signature from this project's release workflow (docs/adr/0025-...).
+      # "false" only for forks and locally built images.
+      UPDATER_VERIFY: ${UPDATER_VERIFY:-true}
+      UPDATE_CHECK_INTERVAL_MINUTES: ${UPDATE_CHECK_INTERVAL_MINUTES:-60}
+      KEEP_BACKUPS: ${KEEP_BACKUPS:-14}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # compose.yaml and .env, so it can run `docker compose` for this project. Writable so it
+      # can pin the installed version in .env (BUDGET_BUDGET_IMAGE) when switching channels.
+      - .:/project
+      # backups/ and the updater's state
+      - ./data:/data
+      # registry login (`docker login ghcr.io` on the host) for pulling private images
+      - ${DOCKER_CONFIG_DIR:-/root/.docker}:/root/.docker:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+
+volumes:
+  db:

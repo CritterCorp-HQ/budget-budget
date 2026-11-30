@@ -1,0 +1,33 @@
+# Architecture decision records
+
+Short records of decisions that are hard to reverse. Format: [template.md](template.md).
+Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
+
+| #                                                         | Decision                                                           | Status   |
+| --------------------------------------------------------- | ------------------------------------------------------------------ | -------- |
+| [0001](0001-record-architecture-decisions.md)             | Record architecture decisions                                      | Accepted |
+| [0002](0002-typescript-monorepo.md)                       | TypeScript monorepo, server runs on Node type stripping            | Accepted |
+| [0003](0003-postgresql.md)                                | PostgreSQL as the only datastore                                   | Accepted |
+| [0004](0004-money-as-integer-minor-units.md)              | Money as integer minor units                                       | Accepted |
+| [0005](0005-enable-banking-bring-your-own-application.md) | Enable Banking with the user's own application                     | Accepted |
+| [0006](0006-single-process-api-and-importer.md)           | API and importer in one process, jobs via pg-boss                  | Accepted |
+| [0007](0007-authentication-with-better-auth.md)           | Authentication with better-auth                                    | Proposed |
+| [0008](0008-web-stack.md)                                 | Web: React SPA with Vite, TanStack, Mantine                        | Accepted |
+| [0009](0009-updates-via-updater-sidecar.md)               | Updates from the admin page via an updater sidecar                 | Accepted |
+| [0010](0010-budget-rules.md)                              | Budget rules: negative balances roll over, one RTA pool            | Accepted |
+| [0011](0011-imported-transactions.md)                     | Imported transactions: match, apply rules, then approve            | Accepted |
+| [0012](0012-transfers.md)                                 | Transfers: two linked transactions                                 | Accepted |
+| [0013](0013-scheduled-transactions.md)                    | Scheduled transactions: entered when due, matched by import        | Accepted |
+| [0014](0014-split-transactions.md)                        | Split transactions: lines in a child table                         | Accepted |
+| [0015](0015-category-targets.md)                          | Category targets: one current definition per category              | Accepted |
+| [0016](0016-credit-card-payment-categories.md)            | Credit card payment categories: opt-in, order independent          | Accepted |
+| [0017](0017-ynab-import.md)                               | YNAB import: via the API, always into a new budget                 | Accepted |
+| [0018](0018-release-channels.md)                          | Releases and update channels: moving tags, notes in the image      | Accepted |
+| [0019](0019-migration-path-check.md)                      | Updates only with a valid migration path, rollback if DB unchanged | Accepted |
+| [0020](0020-debt-categories.md)                           | Debt categories: a category linked to a loan account               | Accepted |
+| [0021](0021-two-factor-authentication-with-totp.md)       | Two-factor authentication with TOTP (optional, per user)           | Accepted |
+| [0022](0022-password-rules-and-breach-check.md)           | Password rules: 12 characters, breached passwords rejected         | Accepted |
+| [0023](0023-per-account-sign-in-backoff.md)               | Per-account backoff for wrong passwords                            | Accepted |
+| [0024](0024-sessions-and-user-management.md)              | Sessions, disabling and deleting users, one instance owner         | Accepted |
+| [0025](0025-signed-images-and-verified-updates.md)        | Signed images, verified by the updater; pinned build inputs        | Accepted |
+| [0026](0026-csrf-protection-by-origin.md)                 | CSRF protection: state-changing requests only from the app origin  | Accepted |

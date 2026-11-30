@@ -1,0 +1,183 @@
+# Development
+
+## Prerequisites
+
+- Node.js ≥ 24 (see `.node-version`)
+- pnpm via Corepack: `corepack enable` (version pinned in `package.json` → `packageManager`)
+- Docker for the local PostgreSQL (or any PostgreSQL ≥ 16)
+
+## Setup
+
+```sh
+pnpm install
+cp .env.example .env
+pnpm db:up          # PostgreSQL on localhost:5432 (compose.dev.yaml)
+pnpm dev            # server on :3000 (auto-restarts), web on http://localhost:5173
+```
+
+The Vite dev server proxies `/api` to the server (and sends `Origin: http://localhost:3000`, which
+the server's CSRF check requires — keep `APP_URL` at that value in development; open the app at
+`http://localhost:5173`, the browser's `Sec-Fetch-Site: same-origin` passes the check). The first account you
+create in a fresh development database becomes the instance owner.
+
+## Commands
+
+| Command                                                         | What it does                                    |
+| --------------------------------------------------------------- | ----------------------------------------------- |
+| `pnpm dev`                                                      | server + web in watch mode                      |
+| `pnpm test`                                                     | all unit tests (Vitest, all workspaces)         |
+| `pnpm typecheck`                                                | `tsc` in every workspace                        |
+| `pnpm check` / `pnpm fix`                                       | Biome lint + format check / autofix             |
+| `pnpm build`                                                    | production build of the web app                 |
+| `pnpm --filter @budget-budget/server db:generate --name <name>` | generate a migration from `schema.ts`           |
+| `pnpm --filter @budget-budget/server db:migrate`                | apply migrations (also happens on server start) |
+| `pnpm db:up` / `pnpm db:down`                                   | start / stop the dev database                   |
+| `pnpm demo` / `pnpm demo --reset`                               | complete instance with demo data, see below     |
+
+## Demo instance
+
+`pnpm demo` starts a complete instance with realistic demo data, for looking at the UI, design
+feedback and screenshots. It needs no Docker and no `.env`, only PostgreSQL's server binaries
+(macOS: `brew install postgresql@18`; Debian/Ubuntu: `postgresql-18`; elsewhere set `PG_BIN` to
+the directory with `pg_ctl`). Each checkout or worktree gets its own database cluster in
+`.local/demo/` and its own ports, so several demos run side by side:
+
+```sh
+pnpm demo           # first run: creates the database and seeds it (~20 s), then starts
+pnpm demo --reset   # throw the data away and seed afresh, relative to today
+pnpm demo --stop    # stop a database left running (e.g. after the terminal was closed)
+```
+
+It prints the address, `http://<worktree>.localhost:<port>` (browsers resolve every
+`*.localhost` name to this machine; the per-worktree host name keeps the login cookies of
+parallel demos apart). Log in as `demo@example.com` / `demo-demo-demo`; `sam@example.com` has the
+same password and is an editor of the household budget. Server and web app run in watch mode,
+so code changes show up right away (the server restarts, Vite hot-reloads). Ctrl+C stops server,
+web app and database.
+
+The data ([`apps/server/src/demo/dataset.ts`](../apps/server/src/demo/dataset.ts)) is
+deterministic and relative to the day it is seeded: a two-person household with about two and a
+half years of history (~2,000 transactions; checking, joint, savings, credit card with payment
+category, cash, a closed account, an ETF depot and a car loan with debt category; splits,
+transfers, tags, targets of every kind, schedules, rules, a reconciliation), six imported
+transactions waiting for review, one overspent and some underfunded categories in the current
+month, a second member and an open invitation, plus a small club budget. The seed
+([`seed.ts`](../apps/server/src/demo/seed.ts)) goes through the API, so it follows the same
+rules as the app; `seed.test.ts` keeps it working when the API changes. When the UI needs a state
+the data doesn't show yet, extend the data set rather than clicking it together.
+
+Homebrew's `postgresql@18` bottle may expect its files under `share/postgresql@18` and
+`lib/postgresql@18` while it installs them without the suffix (`initdb` then fails with
+"postgres.bki does not exist" or "could not access file dict_snowball"). Link them:
+`ln -s ../opt/postgresql@18/share/postgresql /opt/homebrew/share/postgresql@18` and
+`ln -s ../opt/postgresql@18/lib/postgresql /opt/homebrew/lib/postgresql@18`.
+
+For agents and the Orca review loop, see [agents/ui-review.md](agents/ui-review.md).
+
+CI runs `check` (with the migration check), `typecheck`, `test`, `build`, and two end-to-end
+tests on every push and PR, as parallel jobs. [`.github/e2e/app.sh`](../.github/e2e/app.sh) starts
+server and updater from the sources (no image; run it locally with `pnpm db:up`) and checks the
+first start: scheduler, owner sign-up, updater reachable.
+[`.github/e2e/update.sh`](../.github/e2e/update.sh) needs images: `compose.yaml` with image v1,
+update to v2 via the admin API, then to v3 on the Dev channel. Pull requests build only the amd64 images for the end-to-end test; the multi-arch image is
+built and pushed only for `main` and releases, once all jobs are green. Every push to `main`
+publishes the `edge` image (Dev channel), which the real installation may run, so **`main` is
+always deployable**: work on branches, merge when green. Releases for the Stable and Beta channels
+are cut separately ([releasing.md](operations/releasing.md)). Give pull requests user-facing
+titles and a `type:` label (or `skip-changelog`), because they become the release
+notes ([releasing.md](operations/releasing.md#release-notes)).
+
+## Workflow
+
+Work is planned and tracked in GitHub issues, in English. There is no roadmap file.
+
+**An issue is not required.** Work that is planned, needs discussion, or is not done right now
+goes into an issue (what and why, open questions, acceptance criteria). A request that can be
+implemented immediately may exist as a pull request alone; the pull request description then
+explains what it is about and why. Small things found on the way get their own issue (or their
+own pull request) instead of growing the current change.
+
+**Labels.** Every issue gets exactly one `type:`, one `priority:` and at least one `topic:` label.
+
+| Group       | Labels                                                                                                    | Meaning                                                                      |
+| ----------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `type:`     | `feature`, `bug`, `documentation`, `security`, `chore`                                                    | What kind of change (`chore`: maintenance, refactoring, CI, dependencies)    |
+| `topic:`    | `importer`, `budget`, `transactions`, `rules`, `accounts`, `reports`, `auth`, `ui`, `ops`, `integrations` | Area of the app; several are fine. Add a topic label when none fits          |
+| `priority:` | `high` (do next), `medium` (soon), `low` (nice to have)                                                   | Order of work. Pick the highest-priority open issue unless told otherwise    |
+| `bug:`      | `wont fix`, `cannot reproduce`, `information needed`                                                      | Bug triage outcome; set it when closing or parking a bug, with a comment why |
+
+The labels `duplicate`, `invalid`, `question`, `good first issue`, `help wanted`, `accessibility`
+and `skip-changelog` are used as GitHub defines them.
+
+**Issue content.**
+
+- Title: short and user-facing, because it ends up in conversations and, via the pull request, in
+  the release notes.
+- Features: the problem, the goal, open questions, acceptance criteria. Hard-to-reverse decisions
+  are settled in an ADR before or during implementation.
+- Bugs: steps to reproduce, expected vs. actual behaviour, version/channel (see the System page).
+  If it cannot be understood, ask and label `bug: information needed`; if it cannot be reproduced,
+  say what was tried and label `bug: cannot reproduce`.
+
+**From change to merge.**
+
+1. Branch off `main`, named after the issue if there is one (`feat/42-quick-budgeting`,
+   `fix/57-register-layout`), otherwise after the change (`feat/quick-budgeting`).
+2. Implement it with tests and docs ([Conventions](#conventions)); run `pnpm test`, `pnpm typecheck`
+   and `pnpm check`.
+3. Open a pull request whose title is user-facing. The description explains what the change is
+   about and why. With an issue it contains `Closes #<n>` and the pull request carries the issue's
+   labels; without one it gets a `type:` label (or `skip-changelog`). Merging closes the issue.
+4. Merge only when CI is green. `main` is deployed.
+
+Issues that are done are closed by their pull request, never left open as a to-do. What turned out
+differently than described is written into the issue or the pull request.
+
+## Conventions
+
+- **TypeScript, erasable syntax only.** The server runs `.ts` directly with Node's type
+  stripping: no `enum`, no parameter properties, no `namespace`; relative imports end in `.ts`.
+  Use string unions or `as const` objects instead of enums.
+- **Money is integer minor units.** Use the helpers in `@budget-budget/core`
+  (`parseDecimal`, `formatMoney`). Never `parseFloat` an amount.
+- **Domain logic goes into `packages/core`** — pure functions, no I/O, thoroughly tested.
+- **Schema changes** go through `schema.ts` → `db:generate`; commit the generated SQL. CI checks
+  that a database on `main` or on any release can migrate to the branch's state
+  (`apps/updater/scripts/check-migrations.ts`). It fails when a migration on `main` was edited or
+  when a new one is older than an existing one: after rebasing onto newer migrations, regenerate
+  yours (delete its SQL file and journal entry, `db:generate` again). A real
+  installation with real data runs `edge`, so once a migration is on `main` it is **never edited
+  or deleted** — fix mistakes with a new migration. Avoid destructive changes (dropping columns
+  with data) without a data migration.
+- **Tests** live next to the code (`*.test.ts`). External APIs are tested with an injected
+  `fetch`; no network in unit tests. Server tests that touch the database use PGlite (PostgreSQL
+  in WebAssembly, no Docker) with the real migration files: `createTestDatabase()` and
+  `createTestApp()` from `apps/server/src/test/harness.ts`, then call the API through
+  `app.request(...)` (`TestClient` keeps a cookie jar). Call `reset()` in `beforeEach`.
+- **pg-boss** (`bank/scheduler.ts`) needs a real PostgreSQL and does not run on PGlite, so it is
+  a thin wrapper around tested logic (`sync.ts`, `cronFor`) and the harness uses the in-process
+  importer. It was not exercised against a live database when written (no Docker in the
+  environment); on first use run `pnpm db:up && pnpm dev`, link a connection and check the
+  `bank-sync` jobs and schedule in the `pgboss` schema (`select * from pgboss.schedule`).
+- **Supply chain** ([ADR 0025](adr/0025-signed-images-and-verified-updates.md)): every `uses:` in a
+  workflow is pinned by full commit SHA with the version as a comment, every `FROM` in the
+  `Dockerfile` by digest (Dependabot moves both; `apps/updater/src/supply-chain.test.ts` fails on
+  anything else), and workflows start from `permissions: contents: read`: only the job that
+  pushes and signs images gets `packages: write` and `id-token: write`. Resolve a tag to its
+  **commit** (annotated tags!) before pinning, see
+  [releasing.md](operations/releasing.md#pinned-dependencies-and-dependabot). Anything the
+  updater runs or installs from a pulled image must come after the signature check. Tests inject a
+  fake `ImageVerifier`; the real policy and cosign only run in CI on `main`.
+- **Docs** are updated in the same change as the behaviour they describe. Hard-to-reverse
+  decisions get an ADR in `docs/adr/`.
+- **UI language**: German first, English second. No hard-coded UI strings: add the key to
+  `apps/web/src/i18n/de.ts` (grouped by screen, natural German, not a literal translation), the
+  English text to `en.ts` (a missing key is a type error), and use `const { t } = useTranslation()`
+  → `t("screen.key")`; use `<Trans>` when a sentence contains markup. Interpolate values
+  (`{{count}}`), don't concatenate strings. Format money, dates and months with `useFormat()`
+  (`apps/web/src/i18n/format.ts`), never with a hard-coded locale. Parse what users type into
+  amount fields with `useFormat().parseMoney` (`evaluateAmount` from `@budget-budget/core`) and
+  render every money field with `AmountInput` (`apps/web/src/amount-input.tsx`): the locale's
+  decimal separator wins, `12,-` means whole units, and a lone foreign separator such as `12.50`
+  in German is rejected as ambiguous (only `1.234` / `1.234.567` count as grouping). Fields also
+  accept formulas, see [Amount entry](domain/data-model.md#amount-entry).

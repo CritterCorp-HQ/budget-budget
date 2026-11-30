@@ -1,0 +1,32 @@
+{
+  "name": "@budget-budget/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": "./src/api.ts"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=../../.env src/main.ts",
+    "start": "node src/main.ts",
+    "typecheck": "tsc -p .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate-cli.ts"
+  },
+  "dependencies": {
+    "@budget-budget/core": "workspace:*",
+    "@budget-budget/updater": "workspace:*",
+    "@hono/node-server": "^2.1.9",
+    "better-auth": "^1.7.26",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.19",
+    "pg-boss": "12.38.2",
+    "pino": "^10.4.0",
+    "postgres": "^4.1.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.17",
+    "drizzle-kit": "^0.31.11"
+  }
+}

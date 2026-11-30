@@ -1,0 +1,263 @@
+import { CHANNELS, type UpdaterStatus } from "@budget-budget/updater";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { APIError } from "better-auth/api";
+import { count, eq, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import { accountRoutes } from "./accounts/routes.ts";
+import { type Auth, withInvitation } from "./auth/auth.ts";
+import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
+import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
+import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
+import { bankConnectionRoutes } from "./bank/connections-routes.ts";
+import { bankCredentialsRoutes } from "./bank/credentials-routes.ts";
+import { bankDetailsRoutes } from "./bank/details-routes.ts";
+import { createInProcessImporter, type Importer } from "./bank/importer.ts";
+import { syncRoutes } from "./bank/sync-routes.ts";
+import { budgetMonthRoutes } from "./budget-months/routes.ts";
+import { budgetRoutes } from "./budgets/routes.ts";
+import { categoryRoutes } from "./categories/routes.ts";
+import type { Database } from "./db/client.ts";
+import { budgetMembers, budgets, users } from "./db/schema.ts";
+import type { HealthchecksDeps } from "./integrations/healthchecks/healthchecks.ts";
+import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
+import { localToday, type Today } from "./lib/clock.ts";
+import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
+import type { SecretBox } from "./lib/secret-box.ts";
+import { jsonBody } from "./lib/validate.ts";
+import { reportRoutes } from "./reports/routes.ts";
+import { ruleApplyRoutes } from "./rules/apply-routes.ts";
+import { ruleRoutes } from "./rules/routes.ts";
+import { scheduledTransactionRoutes } from "./scheduled/routes.ts";
+import { healthcheckAllowlistRoutes } from "./system/healthchecks-allowlist.ts";
+import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
+import { tagRoutes } from "./tags/routes.ts";
+import { targetRoutes } from "./targets/routes.ts";
+import { transactionRoutes } from "./transactions/routes.ts";
+import { ynabRoutes } from "./ynab/routes.ts";
+
+export interface AppDeps {
+  db: Database;
+  auth: Auth;
+  /** Public URL (`APP_URL`), used for invitation links. */
+  appUrl: string;
+  version: string;
+  webDist?: string | undefined;
+  updater?: UpdaterClient | undefined;
+  /** Encrypts stored credentials (key derived from APP_SECRET). */
+  secrets: SecretBox;
+  /** For outgoing calls to Enable Banking and Healthchecks; tests inject a fake. */
+  fetch: typeof fetch;
+  /** DNS, HTTP and deadline of Healthchecks pings; tests inject fakes. Default: the real thing. */
+  healthchecks?: HealthchecksDeps | undefined;
+  /** Runs and schedules bank syncs; defaults to syncing in-process without a scheduler. */
+  importer?: Importer | undefined;
+  /** Today's date in the container's time zone; tests pin it. */
+  today?: Today | undefined;
+  /** Reverse proxies whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`); default none. */
+  proxies?: TrustedProxies | undefined;
+  /** Where rejected cross-origin requests are reported (once per distinct origin). */
+  log?: CsrfLog | undefined;
+}
+
+const signUpViaInvitation = z.object({
+  name: z.string().trim().min(1).max(100),
+  email: z.email(),
+  password: z.string().min(8).max(128),
+});
+
+export function createApi({
+  db,
+  auth,
+  appUrl,
+  version,
+  updater,
+  secrets,
+  fetch,
+  importer,
+  healthchecks,
+  today = localToday,
+  proxies = trustedProxies([]),
+}: AppDeps) {
+  const bankImporter =
+    importer ?? createInProcessImporter({ db, secrets, fetch, appUrl, today, healthchecks });
+  const mw = authMiddleware({ auth, db });
+  const { requireSession, requireInstanceOwner } = mw;
+
+  /** Runs an updater call and folds "not configured" and "unreachable" into the response. */
+  async function updaterInfo(call: (client: UpdaterClient) => Promise<UpdaterStatus>) {
+    if (!updater) return { kind: "unconfigured" as const };
+    try {
+      return { kind: "ok" as const, status: await call(updater) };
+    } catch (error) {
+      if (error instanceof UpdaterError && error.status === 409) {
+        // Another check or update is running; show its progress instead.
+        return updaterInfo((u) => u.status());
+      }
+      return { kind: "unreachable" as const, message: String(error) };
+    }
+  }
+
+  const admin = new Hono<SessionEnv>()
+    .use("*", requireSession, requireInstanceOwner)
+    .route("/users", userAdminRoutes({ db }))
+    .get("/system", async (c) => c.json({ version, updater: await updaterInfo((u) => u.status()) }))
+    .post("/system/check", async (c) =>
+      c.json({ version, updater: await updaterInfo((u) => u.check()) }),
+    )
+    .post("/system/update", async (c) =>
+      c.json({ version, updater: await updaterInfo((u) => u.update()) }),
+    )
+    .post("/system/channel", jsonBody(z.object({ channel: z.enum(CHANNELS) })), async (c) => {
+      const { channel } = c.req.valid("json");
+      return c.json({ version, updater: await updaterInfo((u) => u.setChannel(channel)) });
+    })
+    // Which local hosts and networks Healthchecks ping URLs may point to (SSRF protection).
+    .route("/healthchecks/allowlist", healthcheckAllowlistRoutes({ db }));
+
+  return (
+    new Hono()
+      // First, so better-auth and the routes only ever see the resolved client IP.
+      .use("*", clientIpMiddleware(proxies))
+      .get("/health", async (c) => {
+        try {
+          await db.execute(sql`select 1`);
+          return c.json({ status: "ok" as const, version });
+        } catch {
+          return c.json({ status: "degraded" as const, version }, 503);
+        }
+      })
+      // better-auth: /api/auth/sign-in/email, /sign-out, /get-session, …
+      // (sign-up is gated in auth/auth.ts)
+      .on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
+      // Public: lets the web app show the first-run setup instead of the login.
+      .get("/setup", async (c) => {
+        const [row] = await db.select({ n: count() }).from(users);
+        return c.json({ needed: (row?.n ?? 0) === 0 });
+      })
+      // Public: what an invitation link is for, so the page can greet before anyone logs in.
+      .get("/invitations/:token", async (c) => {
+        const open = await findOpenInvitation(db, c.req.param("token"));
+        if (!open) return c.json({ error: "not_found" as const }, 404);
+        return c.json({
+          budgetName: open.budgetName,
+          role: open.role,
+          email: open.email,
+          inviterName: open.inviterName,
+          expiresAt: open.expiresAt,
+        });
+      })
+      // Public: the only way to create an account once the instance has its owner.
+      .post("/invitations/:token/sign-up", jsonBody(signUpViaInvitation), async (c) => {
+        const token = c.req.param("token");
+        const body = c.req.valid("json");
+        if (!(await findOpenInvitation(db, token)))
+          return c.json({ error: "not_found" as const }, 404);
+        try {
+          const { headers, response } = await withInvitation(token, () =>
+            auth.api.signUpEmail({ body, headers: c.req.raw.headers, returnHeaders: true }),
+          );
+          const accepted = await acceptInvitation(db, response.user, token);
+          const res = c.json(
+            { budgetId: accepted.ok ? accepted.budgetId : null },
+            accepted.ok ? 201 : 409,
+          );
+          for (const cookie of headers.getSetCookie()) res.headers.append("set-cookie", cookie);
+          return res;
+        } catch (error) {
+          if (error instanceof APIError) {
+            return c.json(
+              { error: error.body?.code ?? "sign_up_failed", message: error.message },
+              error.statusCode as 400 | 403 | 422,
+            );
+          }
+          throw error;
+        }
+      })
+      // Logged-in users join a budget through an invitation.
+      .post("/invitations/:token/accept", requireSession, async (c) => {
+        const result = await acceptInvitation(db, c.get("user"), c.req.param("token"));
+        if (!result.ok) {
+          return c.json({ error: result.reason }, result.reason === "invalid" ? 404 : 403);
+        }
+        return c.json({ budgetId: result.budgetId });
+      })
+      .get("/me", requireSession, async (c) => {
+        const user = c.get("user");
+        const memberships = await db
+          .select({
+            id: budgets.id,
+            name: budgets.name,
+            currency: budgets.currency,
+            role: budgetMembers.role,
+          })
+          .from(budgetMembers)
+          .innerJoin(budgets, eq(budgets.id, budgetMembers.budgetId))
+          .where(eq(budgetMembers.userId, user.id))
+          .orderBy(budgets.createdAt);
+        return c.json({ user, budgets: memberships });
+      })
+      // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
+      // better-auth (`/api/auth/two-factor/*`, ADR 0021).
+      .get("/account/security", requireSession, async (c) => {
+        const user = c.get("user");
+        let backupCodesRemaining = 0;
+        if (user.twoFactorEnabled) {
+          // Only the number leaves the server, never the codes.
+          const stored = await auth.api
+            .viewBackupCodes({ body: { userId: user.id } })
+            .catch(() => null);
+          backupCodesRemaining = stored?.backupCodes.length ?? 0;
+        }
+        return c.json({ twoFactorEnabled: user.twoFactorEnabled, backupCodesRemaining });
+      })
+      // The user's own sessions (ADR 0024).
+      .route("/account/sessions", sessionRoutes({ db, requireSession }))
+      .route("/admin", admin)
+      .route("/budgets", budgetRoutes({ db, appUrl, mw }))
+      .route("/budgets", categoryRoutes({ db, mw }))
+      .route("/budgets", budgetMonthRoutes({ db, mw }))
+      .route("/budgets", targetRoutes({ db, mw }))
+      .route("/budgets", reportRoutes({ db, mw }))
+      .route("/budgets", accountRoutes({ db, mw }))
+      .route("/budgets", transactionRoutes({ db, mw }))
+      .route("/budgets", tagRoutes({ db, mw }))
+      .route("/budgets", scheduledTransactionRoutes({ db, mw, today }))
+      .route("/budgets", bankDetailsRoutes({ db, mw }))
+      .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
+      .route("/budgets", ruleRoutes({ db, mw }))
+      .route("/budgets", ruleApplyRoutes({ db, mw }))
+      // Full paths inside: /budgets/:budgetId/bank/connections… and /bank/callback.
+      .route(
+        "/",
+        bankConnectionRoutes({
+          db,
+          appUrl,
+          secrets,
+          fetch,
+          importer: bankImporter,
+          healthchecks,
+          mw,
+        }),
+      )
+      .route("/budgets", syncRoutes({ db, importer: bankImporter, mw }))
+      .route("/ynab", ynabRoutes({ db, fetch, today, mw }))
+  );
+}
+
+export function createApp(deps: AppDeps) {
+  const app = new Hono()
+    // Before everything under /api, better-auth's routes included (ADR 0026).
+    .use("/api/*", csrfMiddleware({ appUrl: deps.appUrl, log: deps.log }))
+    .route("/api", createApi(deps))
+    .all("/api/*", (c) => c.json({ error: "not_found" }, 404));
+
+  if (deps.webDist) {
+    const root = deps.webDist;
+    app.use("/*", serveStatic({ root }));
+    // Client-side routing: everything that isn't a file or API call gets the SPA shell.
+    app.get("*", serveStatic({ root, path: "index.html" }));
+  }
+
+  return app;
+}
