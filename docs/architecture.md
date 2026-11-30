@@ -141,7 +141,8 @@ From the template ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   from `auth/middleware.ts`: it resolves the workspace, checks `workspace_members.role` (`viewer` <
   `editor` < `owner`), answers 404 to non-members (indistinguishable from a missing workspace) and
   403 to members whose role is too low, and exposes `c.get("workspace")` and `c.get("role")`. All
-  domain data goes through it and is scoped by that workspace id ([platform.md](platform.md)).
+  domain data goes through it and is scoped by that workspace id, and every id the client sends
+  is checked against it ([ADR 0027](adr/0027-workspace-as-isolation-boundary.md)).
 - **Tests** exercise the real app through `app.request(...)` against PGlite with the real
   migrations (`src/test/harness.ts`), so SQL, constraints and the auth flow are covered without
   Docker.

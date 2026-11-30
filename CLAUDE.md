@@ -28,8 +28,9 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 - The server runs `.ts` directly via Node type stripping: erasable syntax only (no `enum`,
   parameter properties, `namespace`), relative imports end in `.ts`.
 - Pure domain logic goes into `packages/core`; integrations take an injected `fetch` and are tested without network.
-- Everything a user sees belongs to a workspace: routes under `/workspaces/:workspaceId/…` go
-  through `requireWorkspaceRole`, tables carry `workspaceId` (see `docs/platform.md`).
+- The workspace is the boundary of all data (ADR 0027): tables belong to one via a cascading
+  `NOT NULL` foreign key (`db/schema.test.ts` checks), routes under `/workspaces/:workspaceId/…` go
+  through `requireWorkspaceRole`, and every id from the client is checked against that workspace.
 - Infrastructure config via env; everything user-facing (credentials, schedules, URLs) via UI + database.
 - Update the docs in `docs/` together with behaviour changes; hard-to-reverse decisions get an ADR (`docs/adr/`).
 - Docs and code in English; UI German first, no hard-coded UI strings (`apps/web/src/i18n/`).

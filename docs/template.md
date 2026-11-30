@@ -63,19 +63,19 @@ What the app replaces or fills in, in this order:
 The app's code lives next to the platform's, not inside it. The places where the two meet are
 few, so template updates merge without conflicts as long as the app only adds there:
 
-| Where                                                  | What the app adds                                                                  |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `apps/server/src/db/schema.ts`, "Domain" section       | its tables, each with `workspaceId` → `workspaces.id` (cascade)                    |
-| `apps/server/src/<area>/routes.ts` (+ tests)           | one directory per area; routes under `/:workspaceId/…` with `requireWorkspaceRole` |
-| `apps/server/src/app.ts`, "Domain routes" comment      | one `.route("/workspaces", <area>Routes({ db, mw }))` per area                     |
-| `apps/server/src/workspaces/routes.ts`, create handler | starter data of a new workspace, in the same transaction                           |
-| `packages/core/src/<area>.ts` (+ tests)                | pure domain logic, exported from `index.ts`                                        |
-| `apps/web/src/routes/<area>/`                          | screens; `WorkspaceOverviewPage` in `workspaces.tsx` is the placeholder start page |
-| `apps/web/src/router.tsx`, "The app's own screens"     | routes as children of `workspaceRoute`                                             |
-| `apps/web/src/routes/workspace-nav.tsx`                | navigation links                                                                   |
-| `apps/web/src/i18n/de.ts`, `en.ts`                     | one section per screen, after the platform's                                       |
-| `apps/server/src/demo/dataset.ts`, `seed.ts`           | demo data per workspace, loaded through the API                                    |
-| `docs/domain/`, `docs/integrations/`                   | the app's documentation, linked from `docs/README.md`                              |
+| Where                                                  | What the app adds                                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `apps/server/src/db/schema.ts`, "Domain" section       | its tables, each in a workspace ([ADR 0027](adr/0027-workspace-as-isolation-boundary.md); `schema.test.ts` checks) |
+| `apps/server/src/<area>/routes.ts` (+ tests)           | one directory per area; routes under `/:workspaceId/…` with `requireWorkspaceRole`                                 |
+| `apps/server/src/app.ts`, "Domain routes" comment      | one `.route("/workspaces", <area>Routes({ db, mw }))` per area                                                     |
+| `apps/server/src/workspaces/routes.ts`, create handler | starter data of a new workspace, in the same transaction                                                           |
+| `packages/core/src/<area>.ts` (+ tests)                | pure domain logic, exported from `index.ts`                                                                        |
+| `apps/web/src/routes/<area>/`                          | screens; `WorkspaceOverviewPage` in `workspaces.tsx` is the placeholder start page                                 |
+| `apps/web/src/router.tsx`, "The app's own screens"     | routes as children of `workspaceRoute`                                                                             |
+| `apps/web/src/routes/workspace-nav.tsx`                | navigation links                                                                                                   |
+| `apps/web/src/i18n/de.ts`, `en.ts`                     | one section per screen, after the platform's                                                                       |
+| `apps/server/src/demo/dataset.ts`, `seed.ts`           | demo data per workspace, loaded through the API                                                                    |
+| `docs/domain/`, `docs/integrations/`                   | the app's documentation, linked from `docs/README.md`                                                              |
 
 Platform files outside these places (auth, lib, system, updater, CI, Dockerfile, compose) are
 changed in the template, not in the app — then merged. A fix that is found in an app goes to the
