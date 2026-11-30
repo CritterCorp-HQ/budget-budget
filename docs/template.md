@@ -49,7 +49,9 @@ What the app replaces or fills in, in this order:
 - [ ] `docs/vision.md`: the problem, principles, the app's hard requirements (R1 …), non-goals.
 - [ ] The first decisions as ADRs from **0100** on (see [Numbering](#numbering)), listed under
       "App" in `docs/adr/README.md`.
-- [ ] `apps/web/public/logo.png` and `favicon.png`; `common.tagline` in `apps/web/src/i18n/`.
+- [ ] `apps/web/public/logo.svg` and `favicon.svg` are placeholders: replace them with the app's
+      logo (another format: adjust `index.html`, `router.tsx` and `README.md`); `common.tagline`
+      in `apps/web/src/i18n/`.
 - [ ] What a workspace is called in this app (a household, a garden, a club): the German and
       English texts in `apps/web/src/i18n/` (`workspaces`, `workspace`, `shell`, `roleHints`,
       `members`, `invite`, `users`). Code and tables keep the word `workspace`.
