@@ -47,6 +47,21 @@ for spec in "$@"; do
 done
 
 if [ "$self_hosted" = true ]; then
-  gh variable set RUNS_ON --body '["self-hosted","Linux","X64"]'
-  echo "✓ CI runs on self-hosted runners (RUNS_ON); register one under Settings → Actions → Runners"
+  # Only switch once a runner can take the jobs: without one they wait in the queue forever.
+  repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+  online="$(gh api "repos/$repo/actions/runners" --jq '[.runners[] | select(.status == "online")] | length')"
+  if [ "$(gh api "repos/$repo" --jq .owner.type)" = Organization ]; then
+    org="${repo%%/*}"
+    online=$((online + $(gh api "orgs/$org/actions/runners" --jq '[.runners[] | select(.status == "online")] | length')))
+  fi
+  if [ "$online" -gt 0 ]; then
+    gh variable set RUNS_ON --body '["self-hosted","Linux","X64"]'
+    echo "✓ CI runs on self-hosted runners (RUNS_ON)"
+  else
+    token="$(gh api -X POST "repos/$repo/actions/runners/registration-token" --jq .token)"
+    echo "✗ No self-hosted runner is online for $repo, so CI stays on GitHub-hosted runners."
+    echo "  Register one on the runner host (token valid for one hour), then run this script again:"
+    echo "    ./config.sh --url https://github.com/$repo --token $token --labels self-hosted,Linux,X64"
+    echo "    sudo ./svc.sh install && sudo ./svc.sh start"
+  fi
 fi

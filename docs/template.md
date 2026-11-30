@@ -12,15 +12,17 @@ copied by hand.
 
 ## Starting an app
 
+With Claude Code, the `new-project` skill (in `~/.claude/skills/`) runs these steps and the
+[checklist after renaming](#after-renaming), with a short interview about the app first.
+
 1. **Create the repository** on GitHub, private, empty (no README, no license):
    `gh repo create Frdnspnzr/<slug> --private`.
 2. **Clone the template and point it at the new repository.** Not GitHub's "Use this template":
    it drops the history, and without a shared history template updates can't be merged.
 
    ```sh
-   git clone git@github.com:Frdnspnzr/app-template.git <slug> && cd <slug>
-   git remote rename origin template
-   git remote add origin git@github.com:Frdnspnzr/<slug>.git
+   gh repo clone Frdnspnzr/app-template <slug> -- --origin template && cd <slug>
+   git remote add origin "$(git remote get-url template | sed 's/app-template/<slug>/')"
    ```
 
 3. **Rename** (owner defaults to `Frdnspnzr`; pass `--owner` for an organization):
