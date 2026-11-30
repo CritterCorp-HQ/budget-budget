@@ -36,7 +36,10 @@ const snake = slug.replaceAll("-", "_");
 /** Longest first, so `app-template` inside a path is handled by the owner rule, not twice. */
 const replacements: [string | RegExp, string][] = [
   [new RegExp(`${TEMPLATE_OWNER}/app-template`, "g"), `${owner}/${slug}`],
-  [new RegExp(`${TEMPLATE_OWNER.toLowerCase()}/app-template`, "g"), `${owner.toLowerCase()}/${slug}`],
+  [
+    new RegExp(`${TEMPLATE_OWNER.toLowerCase()}/app-template`, "g"),
+    `${owner.toLowerCase()}/${slug}`,
+  ],
   [new RegExp(`-u ${TEMPLATE_OWNER}\\b`, "g"), `-u ${owner}`],
   ["app-template", slug],
   ["App Template", displayName],
