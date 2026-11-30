@@ -1,5 +1,5 @@
 /**
- * Database schema. Conventions (see docs/domain/data-model.md):
+ * Database schema. Conventions (see docs/platform.md#conventions):
  * - Everything a user can see belongs to exactly one workspace.
  * - Platform tables (users, auth, workspaces, invitations) come first, domain tables after them.
  */

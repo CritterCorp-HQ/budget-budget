@@ -28,9 +28,9 @@
  * `POST /api/admin/users/:id/disable` and the like would otherwise accept. Body-less requests
  * from `fetch` (no content type) are fine.
  *
- * GET stays open on purpose: the bank's redirect back to `/api/bank/callback` is a cross-site
- * top-level GET, and no GET route changes state without a one-time `state` that only the
- * logged-in user holds.
+ * GET stays open on purpose: a redirect back from an external service (OAuth-style callback) is
+ * a cross-site top-level GET, and no GET route may change state without a one-time `state` that
+ * only the logged-in user holds.
  */
 import type { Context, MiddlewareHandler } from "hono";
 

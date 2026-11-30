@@ -1,7 +1,7 @@
 # Deployment
 
-Requirement: [R6](../vision.md#hard-requirements). App Template ships as one Docker image that
-serves the web app, the API and runs the importer. It needs PostgreSQL.
+Requirement: [P1](../vision.md#hard-requirements). App Template ships as one Docker image that
+serves the web app and the API. It needs PostgreSQL.
 
 ## Images
 
@@ -43,7 +43,7 @@ repository: [`compose.yaml`](../../compose.yaml), [`.env.example`](../../.env.ex
 ```sh
 cp .env.example .env
 # edit .env:
-#   APP_URL            URL you open App Template at, e.g. https://budget.example.com
+#   APP_URL            URL you open App Template at, e.g. https://app.example.com
 #   APP_SECRET         openssl rand -base64 48
 #   POSTGRES_PASSWORD  any strong password
 #   PUBLISH            optional, e.g. 3000 to listen on all interfaces (default 127.0.0.1:3000)
@@ -61,8 +61,8 @@ and right after updating from a version without login**, before anyone else can 
 Open it at the address set in `APP_URL` (see [reverse proxy](#reverse-proxy)), otherwise the
 login rejects the request.
 
-Afterwards sign-up is closed. Further people join only through an invitation link that a budget
-owner creates on the budget's **Members** page; opening the link lets them create an account.
+Afterwards sign-up is closed. Further people join only through an invitation link that a workspace
+owner creates on the workspace's **Members** page; opening the link lets them create an account.
 Passwords need at least 12 characters and must not appear in known data breaches (the check asks
 Have I Been Pwned and sends only a 5-character hash prefix; if the service is unreachable the
 password is accepted; `PASSWORD_BREACH_CHECK=false` turns it off). Everyone can change their
@@ -76,12 +76,12 @@ Everyone sees and ends their own sessions under **Konto & Sicherheit** ("Aktive 
 signing in ([ADR 0024](../adr/0024-sessions-and-user-management.md)).
 
 The instance owner finds **Benutzer** in the user menu: all accounts with 2FA state, last
-activity and budgets. **Deactivate** blocks sign-in and ends all sessions of the person at once
-(also when someone left the household, or after a compromise); **Activate** undoes it. **Delete**
-removes the account for good. It is refused while the person is the last owner of a budget other
-people use (they have to make someone else owner on the budget's Members page first), and asks
-for confirmation if budgets only they belong to would be deleted too. The instance owner can't
-be deactivated or deleted. If a person can't be asked to hand over a budget, deactivating them is
+activity and workspaces. **Deactivate** blocks sign-in and ends all sessions of the person at once
+(also when someone left, or after a compromise); **Activate** undoes it. **Delete**
+removes the account for good. It is refused while the person is the last owner of a workspace other
+people use (they have to make someone else owner on the workspace's Members page first), and asks
+for confirmation if workspaces only they belong to would be deleted too. The instance owner can't
+be deactivated or deleted. If a person can't be asked to hand over a workspace, deactivating them is
 the way; or edit the database yourself.
 
 ## Two-factor authentication
@@ -119,7 +119,7 @@ password and can set up 2FA again:
 docker compose exec app node src/auth/disable-2fa-cli.ts person@example.com
 ```
 
-Without the CLI, the same in SQL (`docker compose exec db psql -U budget -d budget`):
+Without the CLI, the same in SQL (`docker compose exec db psql -U app -d app`):
 
 ```sql
 begin;
@@ -143,7 +143,7 @@ Dev, it lists the commits instead. **Jetzt aktualisieren**:
 
 1. pulls the image of the chosen channel and **verifies its signature**
    ([below](#signed-images)); an image that fails is refused and nothing runs from it,
-2. dumps the database to `data/backups/budget-<timestamp>-before-<version>.sql.gz` (keeps the
+2. dumps the database to `data/backups/app-<timestamp>-before-<version>.sql.gz` (keeps the
    newest `KEEP_BACKUPS`, default 14),
 3. pins the new version in `.env` (`APP_TEMPLATE_IMAGE=…:1.2.3` or `…:sha-<commit>`),
    recreates the `app` container and waits until it reports healthy,
@@ -248,7 +248,7 @@ Migrations only go forward, so rolling back means old image **and** old database
 # 2. restore the backup taken before the update
 docker compose stop app
 gunzip -c data/backups/<backup>.sql.gz | docker compose exec -T db \
-  sh -c 'dropdb -U budget budget && createdb -U budget budget && psql -q -U budget -d budget'
+  sh -c 'dropdb -U app app && createdb -U app app && psql -q -U app -d app'
 docker compose up -d
 ```
 
@@ -256,8 +256,8 @@ docker compose up -d
 
 | Variable                        | Required              | Default                 | Purpose                                                                                                                                                                                                                                                                                            |
 | ------------------------------- | --------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_URL`                       | yes                   | `http://localhost:3000` | Public URL, exactly as users open it (scheme, host, port): the only origin that may change data ([reverse proxy](#reverse-proxy)); bank redirect and links                                                                                                                                         |
-| `APP_SECRET`                    | yes                   | —                       | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored bank credentials unreadable** — they have to be entered again.                                                                                                                                              |
+| `APP_URL`                       | yes                   | `http://localhost:3000` | Public URL, exactly as users open it (scheme, host, port): the only origin that may change data ([reverse proxy](#reverse-proxy)); invitation links                                                                                                                                                |
+| `APP_SECRET`                    | yes                   | —                       | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored credentials and second factors unreadable** — they have to be set up again.                                                                                                                                 |
 | `POSTGRES_PASSWORD`             | yes (Compose)         | —                       | Password of the bundled PostgreSQL                                                                                                                                                                                                                                                                 |
 | `APP_TEMPLATE_IMAGE`            | no (Compose)          | `…/app-template:latest` | Image to run; pinned by the updater when it installs a version from a channel                                                                                                                                                                                                                      |
 | `PUBLISH`                       | no (Compose)          | `127.0.0.1:3000`        | Host address/port the app is published on                                                                                                                                                                                                                                                          |
@@ -270,7 +270,7 @@ docker compose up -d
 | `DATABASE_URL`                  | yes (without Compose) | —                       | PostgreSQL connection string                                                                                                                                                                                                                                                                       |
 | `PORT`                          | no                    | `3000`                  | HTTP port inside the container                                                                                                                                                                                                                                                                     |
 | `LOG_LEVEL`                     | no                    | `info`                  | `fatal` … `trace`                                                                                                                                                                                                                                                                                  |
-| `TZ`                            | no                    | `UTC`                   | Time zone of scheduled bank syncs (e.g. `Europe/Berlin`); older `compose.yaml` files need the `TZ: ${TZ:-UTC}` line added                                                                                                                                                                          |
+| `TZ`                            | no                    | `UTC`                   | Time zone for "today" and anything scheduled (e.g. `Europe/Berlin`)                                                                                                                                                                                                                                |
 | `TRUSTED_PROXIES`               | no                    | —                       | Reverse proxies (IPs/CIDRs, comma-separated) whose `X-Forwarded-For` is believed, see [below](#client-ip-and-trusted_proxies); older `compose.yaml` files need the `TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}` line added                                                                              |
 | `PASSWORD_BREACH_CHECK`         | no                    | `true`                  | `false` turns off the breached-password check on sign-up and password change ([ADR 0022](../adr/0022-password-rules-and-breach-check.md)); older `compose.yaml` files need the `PASSWORD_BREACH_CHECK: ${PASSWORD_BREACH_CHECK:-true}` line added (without it the default applies)                 |
 
@@ -282,7 +282,7 @@ Run behind a TLS-terminating reverse proxy (Caddy, Traefik, nginx) for anything 
 `APP_URL` must match the URL users open (scheme, host and port): the server only accepts
 state-changing requests (sign-in, saving, deleting — everything but reading) from that origin, as
 protection against forged requests from other sites ([ADR 0026](../adr/0026-csrf-protection-by-origin.md)),
-and it becomes the Enable Banking redirect URL. With a wrong `APP_URL` the app loads but signing in
+and links (invitations) are built from it. With a wrong `APP_URL` the app loads but signing in
 and every change fail with "403 forbidden_origin", and the server log says
 `rejected a state-changing request that does not come from <APP_URL origin>` with the origin it
 saw instead (`docker compose logs app`). Typical causes: `http` vs `https`, a missing or extra
@@ -293,7 +293,7 @@ without browser headers (curl, scripts) are not affected.
 ### Client IP and `TRUSTED_PROXIES`
 
 The login rate limit (3 sign-in attempts per 10 seconds and IP, the same for the two-factor step)
-and the `Psu-Ip-Address` sent to the bank on "Sync now" use the client IP. It is the address of
+and the sessions list use the client IP. It is the address of
 the TCP connection, never a header the client could set. `X-Forwarded-For` is only believed when
 the connection comes from an address in `TRUSTED_PROXIES`; then the app takes the first entry
 from the right that is not a trusted proxy itself, so entries a client adds in front are ignored.
@@ -317,15 +317,13 @@ you're unsure what the app sees, sign in and look at the sessions table
 `TRUSTED_PROXIES` it is the address of the hop in front of the app.
 
 Without `TRUSTED_PROXIES` behind a proxy everything still works, but all users share one rate
-limit and the bank sees the proxy's address.
+limit and the sessions list shows the proxy's address.
 
 ## Health
 
 - `GET /api/health` → `200 {"status":"ok","version":"…"}` or `503` when the database is
   unreachable.
 - The image has a Docker `HEALTHCHECK` on that endpoint.
-- Import runs report to Healthchecks if configured — see
-  [healthchecks.md](../integrations/healthchecks.md).
 
 ## Backups
 
@@ -333,10 +331,10 @@ All state is in PostgreSQL. Every update (admin page or `update.sh`) backs up fi
 `data/backups/`; for regular backups use the same command:
 
 ```sh
-docker compose exec -T db pg_dump -U budget -d budget | gzip > backup.sql.gz
+docker compose exec -T db pg_dump -U app -d app | gzip > backup.sql.gz
 ```
 
-Keep `APP_SECRET` with the backups — without it, stored bank credentials can't be decrypted.
+Keep `APP_SECRET` with the backups — without it, stored credentials and second factors can't be decrypted.
 
 ## Building the image yourself
 

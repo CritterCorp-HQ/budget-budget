@@ -74,4 +74,6 @@ if (!found) {
   process.exit(1);
 }
 console.log(`Renamed to ${displayName} (${slug}, ${owner}) in ${changed} files.`);
-console.log("Next: corepack pnpm install, then follow docs/template.md#after-renaming.");
+console.log(
+  "Next: corepack pnpm install && corepack pnpm fix, then docs/template.md#after-renaming.",
+);

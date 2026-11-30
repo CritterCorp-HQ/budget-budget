@@ -4,7 +4,8 @@
 
 - Node.js ≥ 24 (see `.node-version`)
 - pnpm via Corepack: `corepack enable` (version pinned in `package.json` → `packageManager`)
-- Docker for the local PostgreSQL (or any PostgreSQL ≥ 16)
+- PostgreSQL's server binaries for `pnpm demo` (see [Demo instance](#demo-instance)), or Docker
+  for `pnpm db:up` (or any PostgreSQL ≥ 16) for `pnpm dev`
 
 ## Setup
 
@@ -51,17 +52,13 @@ pnpm demo --stop    # stop a database left running (e.g. after the terminal was 
 It prints the address, `http://<worktree>.localhost:<port>` (browsers resolve every
 `*.localhost` name to this machine; the per-worktree host name keeps the login cookies of
 parallel demos apart). Log in as `demo@example.com` / `demo-demo-demo`; `sam@example.com` has the
-same password and is an editor of the household budget. Server and web app run in watch mode,
+same password and is an editor of the first workspace. Server and web app run in watch mode,
 so code changes show up right away (the server restarts, Vite hot-reloads). Ctrl+C stops server,
 web app and database.
 
 The data ([`apps/server/src/demo/dataset.ts`](../apps/server/src/demo/dataset.ts)) is
-deterministic and relative to the day it is seeded: a two-person household with about two and a
-half years of history (~2,000 transactions; checking, joint, savings, credit card with payment
-category, cash, a closed account, an ETF depot and a car loan with debt category; splits,
-transfers, tags, targets of every kind, schedules, rules, a reconciliation), six imported
-transactions waiting for review, one overspent and some underfunded categories in the current
-month, a second member and an open invitation, plus a small club budget. The seed
+deterministic and relative to the day it is seeded: the owner, two workspaces, a second member and
+an open invitation; the app adds its domain data per workspace there. The seed
 ([`seed.ts`](../apps/server/src/demo/seed.ts)) goes through the API, so it follows the same
 rules as the app; `seed.test.ts` keeps it working when the API changes. When the UI needs a state
 the data doesn't show yet, extend the data set rather than clicking it together.
@@ -74,18 +71,26 @@ Homebrew's `postgresql@18` bottle may expect its files under `share/postgresql@1
 
 For agents and the Orca review loop, see [agents/ui-review.md](agents/ui-review.md).
 
+## CI
+
 CI runs `check` (with the migration check), `typecheck`, `test`, `build`, and two end-to-end
 tests on every push and PR, as parallel jobs. [`.github/e2e/app.sh`](../.github/e2e/app.sh) starts
 server and updater from the sources (no image; run it locally with `pnpm db:up`) and checks the
-first start: scheduler, owner sign-up, updater reachable.
+first start: owner sign-up, first workspace, updater reachable.
 [`.github/e2e/update.sh`](../.github/e2e/update.sh) needs images: `compose.yaml` with image v1,
 update to v2 via the admin API, then to v3 on the Dev channel. Pull requests build only the amd64 images for the end-to-end test; the multi-arch image is
 built and pushed only for `main` and releases, once all jobs are green. Every push to `main`
-publishes the `edge` image (Dev channel), which the real installation may run, so **`main` is
+publishes the `edge` image (Dev channel), which a real installation may run, so **`main` is
 always deployable**: work on branches, merge when green. Releases for the Stable and Beta channels
 are cut separately ([releasing.md](operations/releasing.md)). Give pull requests user-facing
 titles and a `type:` label (or `skip-changelog`), because they become the release
 notes ([releasing.md](operations/releasing.md#release-notes)).
+
+Jobs run on GitHub-hosted runners (`ubuntu-latest`) unless the repository variable `RUNS_ON`
+names others, as JSON: `gh variable set RUNS_ON --body '["self-hosted","Linux","X64"]'`. A
+self-hosted runner needs Docker (service container, image builds), `bash`, `git`, `jq` and `gh`;
+only use one for a private repository, so no untrusted fork code runs on it. Runners of a personal
+account belong to one repository each; an organization can share one runner between its apps.
 
 ## Workflow
 
@@ -99,12 +104,12 @@ own pull request) instead of growing the current change.
 
 **Labels.** Every issue gets exactly one `type:`, one `priority:` and at least one `topic:` label.
 
-| Group       | Labels                                                                                                    | Meaning                                                                      |
-| ----------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `type:`     | `feature`, `bug`, `documentation`, `security`, `chore`                                                    | What kind of change (`chore`: maintenance, refactoring, CI, dependencies)    |
-| `topic:`    | `importer`, `budget`, `transactions`, `rules`, `accounts`, `reports`, `auth`, `ui`, `ops`, `integrations` | Area of the app; several are fine. Add a topic label when none fits          |
-| `priority:` | `high` (do next), `medium` (soon), `low` (nice to have)                                                   | Order of work. Pick the highest-priority open issue unless told otherwise    |
-| `bug:`      | `wont fix`, `cannot reproduce`, `information needed`                                                      | Bug triage outcome; set it when closing or parking a bug, with a comment why |
+| Group       | Labels                                                                                   | Meaning                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `type:`     | `feature`, `bug`, `documentation`, `security`, `chore`                                   | What kind of change (`chore`: maintenance, refactoring, CI, dependencies)    |
+| `topic:`    | `auth`, `workspaces`, `ui`, `ops`, `integrations`, plus one per area of the app's domain | Area of the app; several are fine. Add a topic label when none fits          |
+| `priority:` | `high` (do next), `medium` (soon), `low` (nice to have)                                  | Order of work. Pick the highest-priority open issue unless told otherwise    |
+| `bug:`      | `wont fix`, `cannot reproduce`, `information needed`                                     | Bug triage outcome; set it when closing or parking a bug, with a comment why |
 
 The labels `duplicate`, `invalid`, `question`, `good first issue`, `help wanted`, `accessibility`
 and `skip-changelog` are used as GitHub defines them.
@@ -121,8 +126,8 @@ and `skip-changelog` are used as GitHub defines them.
 
 **From change to merge.**
 
-1. Branch off `main`, named after the issue if there is one (`feat/42-quick-budgeting`,
-   `fix/57-register-layout`), otherwise after the change (`feat/quick-budgeting`).
+1. Branch off `main`, named after the issue if there is one (`feat/42-invite-by-email`,
+   `fix/57-members-layout`), otherwise after the change (`feat/invite-by-email`).
 2. Implement it with tests and docs ([Conventions](#conventions)); run `pnpm test`, `pnpm typecheck`
    and `pnpm check`.
 3. Open a pull request whose title is user-facing. The description explains what the change is
@@ -138,15 +143,13 @@ differently than described is written into the issue or the pull request.
 - **TypeScript, erasable syntax only.** The server runs `.ts` directly with Node's type
   stripping: no `enum`, no parameter properties, no `namespace`; relative imports end in `.ts`.
   Use string unions or `as const` objects instead of enums.
-- **Money is integer minor units.** Use the helpers in `@app-template/core`
-  (`parseDecimal`, `formatMoney`). Never `parseFloat` an amount.
 - **Domain logic goes into `packages/core`** — pure functions, no I/O, thoroughly tested.
 - **Schema changes** go through `schema.ts` → `db:generate`; commit the generated SQL. CI checks
   that a database on `main` or on any release can migrate to the branch's state
   (`apps/updater/scripts/check-migrations.ts`). It fails when a migration on `main` was edited or
   when a new one is older than an existing one: after rebasing onto newer migrations, regenerate
-  yours (delete its SQL file and journal entry, `db:generate` again). A real
-  installation with real data runs `edge`, so once a migration is on `main` it is **never edited
+  yours (delete its SQL file and journal entry, `db:generate` again). Installations with real
+  data run `edge`, so once a migration is on `main` it is **never edited
   or deleted** — fix mistakes with a new migration. Avoid destructive changes (dropping columns
   with data) without a data migration.
 - **Tests** live next to the code (`*.test.ts`). External APIs are tested with an injected
@@ -154,11 +157,6 @@ differently than described is written into the issue or the pull request.
   in WebAssembly, no Docker) with the real migration files: `createTestDatabase()` and
   `createTestApp()` from `apps/server/src/test/harness.ts`, then call the API through
   `app.request(...)` (`TestClient` keeps a cookie jar). Call `reset()` in `beforeEach`.
-- **pg-boss** (`bank/scheduler.ts`) needs a real PostgreSQL and does not run on PGlite, so it is
-  a thin wrapper around tested logic (`sync.ts`, `cronFor`) and the harness uses the in-process
-  importer. It was not exercised against a live database when written (no Docker in the
-  environment); on first use run `pnpm db:up && pnpm dev`, link a connection and check the
-  `bank-sync` jobs and schedule in the `pgboss` schema (`select * from pgboss.schedule`).
 - **Supply chain** ([ADR 0025](adr/0025-signed-images-and-verified-updates.md)): every `uses:` in a
   workflow is pinned by full commit SHA with the version as a comment, every `FROM` in the
   `Dockerfile` by digest (Dependabot moves both; `apps/updater/src/supply-chain.test.ts` fails on
@@ -174,10 +172,9 @@ differently than described is written into the issue or the pull request.
   `apps/web/src/i18n/de.ts` (grouped by screen, natural German, not a literal translation), the
   English text to `en.ts` (a missing key is a type error), and use `const { t } = useTranslation()`
   → `t("screen.key")`; use `<Trans>` when a sentence contains markup. Interpolate values
-  (`{{count}}`), don't concatenate strings. Format money, dates and months with `useFormat()`
-  (`apps/web/src/i18n/format.ts`), never with a hard-coded locale. Parse what users type into
-  amount fields with `useFormat().parseMoney` (`evaluateAmount` from `@app-template/core`) and
-  render every money field with `AmountInput` (`apps/web/src/amount-input.tsx`): the locale's
-  decimal separator wins, `12,-` means whole units, and a lone foreign separator such as `12.50`
-  in German is rejected as ambiguous (only `1.234` / `1.234.567` count as grouping). Fields also
-  accept formulas, see [Amount entry](domain/data-model.md#amount-entry).
+  (`{{count}}`), don't concatenate strings. Format dates and numbers with `useFormat()`
+  (`apps/web/src/i18n/format.ts`), never with a hard-coded locale. Amounts of money are integer
+  minor units end to end; Budget Budget's `money.ts`, `formula.ts` and `AmountInput` are the
+  reference implementation to take over when an app handles money.
+- **UI components**: Mantine (components, theming, CSS modules), no Tailwind or other
+  utility-class CSS; don't hand-roll what Mantine already offers.

@@ -15,7 +15,7 @@ services:
       APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
       DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/app
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      # Time zone of the scheduled bank syncs (06:00, 18:00, …).
+      # Time zone for "today" and anything scheduled.
       TZ: ${TZ:-UTC}
       # Reverse proxies whose X-Forwarded-For is believed (docs/operations/deployment.md).
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}

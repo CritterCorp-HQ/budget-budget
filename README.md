@@ -2,21 +2,15 @@
 
 # App Template
 
-> Budget budget budget budget budget budget budget budget budget budget budget budget — **mushroom, mushroom.**
+A self-hosted web app for you and the people you share it with: accounts with two-factor
+authentication, shared workspaces with roles and invitations, one Docker deployment that updates
+itself from the System page, signed images, German and English UI.
 
-A self-hosted envelope budgeting app that should feel like a real product, not like a database
-with a form in front of it. Zero-based budgeting à la YNAB, automatic bank import for free via
-[Enable Banking](https://enablebanking.com), shared budgets, and a single Docker deployment.
+**This is the template.** It is the platform of [Budget Budget](https://github.com/Frdnspnzr/budget-budget)
+without its budgeting domain. A new app starts as a clone of it: [docs/template.md](docs/template.md).
 
-**Status:** in daily use. Planned work and bugs live in the [issue tracker](https://github.com/Frdnspnzr/app-template/issues); how we work: [development.md](docs/development.md#workflow).
-
-## Why
-
-- YNAB got expensive and started making existing features worse.
-- Firefly III can do everything, but it feels like writing into a database.
-- App Template aims for YNAB's ease of use with Firefly III's openness.
-
-The hard requirements and the reasoning behind them are in [docs/vision.md](docs/vision.md).
+**Status:** planned work and bugs live in the [issue tracker](https://github.com/Frdnspnzr/app-template/issues);
+how we work: [development.md](docs/development.md#workflow).
 
 ## Quick start (Docker)
 
@@ -38,14 +32,12 @@ Details: [docs/operations/deployment.md](docs/operations/deployment.md).
 ```sh
 corepack enable          # uses the pnpm version pinned in package.json
 pnpm install
-pnpm db:up               # PostgreSQL in Docker on localhost:5432
-cp .env.example .env
-pnpm dev                 # API on :3000, web on http://localhost:5173
+pnpm demo                # complete instance with demo data, no Docker
 ```
 
 More in [docs/development.md](docs/development.md).
 
 ## Documentation
 
-Everything lives in [`docs/`](docs/README.md): vision and requirements, architecture, domain model,
-integrations, operations, and architecture decision records.
+Everything lives in [`docs/`](docs/README.md): vision and requirements, architecture, platform,
+operations, and architecture decision records.

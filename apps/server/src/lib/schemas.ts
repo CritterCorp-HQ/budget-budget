@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-/** A signed amount in minor units (see ADR 0004). */
-export const minorUnits = z.number().int().safe();
-
 /** A real calendar date as `YYYY-MM-DD`. */
 export const calendarDate = z
   .string()

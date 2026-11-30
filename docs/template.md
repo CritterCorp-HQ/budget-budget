@@ -1,0 +1,126 @@
+# The template
+
+This repository is the platform of [Budget Budget](https://github.com/Frdnspnzr/budget-budget)
+without its budgeting domain: accounts with 2FA and session management, workspaces with roles and
+invitations, the System page with the self-updating, signature-verifying updater, CI with
+end-to-end update tests, releases with channels, the demo instance, German and English UI, and the
+way of working (issues, labels, ADRs, docs with every change).
+
+A new app is a **clone of the template with its history**, renamed. The template stays a remote of
+the app, so platform improvements reach every app with `git merge template/main` instead of being
+copied by hand.
+
+## Starting an app
+
+1. **Create the repository** on GitHub, private, empty (no README, no license):
+   `gh repo create Frdnspnzr/<slug> --private`.
+2. **Clone the template and point it at the new repository.** Not GitHub's "Use this template":
+   it drops the history, and without a shared history template updates can't be merged.
+
+   ```sh
+   git clone git@github.com:Frdnspnzr/app-template.git <slug> && cd <slug>
+   git remote rename origin template
+   git remote add origin git@github.com:Frdnspnzr/<slug>.git
+   ```
+
+3. **Rename** (owner defaults to `Frdnspnzr`; pass `--owner` for an organization):
+
+   ```sh
+   node scripts/new-app.ts <slug> "<Display Name>" [--owner <owner>]
+   corepack pnpm install && corepack pnpm fix
+   corepack pnpm test && corepack pnpm typecheck && corepack pnpm check
+   git commit -am "Rename the template to <Display Name>"
+   ```
+
+4. **Push and set up GitHub**: `git push -u origin main`, then
+   `scripts/github-setup.sh [--self-hosted] "topic:<area>=<description>" …` for the labels (the
+   platform's plus one `topic:` per area of the domain) and, with `--self-hosted`, CI on
+   self-hosted runners ([development.md#ci](development.md#ci)). The first CI run on `main`
+   publishes `ghcr.io/<owner>/<slug>:edge`; the package is private like the repository.
+5. **Make it the app** — see the next section. Then deploy it ([deployment.md](operations/deployment.md))
+   and cut `v0.1.0` ([releasing.md](operations/releasing.md)) so the Stable channel exists.
+
+## After renaming
+
+What the app replaces or fills in, in this order:
+
+- [ ] `CLAUDE.md`: the first sentence (what the app does), app-specific rules.
+- [ ] `README.md`: what the app is and why; drop the "This is the template" paragraph.
+- [ ] `docs/vision.md`: the problem, principles, the app's hard requirements (R1 …), non-goals.
+- [ ] The first decisions as ADRs from **0100** on (see [Numbering](#numbering)), listed under
+      "App" in `docs/adr/README.md`.
+- [ ] `apps/web/public/logo.png` and `favicon.png`; `common.tagline` in `apps/web/src/i18n/`.
+- [ ] What a workspace is called in this app (a household, a garden, a club): the German and
+      English texts in `apps/web/src/i18n/` (`workspaces`, `workspace`, `shell`, `roleHints`,
+      `members`, `invite`, `users`). Code and tables keep the word `workspace`.
+- [ ] The domain, area by area, at the [extension points](#extension-points), with
+      `docs/domain/*.md` and the demo data growing alongside.
+
+## Extension points
+
+The app's code lives next to the platform's, not inside it. The places where the two meet are
+few, so template updates merge without conflicts as long as the app only adds there:
+
+| Where                                                  | What the app adds                                                                  |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `apps/server/src/db/schema.ts`, "Domain" section       | its tables, each with `workspaceId` → `workspaces.id` (cascade)                    |
+| `apps/server/src/<area>/routes.ts` (+ tests)           | one directory per area; routes under `/:workspaceId/…` with `requireWorkspaceRole` |
+| `apps/server/src/app.ts`, "Domain routes" comment      | one `.route("/workspaces", <area>Routes({ db, mw }))` per area                     |
+| `apps/server/src/workspaces/routes.ts`, create handler | starter data of a new workspace, in the same transaction                           |
+| `packages/core/src/<area>.ts` (+ tests)                | pure domain logic, exported from `index.ts`                                        |
+| `apps/web/src/routes/<area>/`                          | screens; `WorkspaceOverviewPage` in `workspaces.tsx` is the placeholder start page |
+| `apps/web/src/router.tsx`, "The app's own screens"     | routes as children of `workspaceRoute`                                             |
+| `apps/web/src/routes/workspace-nav.tsx`                | navigation links                                                                   |
+| `apps/web/src/i18n/de.ts`, `en.ts`                     | one section per screen, after the platform's                                       |
+| `apps/server/src/demo/dataset.ts`, `seed.ts`           | demo data per workspace, loaded through the API                                    |
+| `docs/domain/`, `docs/integrations/`                   | the app's documentation, linked from `docs/README.md`                              |
+
+Platform files outside these places (auth, lib, system, updater, CI, Dockerfile, compose) are
+changed in the template, not in the app — then merged. A fix that is found in an app goes to the
+template first (or at the same time).
+
+## Taking template updates
+
+```sh
+git fetch template
+git switch -c chore/template-update
+git merge template/main
+node scripts/new-app.ts <slug> "<Display Name>" [--owner <owner>]   # renames what came in
+corepack pnpm install && corepack pnpm fix
+corepack pnpm test && corepack pnpm typecheck && corepack pnpm check
+```
+
+Then a pull request as usual (`type: chore`), merged when CI is green. Conflicts are usually one
+of these:
+
+- **A line the app renamed and the template changed** (it contains `app-template` or
+  `App Template`): take the template's side, the rename script fixes the name.
+- **Migrations.** The template's `0000_init` is shared; every later template migration collides
+  with the app's own numbering in `apps/server/drizzle/meta/_journal.json`. Keep the app's
+  migrations, drop the template's new SQL file, snapshot and journal entry, keep its `schema.ts`
+  change, and run `db:generate` to create the same change as the app's next migration. CI's
+  migration check makes sure the result is a valid path from every release.
+- **i18n**: both sides added keys to the same section; keep both.
+
+## Numbering
+
+- **ADRs**: 0001–0099 are the platform's (they keep the numbers they got in Budget Budget, so
+  "ADR 0024" means the same everywhere), 0100 and up are the app's.
+- **Migrations**: see above; the journal is per app.
+- **Issues and releases** are per repository; the template has its own releases only for its CI
+  to stay exercised.
+
+## Not in the template
+
+Budget Budget has more platform-like pieces that the template left out because no app needs them
+yet. Take them over from there when one does (and then into the template, if a second app wants
+them):
+
+| Piece                                                    | In Budget Budget                                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Background jobs and schedules in PostgreSQL (pg-boss)    | ADR 0006, `apps/server/src/bank/scheduler.ts`, `importer.ts`                          |
+| Healthchecks pings with SSRF protection and an allowlist | `apps/server/src/integrations/healthchecks/`, `system/healthchecks-allowlist.ts`      |
+| Money as integer minor units, amount entry with formulas | ADR 0004, `packages/core/src/money.ts`, `formula.ts`, `apps/web/src/amount-input.tsx` |
+| Drag and drop sorting                                    | `apps/web/src/dnd.tsx` (`@dnd-kit`)                                                   |
+| Charts                                                   | `apps/web/src/routes/reports/` (`@mantine/charts`)                                    |
+| Importing from another product via its API               | `apps/server/src/ynab/`, ADR 0017                                                     |

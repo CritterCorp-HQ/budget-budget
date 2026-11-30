@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 
 /**
- * Symmetric encryption for credentials we have to store (e.g. the Enable
- * Banking private key). The key is derived from APP_SECRET, so rotating
+ * Symmetric encryption for credentials we have to store (e.g. API keys of
+ * external services). The key is derived from APP_SECRET, so rotating
  * APP_SECRET makes stored secrets unreadable — they have to be re-entered.
  */
 export class SecretBox {
