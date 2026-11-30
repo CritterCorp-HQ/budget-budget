@@ -17,7 +17,7 @@ import type { ImageVerifier, VerifyResult } from "./verify.ts";
 const BASE_MIGRATIONS: Migration[] = [{ tag: "0000_init", when: 100, hash: "h0" }];
 const NEW_MIGRATION: Migration = { tag: "0001_next", when: 200, hash: "h1" };
 
-const REPO = "ghcr.io/frdnspnzr/budget-budget";
+const REPO = "ghcr.io/frdnspnzr/app-template";
 const REF = `${REPO}:edge`;
 
 /** The digest reference the fake registry delivers an image under. */
@@ -46,7 +46,7 @@ class FakeDocker implements DockerOps {
   remote = new Map([[REF, "sha256:old"]]);
   app = { imageId: "sha256:old", imageRef: REF, health: "healthy" as string | null };
   selfImageId = "sha256:old";
-  /** Where recreate() reads BUDGET_BUDGET_IMAGE from, like Compose. */
+  /** Where recreate() reads APP_TEMPLATE_IMAGE from, like Compose. */
   envFile: string | null = null;
   /** Health states the app goes through after each recreate. */
   healthAfterRecreate = ["starting", "healthy"];
@@ -133,7 +133,7 @@ class FakeDocker implements DockerOps {
     this.calls.push("recreate");
     this.executed.push("recreate");
     const env = this.envFile ? await readFile(this.envFile, "utf8") : "";
-    const ref = /^BUDGET_BUDGET_IMAGE=(.*)$/m.exec(env)?.[1] ?? this.app.imageRef;
+    const ref = /^APP_TEMPLATE_IMAGE=(.*)$/m.exec(env)?.[1] ?? this.app.imageRef;
     const imageId = this.local.get(ref);
     if (!imageId) throw new Error(`No such image: ${ref}`);
     this.app = { imageId, imageRef: ref, health: null };
@@ -178,8 +178,8 @@ beforeEach(async () => {
     appService: "app",
     updaterService: "updater",
     dbService: "db",
-    dbUser: "budget",
-    dbName: "budget",
+    dbUser: "app",
+    dbName: "app",
     dataDir: await mkdtemp(join(tmpdir(), "updater-")),
     // Missing, so not writable: the updater follows the image tag as it is (no channels).
     envFile: "/nonexistent/.env",
@@ -265,7 +265,7 @@ describe("Updater", () => {
     expect(status.state).toBe("failed");
     expect(status.lastUpdate).toMatchObject({ ok: false, to: "main@new" });
     expect(status.lastUpdate?.backupFile).toMatch(
-      /^data\/backups\/budget-.*before-main_old\.sql\.gz$/,
+      /^data\/backups\/app-.*before-main_old\.sql\.gz$/,
     );
     expect(status.lastUpdate?.error).toMatch(/restore the backup/);
     expect(docker.app.imageId).toBe("sha256:new");
@@ -368,7 +368,7 @@ function info(
   releases: { tag: string; commit: string; prerelease?: boolean }[] = [],
 ): ReleaseInfo {
   return {
-    repository: "frdnspnzr/budget-budget",
+    repository: "frdnspnzr/app-template",
     version,
     commit: history[0] ?? "",
     imageTag,
@@ -459,7 +459,7 @@ describe("Updater with channels", () => {
 
     await updater.startUpdate();
     expect(updater.status().lastUpdate).toMatchObject({ from: "main@old", to: "v0.2.0", ok: true });
-    expect(await readFile(envFile, "utf8")).toContain(`BUDGET_BUDGET_IMAGE=${REPO}:0.2.0`);
+    expect(await readFile(envFile, "utf8")).toContain(`APP_TEMPLATE_IMAGE=${REPO}:0.2.0`);
     expect(docker.app.imageRef).toBe(`${REPO}:0.2.0`);
     // The previous tag was the channel tag :edge, which stays.
     expect(docker.calls).not.toContain(`untag ${REF}`);
@@ -483,7 +483,7 @@ describe("Updater with channels", () => {
     ]);
     expect(await readFile(envFile, "utf8")).toBe(
       "APP_URL=http://localhost\n# Set by the updater (System → update channel)\n" +
-        `BUDGET_BUDGET_IMAGE=${REPO}:0.3.0\n`,
+        `APP_TEMPLATE_IMAGE=${REPO}:0.3.0\n`,
     );
   });
 

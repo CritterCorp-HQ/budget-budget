@@ -1,4 +1,4 @@
-import type { Channel, UpdaterStatus } from "@budget-budget/updater";
+import type { Channel, UpdaterStatus } from "@app-template/updater";
 
 export class UpdaterError extends Error {
   readonly status: number;

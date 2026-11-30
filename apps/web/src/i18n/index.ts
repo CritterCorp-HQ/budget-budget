@@ -13,7 +13,7 @@ export const LANGUAGE_NAMES: Record<Language, string> = { de: "Deutsch", en: "En
 /** BCP 47 locale used for `Intl` formatting per UI language. */
 export const LOCALES: Record<Language, string> = { de: "de-DE", en: "en-GB" };
 
-const STORAGE_KEY = "bb.language";
+const STORAGE_KEY = "app.language";
 
 declare module "i18next" {
   interface CustomTypeOptions {

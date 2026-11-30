@@ -7,7 +7,7 @@ How agents look at the UI and how the owner gives visual feedback on it. Backgro
 
 Run `pnpm demo` in a terminal the owner can see, not as a hidden background job: in Orca,
 `orca terminal create --title Demo --command "pnpm demo"` in the worktree. Wait for the
-"Budget Budget demo is running" banner; it prints the URL (`http://<worktree>.localhost:<port>`)
+"App Template demo is running" banner; it prints the URL (`http://<worktree>.localhost:<port>`)
 and the logins. Only one demo runs per worktree; a second start says so and exits. If the
 database was left running (`pnpm demo` reports it, or the port is taken), `pnpm demo --stop`
 cleans up.

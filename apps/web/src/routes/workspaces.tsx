@@ -1,3 +1,4 @@
+import { MAX_WORKSPACE_NAME_LENGTH } from "@app-template/core";
 import {
   Alert,
   Badge,
@@ -18,41 +19,37 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery } from "../session.ts";
-import { BudgetNav } from "./budget-nav.tsx";
-import { YnabImport } from "./ynab-import.tsx";
+import { WorkspaceNav } from "./workspace-nav.tsx";
 
-const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
-
-export function useBudgetId() {
-  const { budgetId } = useParams({ strict: false }) as { budgetId?: string };
-  if (!budgetId) throw new Error("budgetId missing in route");
-  return budgetId;
+export function useWorkspaceId() {
+  const { workspaceId } = useParams({ strict: false }) as { workspaceId?: string };
+  if (!workspaceId) throw new Error("workspaceId missing in route");
+  return workspaceId;
 }
 
-/** The current budget (from the URL) with the user's role in it. */
-export function useCurrentBudget() {
-  const budgetId = useBudgetId();
+/** The current workspace (from the URL) with the user's role in it. */
+export function useCurrentWorkspace() {
+  const workspaceId = useWorkspaceId();
   const me = useQuery(meQuery);
-  return me.data?.budgets.find((b) => b.id === budgetId);
+  return me.data?.workspaces.find((b) => b.id === workspaceId);
 }
 
-export function BudgetsPage() {
+export function WorkspacesPage() {
   const { t } = useTranslation();
   const me = useQuery(meQuery);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
-  const [currency, setCurrency] = useState("EUR");
 
   const create = useMutation({
     mutationFn: async () => {
-      const res = await api.budgets.$post({ json: { name: name.trim(), currency } });
-      if (!res.ok) throw new Error(t("budgets.createFailed"));
+      const res = await api.workspaces.$post({ json: { name: name.trim() } });
+      if (!res.ok) throw new Error(t("workspaces.createFailed"));
       return res.json();
     },
-    onSuccess: async (budget) => {
+    onSuccess: async (workspace) => {
       await queryClient.invalidateQueries({ queryKey: ["me"] });
-      await navigate({ to: "/budgets/$budgetId", params: { budgetId: budget.id } });
+      await navigate({ to: "/workspaces/$workspaceId", params: { workspaceId: workspace.id } });
     },
   });
 
@@ -63,33 +60,25 @@ export function BudgetsPage() {
 
   return (
     <Stack gap="lg" maw={640} mx="auto">
-      <Group justify="space-between">
-        <Title order={2}>{t("budgets.title")}</Title>
-        <YnabImport />
-      </Group>
-      {me.isError && <Alert color="red">{t("budgets.loadFailed")}</Alert>}
-      {me.data?.budgets.length === 0 && <Text c="dimmed">{t("budgets.empty")}</Text>}
-      {me.data?.budgets.map((budget) => (
-        <Card key={budget.id} withBorder padding="md">
+      <Title order={2}>{t("workspaces.title")}</Title>
+      {me.isError && <Alert color="red">{t("workspaces.loadFailed")}</Alert>}
+      {me.data?.workspaces.length === 0 && <Text c="dimmed">{t("workspaces.empty")}</Text>}
+      {me.data?.workspaces.map((workspace) => (
+        <Card key={workspace.id} withBorder padding="md">
           <Group justify="space-between">
             <div>
-              <Text fw={600}>{budget.name}</Text>
-              <Group gap="xs">
-                <Badge variant="light" color="gray">
-                  {t(`roles.${budget.role}`)}
-                </Badge>
-                <Text size="sm" c="dimmed">
-                  {budget.currency}
-                </Text>
-              </Group>
+              <Text fw={600}>{workspace.name}</Text>
+              <Badge variant="light" color="gray">
+                {t(`roles.${workspace.role}`)}
+              </Badge>
             </div>
             <Button
               variant="default"
               onClick={() =>
-                navigate({ to: "/budgets/$budgetId", params: { budgetId: budget.id } })
+                navigate({ to: "/workspaces/$workspaceId", params: { workspaceId: workspace.id } })
               }
             >
-              {t("budgets.open")}
+              {t("workspaces.open")}
             </Button>
           </Group>
         </Card>
@@ -98,31 +87,15 @@ export function BudgetsPage() {
       <Card withBorder padding="lg">
         <form onSubmit={submit}>
           <Stack gap="sm">
-            <Title order={4}>{t("budgets.createTitle")}</Title>
-            <Group align="flex-end" grow>
-              <TextInput
-                label={t("budgets.name")}
-                placeholder={t("budgets.namePlaceholder")}
-                required
-                maxLength={100}
-                value={name}
-                onChange={(e) => setName(e.currentTarget.value)}
-              />
-              <TextInput
-                label={t("budgets.currency")}
-                list="currencies"
-                maxLength={3}
-                minLength={3}
-                required
-                value={currency}
-                onChange={(e) => setCurrency(e.currentTarget.value.toUpperCase())}
-              />
-              <datalist id="currencies">
-                {CURRENCIES.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
-            </Group>
+            <Title order={4}>{t("workspaces.createTitle")}</Title>
+            <TextInput
+              label={t("workspaces.name")}
+              placeholder={t("workspaces.namePlaceholder")}
+              required
+              maxLength={MAX_WORKSPACE_NAME_LENGTH}
+              value={name}
+              onChange={(e) => setName(e.currentTarget.value)}
+            />
             {create.isError && (
               <Alert color="red" icon={<IconAlertTriangle size={16} />}>
                 {create.error.message}
@@ -130,7 +103,7 @@ export function BudgetsPage() {
             )}
             <Group>
               <Button type="submit" loading={create.isPending}>
-                {t("budgets.create")}
+                {t("workspaces.create")}
               </Button>
             </Group>
           </Stack>
@@ -140,21 +113,16 @@ export function BudgetsPage() {
   );
 }
 
-/** Frame of everything under `/budgets/$budgetId`: navigation (wide screens) next to the page. */
-export function BudgetLayout() {
-  const budget = useCurrentBudget();
-  const budgetId = useBudgetId();
-  if (!budget) return null;
+/** Frame of everything under `/workspaces/$workspaceId`: navigation (wide screens) next to the page. */
+export function WorkspaceLayout() {
+  const workspace = useCurrentWorkspace();
+  const workspaceId = useWorkspaceId();
+  if (!workspace) return null;
   // The navigation scrolls with the page: one scroll position, not two.
   return (
     <Flex gap="xl" align="flex-start" maw={1500} mx="auto">
       <Box w={260} visibleFrom="sm" style={{ flexShrink: 0 }}>
-        <BudgetNav
-          budgetId={budgetId}
-          name={budget.name}
-          currency={budget.currency}
-          canEdit={budget.role !== "viewer"}
-        />
+        <WorkspaceNav workspaceId={workspaceId} name={workspace.name} />
       </Box>
       <Box style={{ flex: 1, minWidth: 0 }}>
         <Outlet />
@@ -163,10 +131,26 @@ export function BudgetLayout() {
   );
 }
 
-export function BudgetSettingsPage() {
+/**
+ * The workspace's start page. Placeholder: an app puts its main screen here (and its other
+ * screens as further routes under `/workspaces/$workspaceId`, linked from `WorkspaceNav`).
+ */
+export function WorkspaceOverviewPage() {
   const { t } = useTranslation();
-  const budget = useCurrentBudget();
-  const budgetId = useBudgetId();
+  const workspace = useCurrentWorkspace();
+  if (!workspace) return null;
+  return (
+    <Stack gap="md">
+      <Title order={2}>{workspace.name}</Title>
+      <Text c="dimmed">{t("workspace.placeholder")}</Text>
+    </Stack>
+  );
+}
+
+export function WorkspaceSettingsPage() {
+  const { t } = useTranslation();
+  const workspace = useCurrentWorkspace();
+  const workspaceId = useWorkspaceId();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState<string | null>(null);
@@ -174,8 +158,8 @@ export function BudgetSettingsPage() {
 
   const rename = useMutation({
     mutationFn: async (next: string) => {
-      const res = await api.budgets[":budgetId"].$patch({
-        param: { budgetId },
+      const res = await api.workspaces[":workspaceId"].$patch({
+        param: { workspaceId },
         json: { name: next },
       });
       if (!res.ok) throw new Error(t("members.failed"));
@@ -187,24 +171,24 @@ export function BudgetSettingsPage() {
   });
   const remove = useMutation({
     mutationFn: async () => {
-      const res = await api.budgets[":budgetId"].$delete({ param: { budgetId } });
+      const res = await api.workspaces[":workspaceId"].$delete({ param: { workspaceId } });
       if (!res.ok) throw new Error(t("members.failed"));
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["me"] });
-      await navigate({ to: "/budgets" });
+      await navigate({ to: "/workspaces" });
     },
   });
 
-  if (!budget) return null;
+  if (!workspace) return null;
   return (
     <Stack gap="lg">
-      <Text>{t("budget.yourRole", { role: t(`roles.${budget.role}`) })}</Text>
+      <Text>{t("workspace.yourRole", { role: t(`roles.${workspace.role}`) })}</Text>
 
-      {budget.role === "owner" && (
+      {workspace.role === "owner" && (
         <Card withBorder padding="lg">
           <Stack gap="md">
-            <Title order={4}>{t("budget.settings")}</Title>
+            <Title order={4}>{t("workspace.settings")}</Title>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -213,9 +197,9 @@ export function BudgetSettingsPage() {
             >
               <Group align="flex-end">
                 <TextInput
-                  label={t("budget.rename")}
-                  maxLength={100}
-                  value={name ?? budget.name}
+                  label={t("workspace.rename")}
+                  maxLength={MAX_WORKSPACE_NAME_LENGTH}
+                  value={name ?? workspace.name}
                   onChange={(e) => setName(e.currentTarget.value)}
                   style={{ flex: 1 }}
                 />
@@ -225,20 +209,20 @@ export function BudgetSettingsPage() {
                   loading={rename.isPending}
                   disabled={name === null}
                 >
-                  {t("budget.save")}
+                  {t("workspace.save")}
                 </Button>
               </Group>
             </form>
             {confirmDelete ? (
               <Alert color="red" icon={<IconAlertTriangle size={16} />}>
                 <Stack gap="sm">
-                  <Text size="sm">{t("budget.deleteConfirm", { name: budget.name })}</Text>
+                  <Text size="sm">{t("workspace.deleteConfirm", { name: workspace.name })}</Text>
                   <Group>
                     <Button color="red" loading={remove.isPending} onClick={() => remove.mutate()}>
-                      {t("budget.deleteReally")}
+                      {t("workspace.deleteReally")}
                     </Button>
                     <Button variant="default" onClick={() => setConfirmDelete(false)}>
-                      {t("budget.cancel")}
+                      {t("workspace.cancel")}
                     </Button>
                   </Group>
                 </Stack>
@@ -246,7 +230,7 @@ export function BudgetSettingsPage() {
             ) : (
               <Group>
                 <Button variant="subtle" color="red" onClick={() => setConfirmDelete(true)}>
-                  {t("budget.delete")}
+                  {t("workspace.delete")}
                 </Button>
               </Group>
             )}

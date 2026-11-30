@@ -1,19 +1,13 @@
 /**
  * Database schema. Conventions (see docs/domain/data-model.md):
- * - Amounts are bigint minor units (cents), mapped to JS numbers.
- * - Budget months are stored as the first day of the month (`date`).
- * - Everything a user can see belongs to exactly one budget.
+ * - Everything a user can see belongs to exactly one workspace.
+ * - Platform tables (users, auth, workspaces, invitations) come first, domain tables after them.
  */
 import { sql } from "drizzle-orm";
 import {
-  type AnyPgColumn,
-  bigint,
   boolean,
-  check,
-  date,
   index,
   integer,
-  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -30,7 +24,6 @@ const updatedAt = () =>
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date());
-const money = () => bigint({ mode: "number" });
 
 // --- Users & sharing ---------------------------------------------------------
 
@@ -158,57 +151,38 @@ export const signInAttempts = pgTable("sign_in_attempts", {
   updatedAt: updatedAt(),
 });
 
-export const healthcheckAllowlistKind = pgEnum("healthcheck_allowlist_kind", ["host", "network"]);
-
-/**
- * Instance-wide allowlist for Healthchecks ping URLs that point into the local network
- * (self-hosted Healthchecks); maintained by the instance owner only. `host`: a host name,
- * `network`: an IP address or CIDR range, both normalized. See docs/integrations/healthchecks.md.
- */
-export const healthcheckAllowlist = pgTable("healthcheck_allowlist", {
-  id: id(),
-  kind: healthcheckAllowlistKind().notNull(),
-  value: text().notNull().unique(),
-  createdAt: createdAt(),
-});
-
-export const budgetingMethod = pgEnum("budgeting_method", ["zero_based_envelope"]);
-
-export const budgets = pgTable("budgets", {
+export const workspaces = pgTable("workspaces", {
   id: id(),
   name: text().notNull(),
-  /** ISO 4217 code of the budget's main currency. */
-  currency: text().notNull(),
-  method: budgetingMethod().notNull().default("zero_based_envelope"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
 
 export const memberRole = pgEnum("member_role", ["owner", "editor", "viewer"]);
 
-export const budgetMembers = pgTable(
-  "budget_members",
+export const workspaceMembers = pgTable(
+  "workspace_members",
   {
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
     userId: text()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: memberRole().notNull().default("editor"),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.budgetId, t.userId] })],
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
 );
 
-/** One-time link that lets a person join a budget (and sign up, once the instance is closed). */
+/** One-time link that lets a person join a workspace (and sign up, once the instance is closed). */
 export const invitations = pgTable(
   "invitations",
   {
     id: id(),
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
     role: memberRole().notNull(),
     /** If set, only this address (case-insensitive) can accept. */
     email: text(),
@@ -222,515 +196,9 @@ export const invitations = pgTable(
     acceptedBy: text().references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.budgetId)],
+  (t) => [index().on(t.workspaceId)],
 );
 
-// --- Accounts ----------------------------------------------------------------
-
-export const accountType = pgEnum("account_type", [
-  "checking",
-  "savings",
-  "credit_card",
-  "cash",
-  "loan",
-  "investment",
-  "other",
-]);
-
-export const accounts = pgTable(
-  "accounts",
-  {
-    id: id(),
-    budgetId: uuid()
-      .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
-    name: text().notNull(),
-    type: accountType().notNull(),
-    /** On-budget accounts feed "ready to assign"; tracking accounts only count towards net worth. */
-    onBudget: boolean().notNull().default(true),
-    currency: text().notNull(),
-    sortOrder: integer().notNull().default(0),
-    closedAt: timestamp({ withTimezone: true }),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [index().on(t.budgetId)],
-);
-
-/**
- * One row per reconciliation of an account (docs/domain/data-model.md#accounts): the moment the
- * user confirmed the cleared balance, and that balance. The latest row is "last reconciled".
- */
-export const reconciliations = pgTable(
-  "reconciliations",
-  {
-    id: id(),
-    accountId: uuid()
-      .notNull()
-      .references(() => accounts.id, { onDelete: "cascade" }),
-    reconciledAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    balance: money().notNull(),
-    /** How many transactions went from cleared to reconciled. */
-    reconciledCount: integer().notNull(),
-  },
-  (t) => [index().on(t.accountId, t.reconciledAt)],
-);
-
-// --- Categories & monthly assignments ---------------------------------------
-
-export const categoryGroups = pgTable("category_groups", {
-  id: id(),
-  budgetId: uuid()
-    .notNull()
-    .references(() => budgets.id, { onDelete: "cascade" }),
-  name: text().notNull(),
-  sortOrder: integer().notNull().default(0),
-  hidden: boolean().notNull().default(false),
-});
-
-/**
- * `income` is the built-in "Ready to Assign" category: transactions in it are
- * income. Exactly one per budget, outside any group, never assigned to.
- */
-export const categoryKind = pgEnum("category_kind", ["regular", "income"]);
-
-export const categories = pgTable(
-  "categories",
-  {
-    id: id(),
-    budgetId: uuid()
-      .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
-    kind: categoryKind().notNull().default("regular"),
-    /** Null only for the income category. */
-    groupId: uuid().references(() => categoryGroups.id, { onDelete: "restrict" }),
-    name: text().notNull(),
-    /** A single emoji shown in front of the name (docs/domain/budgeting.md#category-icons). */
-    icon: text(),
-    sortOrder: integer().notNull().default(0),
-    hidden: boolean().notNull().default(false),
-    /**
-     * Set on the payment category of a credit card account (ADR 0016); such a category is
-     * otherwise a regular one. Disabling the card's payment category clears it or deletes the row.
-     */
-    paymentAccountId: uuid()
-      .unique()
-      .references(() => accounts.id, { onDelete: "cascade" }),
-    /**
-     * Set on the debt category of a tracking account such as a loan (ADR 0020): every transaction
-     * of an on-budget account in this category is a transfer to the account, and every transfer to
-     * it carries the category. Deleting the account only drops the link.
-     */
-    debtAccountId: uuid()
-      .unique()
-      .references(() => accounts.id, { onDelete: "set null" }),
-  },
-  (t) => [
-    check("categories_group_matches_kind", sql`(${t.kind} = 'income') = (${t.groupId} is null)`),
-    check(
-      "categories_payment_account_is_regular",
-      sql`${t.paymentAccountId} is null or ${t.kind} = 'regular'`,
-    ),
-    check(
-      "categories_debt_account_is_regular",
-      sql`${t.debtAccountId} is null or (${t.kind} = 'regular' and ${t.paymentAccountId} is null)`,
-    ),
-    uniqueIndex("categories_one_income_per_budget").on(t.budgetId).where(sql`${t.kind} = 'income'`),
-  ],
-);
-
-/** How much was assigned to a category in a month (the "envelope" fill). */
-export const categoryMonths = pgTable(
-  "category_months",
-  {
-    categoryId: uuid()
-      .notNull()
-      .references(() => categories.id, { onDelete: "cascade" }),
-    month: date().notNull(),
-    assigned: money().notNull().default(0),
-  },
-  (t) => [primaryKey({ columns: [t.categoryId, t.month] })],
-);
-
-export const targetType = pgEnum("target_type", [
-  "balance",
-  "balance_by_date",
-  "set_aside",
-  "refill",
-]);
-export const targetPeriodUnit = pgEnum("target_period_unit", ["weeks", "months", "years"]);
-
-/**
- * The current target of a category (docs/domain/budgeting.md#targets, ADR 0015): at most one per
- * category, no history. Which columns are set depends on `type` (enforced by the check below).
- */
-export const categoryTargets = pgTable(
-  "category_targets",
-  {
-    categoryId: uuid()
-      .primaryKey()
-      .references(() => categories.id, { onDelete: "cascade" }),
-    type: targetType().notNull(),
-    /** Minor units, > 0: the balance to have, the amount to set aside, or the level to refill to. */
-    amount: money().notNull(),
-    /** `balance_by_date`: first day of the month by whose end the balance is wanted. */
-    targetMonth: date(),
-    /** `set_aside`: weeks, months or years; `refill`: weeks, months or years. */
-    periodUnit: targetPeriodUnit(),
-    periodCount: integer(),
-    /** `set_aside`: next due date; `refill`: months/years: a date in the first month of a period; weeks: a refill date. */
-    dueDate: date(),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [
-    check("category_targets_amount_positive", sql`${t.amount} > 0`),
-    check(
-      "category_targets_fields_match_type",
-      sql`(
-        (${t.type} = 'balance' and ${t.targetMonth} is null and ${t.periodUnit} is null and ${t.periodCount} is null and ${t.dueDate} is null)
-        or (${t.type} = 'balance_by_date' and ${t.targetMonth} is not null and ${t.periodUnit} is null and ${t.periodCount} is null and ${t.dueDate} is null)
-        or (${t.type} = 'set_aside' and ${t.targetMonth} is null and ${t.periodUnit} is not null and ${t.periodCount} >= 1 and ${t.dueDate} is not null)
-        or (${t.type} = 'refill' and ${t.targetMonth} is null and ${t.periodUnit} in ('weeks', 'months', 'years') and ${t.periodCount} >= 1 and ${t.dueDate} is not null)
-      )`,
-    ),
-  ],
-);
-
-// --- Transactions ------------------------------------------------------------
-
-export const payees = pgTable(
-  "payees",
-  {
-    id: id(),
-    budgetId: uuid()
-      .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
-    name: text().notNull(),
-    /** Category of the payee's latest categorized transaction, suggested on the next entry. */
-    lastCategoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
-  },
-  // Names are unique per budget, ignoring case ("REWE" and "Rewe" are the same payee).
-  (t) => [uniqueIndex("payees_budget_name_unique").on(t.budgetId, sql`lower(${t.name})`)],
-);
-
-export const clearedState = pgEnum("cleared_state", ["uncleared", "cleared", "reconciled"]);
-
-export const transactions = pgTable(
-  "transactions",
-  {
-    id: id(),
-    accountId: uuid()
-      .notNull()
-      .references(() => accounts.id, { onDelete: "cascade" }),
-    date: date().notNull(),
-    /** Signed: negative = outflow, positive = inflow. */
-    amount: money().notNull(),
-    payeeId: uuid().references(() => payees.id, { onDelete: "set null" }),
-    /** Null = uncategorized, or a split (see docs/domain/data-model.md). */
-    categoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
-    memo: text(),
-    cleared: clearedState().notNull().default("uncleared"),
-    /**
-     * The other side of a transfer between two of the budget's accounts (ADR 0012). Both halves
-     * point at each other; deleting a half in SQL alone unlinks the other (the API deletes both).
-     */
-    transferTransactionId: uuid().references((): AnyPgColumn => transactions.id, {
-      onDelete: "set null",
-    }),
-    /** Stable id from the bank import, used to de-duplicate. */
-    importId: text(),
-    /** Raw data as received from the bank, kept for rules and debugging. */
-    importData: jsonb(),
-    /** Created with the account as its opening balance; such an account may still be deleted. */
-    startingBalance: boolean().notNull().default(false),
-    /**
-     * False for imported (or import-matched) transactions until the user has confirmed them;
-     * they count as "to review" meanwhile. Entered by hand = approved.
-     */
-    approved: boolean().notNull().default(true),
-    /**
-     * Entered from a scheduled transaction (ADR 0013). Such a transaction stays approved when the
-     * bank import matches it. A flag, not a foreign key: it must survive the schedule's end.
-     */
-    fromSchedule: boolean().notNull().default(false),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [
-    index().on(t.accountId, t.date),
-    index().on(t.categoryId),
-    index().on(t.transferTransactionId),
-    uniqueIndex().on(t.accountId, t.importId),
-  ],
-);
-
-/**
- * The lines of a split transaction (ADR 0014): one payment, several categories. The lines'
- * amounts add up to the parent's amount (checked by the API), the parent's `category_id` is null.
- * Never on a transfer half or in a tracking account.
- */
-export const transactionSplits = pgTable(
-  "transaction_splits",
-  {
-    id: id(),
-    transactionId: uuid()
-      .notNull()
-      .references(() => transactions.id, { onDelete: "cascade" }),
-    /** Signed like the parent. */
-    amount: money().notNull(),
-    /** Null = uncategorized: the split waits for review. */
-    categoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
-    memo: text(),
-    /** Overrides the parent's payee for this line. */
-    payeeId: uuid().references(() => payees.id, { onDelete: "set null" }),
-    sortOrder: integer().notNull().default(0),
-  },
-  (t) => [index().on(t.transactionId, t.sortOrder), index().on(t.categoryId)],
-);
-
-/**
- * Tags of a budget: a free classification of transactions that has no effect on anything else
- * (docs/domain/data-model.md#tags).
- */
-export const tags = pgTable(
-  "tags",
-  {
-    id: id(),
-    budgetId: uuid()
-      .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
-    name: text().notNull(),
-    /** Always `#rrggbb`, lower case. */
-    color: text().notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    // Names are unique per budget, ignoring case, like payees.
-    uniqueIndex("tags_budget_name_unique").on(t.budgetId, sql`lower(${t.name})`),
-    check("tags_color_hex", sql`${t.color} ~ '^#[0-9a-f]{6}$'`),
-  ],
-);
-
-/** Tags of whole transactions (many-to-many). Each half of a transfer has its own. */
-export const transactionTags = pgTable(
-  "transaction_tags",
-  {
-    transactionId: uuid()
-      .notNull()
-      .references(() => transactions.id, { onDelete: "cascade" }),
-    tagId: uuid()
-      .notNull()
-      .references(() => tags.id, { onDelete: "cascade" }),
-  },
-  (t) => [primaryKey({ columns: [t.transactionId, t.tagId] }), index().on(t.tagId)],
-);
-
-/** `once` = a single future-dated transaction. */
-export const scheduleUnit = pgEnum("schedule_unit", ["once", "day", "week", "month", "year"]);
-
-/**
- * Expected transactions (ADR 0013). `next_date` is the next occurrence that has not been entered
- * yet; `anchor_date` is where the series started (or was last re-dated by the user), so that
- * monthly and yearly series keep their day of month after short months. A finished schedule
- * (one-off, or past its end date) is deleted.
- */
-export const scheduledTransactions = pgTable(
-  "scheduled_transactions",
-  {
-    id: id(),
-    budgetId: uuid()
-      .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
-    accountId: uuid()
-      .notNull()
-      .references(() => accounts.id, { onDelete: "cascade" }),
-    /** The other account of a recurring transfer (ADR 0012); no payee then. */
-    transferAccountId: uuid().references(() => accounts.id, { onDelete: "cascade" }),
-    nextDate: date().notNull(),
-    anchorDate: date().notNull(),
-    frequencyUnit: scheduleUnit().notNull(),
-    /** Every n units; 1 for `once`. */
-    frequencyInterval: integer().notNull().default(1),
-    /** Last date an occurrence may have (inclusive). */
-    endDate: date(),
-    /** Signed, from the point of view of `accountId`. */
-    amount: money().notNull(),
-    payeeId: uuid().references(() => payees.id, { onDelete: "set null" }),
-    categoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
-    memo: text(),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [
-    index().on(t.budgetId),
-    index().on(t.accountId, t.nextDate),
-    index().on(t.transferAccountId),
-    check("scheduled_transactions_interval_check", sql`${t.frequencyInterval} >= 1`),
-    check(
-      "scheduled_transactions_transfer_check",
-      sql`${t.transferAccountId} is null or (${t.transferAccountId} <> ${t.accountId} and ${t.payeeId} is null)`,
-    ),
-  ],
-);
-
-// --- Bank import -------------------------------------------------------------
-
-/**
- * Imported transactions the user deleted. The importer skips these import ids, so a deletion
- * isn't undone by the next sync's overlap window.
- */
-export const ignoredImports = pgTable(
-  "ignored_imports",
-  {
-    accountId: uuid()
-      .notNull()
-      .references(() => accounts.id, { onDelete: "cascade" }),
-    importId: text().notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [primaryKey({ columns: [t.accountId, t.importId] })],
-);
-
-export const ruleField = pgEnum("rule_field", ["payee", "memo"]);
-export const ruleOperator = pgEnum("rule_operator", ["contains", "equals", "starts_with"]);
-
-/**
- * Payee and category rules for imported transactions, applied in `sort_order`
- * (see `applyRules` in @budget-budget/core and docs/domain/data-model.md#rules).
- */
-export const payeeRules = pgTable(
-  "payee_rules",
-  {
-    id: id(),
-    budgetId: uuid()
-      .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
-    sortOrder: integer().notNull().default(0),
-    /** What the condition looks at: the bank's payee name or the remittance text (memo). */
-    field: ruleField().notNull(),
-    operator: ruleOperator().notNull(),
-    /** Compared case-insensitively, whitespace collapsed. */
-    value: text().notNull(),
-    /** Optional: the rule only matches this exact signed amount. */
-    amount: money(),
-    setPayeeId: uuid().references(() => payees.id, { onDelete: "set null" }),
-    /** Instead of a payee: turns the transaction into a transfer to this account. */
-    setTransferAccountId: uuid().references(() => accounts.id, { onDelete: "set null" }),
-    setCategoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [index().on(t.budgetId, t.sortOrder)],
-);
-
-/** Credentials of an Enable Banking application, registered by the user (ADR 0005). */
-export const bankProviderCredentials = pgTable("bank_provider_credentials", {
-  id: id(),
-  /** One application per budget. */
-  budgetId: uuid()
-    .notNull()
-    .unique()
-    .references(() => budgets.id, { onDelete: "cascade" }),
-  provider: text().notNull().default("enable_banking"),
-  applicationId: text().notNull(),
-  /** Encrypted with SecretBox. */
-  privateKeySealed: text().notNull(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
-
-export const connectionStatus = pgEnum("connection_status", [
-  "pending_authorization",
-  "active",
-  "expired",
-  "revoked",
-  "error",
-]);
-
-/** How often the scheduler syncs a connection (times per day; "off" = only "Sync now"). */
-export const syncSchedule = pgEnum("sync_schedule", [
-  "off",
-  "daily",
-  "twice_daily",
-  "four_times_daily",
-]);
-
-/**
- * A consent at one bank. Survives re-authorization: only the session and
- * validity change, account mappings stay.
- */
-export const bankConnections = pgTable("bank_connections", {
-  id: id(),
-  budgetId: uuid()
-    .notNull()
-    .references(() => budgets.id, { onDelete: "cascade" }),
-  credentialsId: uuid()
-    .notNull()
-    .references(() => bankProviderCredentials.id, { onDelete: "restrict" }),
-  aspspName: text().notNull(),
-  aspspCountry: text().notNull(),
-  status: connectionStatus().notNull().default("pending_authorization"),
-  sessionId: text(),
-  validUntil: timestamp({ withTimezone: true }),
-  /** Random value for the authorization redirect currently in flight. */
-  pendingAuthState: text().unique(),
-  syncSchedule: syncSchedule().notNull().default("twice_daily"),
-  /** Healthchecks ping URL for this connection's scheduled import. */
-  healthcheckUrl: text(),
-  lastSyncedAt: timestamp({ withTimezone: true }),
-  lastError: text(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
-
-/** An account at the bank, optionally mapped to one of the budget's accounts. */
-export const bankAccounts = pgTable(
-  "bank_accounts",
-  {
-    id: id(),
-    connectionId: uuid()
-      .notNull()
-      .references(() => bankConnections.id, { onDelete: "cascade" }),
-    /** Enable Banking's account uid; may change on re-authorization, matched by IBAN then. */
-    remoteUid: text().notNull(),
-    iban: text(),
-    name: text(),
-    currency: text(),
-    accountId: uuid()
-      .unique()
-      .references(() => accounts.id, { onDelete: "set null" }),
-    /** Don't import transactions booked before this date. */
-    importFrom: date(),
-    /** Balance the bank reported at the last sync (minor units), compared with ours. */
-    bankBalance: money(),
-    bankBalanceAt: timestamp({ withTimezone: true }),
-    /** Set when a re-authorization no longer returned this account; never deleted. */
-    vanishedAt: timestamp({ withTimezone: true }),
-  },
-  (t) => [uniqueIndex().on(t.connectionId, t.remoteUid)],
-);
-
-export const importRunStatus = pgEnum("import_run_status", ["running", "succeeded", "failed"]);
-export const importRunTrigger = pgEnum("import_run_trigger", [
-  "scheduled",
-  "manual",
-  "reauthorization",
-]);
-
-export const importRuns = pgTable(
-  "import_runs",
-  {
-    id: id(),
-    connectionId: uuid()
-      .notNull()
-      .references(() => bankConnections.id, { onDelete: "cascade" }),
-    status: importRunStatus().notNull().default("running"),
-    trigger: importRunTrigger().notNull().default("scheduled"),
-    startedAt: createdAt(),
-    finishedAt: timestamp({ withTimezone: true }),
-    stats: jsonb(),
-    error: text(),
-  },
-  (t) => [index().on(t.connectionId, t.startedAt)],
-);
+// --- Domain ------------------------------------------------------------------
+//
+// The app's own tables go here; each one belongs to a workspace (`workspaceId`, cascade).

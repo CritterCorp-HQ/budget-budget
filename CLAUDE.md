@@ -1,4 +1,4 @@
-# Budget Budget
+# App Template
 
 Self-hosted zero-based envelope budgeting app with free bank import via Enable Banking.
 Start with `docs/vision.md` (hard requirements R1–R7) and `docs/architecture.md`.
@@ -9,7 +9,7 @@ Start with `docs/vision.md` (hard requirements R1–R7) and `docs/architecture.m
 - `pnpm dev` — server :3000 + web :5173 (needs `pnpm db:up` and `.env`)
 - `pnpm demo` — complete instance with demo data per worktree, no Docker (`--reset` reseeds);
   for UI work and screenshots see `docs/agents/ui-review.md`
-- `pnpm --filter @budget-budget/server db:generate --name <name>` after editing `apps/server/src/db/schema.ts`
+- `pnpm --filter @app-template/server db:generate --name <name>` after editing `apps/server/src/db/schema.ts`
 
 pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different version).
 
@@ -25,7 +25,7 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 - The server runs `.ts` directly via Node type stripping: erasable syntax only (no `enum`,
   parameter properties, `namespace`), relative imports end in `.ts`.
-- Money is integer minor units (`@budget-budget/core`: `parseDecimal`, `formatMoney`). Never floats.
+- Money is integer minor units (`@app-template/core`: `parseDecimal`, `formatMoney`). Never floats.
 - Pure domain logic goes into `packages/core`; integrations take an injected `fetch` and are tested without network.
 - Infrastructure config via env; everything user-facing (bank credentials, schedules, Healthchecks URLs) via UI + database.
 - Update the docs in `docs/` together with behaviour changes; hard-to-reverse decisions get an ADR (`docs/adr/`).
@@ -37,7 +37,7 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 ### Issue tracker
 
-Issues live in GitHub Issues (`Frdnspnzr/budget-budget`, via `gh`); labels follow the `type:`/`topic:`/`priority:` scheme above. See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues (`Frdnspnzr/app-template`, via `gh`); labels follow the `type:`/`topic:`/`priority:` scheme above. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

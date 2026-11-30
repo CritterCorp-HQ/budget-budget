@@ -1,5 +1,5 @@
 {
-  "name": "budget-budget",
+  "name": "app-template",
   "private": true,
   "type": "module",
   "engines": {
@@ -7,7 +7,7 @@
   },
   "scripts": {
     "demo": "node apps/server/src/demo/run.ts",
-    "dev": "pnpm --parallel --filter @budget-budget/server --filter @budget-budget/web dev",
+    "dev": "pnpm --parallel --filter @app-template/server --filter @app-template/web dev",
     "build": "pnpm --recursive build",
     "typecheck": "pnpm --recursive typecheck",
     "test": "vitest run",

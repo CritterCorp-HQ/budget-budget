@@ -11,7 +11,7 @@ import type { MiddlewareHandler } from "hono";
  * Request header carrying the resolved client IP to better-auth (`ipAddressHeaders`) and the
  * routes. Set by {@link clientIpMiddleware} only; a client-sent one is always removed.
  */
-export const CLIENT_IP_HEADER = "x-budget-budget-client-ip";
+export const CLIENT_IP_HEADER = "x-app-template-client-ip";
 
 /** "::ffff:192.0.2.1" (an IPv4 peer on a dual-stack socket) → "192.0.2.1". */
 function unmapped(address: string): string {

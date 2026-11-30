@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/frdnspnzr/budget-budget
+  IMAGE: ghcr.io/frdnspnzr/app-template
 
 jobs:
   # Lint, typecheck, unit tests, web build and the end-to-end tests run side by side; the end-to-end test and the
@@ -107,13 +107,13 @@ jobs:
       db:
         image: postgres:18-alpine
         env:
-          POSTGRES_USER: budget
-          POSTGRES_PASSWORD: budget
-          POSTGRES_DB: budget
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U budget -d budget" --health-interval 5s
+          --health-cmd "pg_isready -U app -d app" --health-interval 5s
           --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,7 +127,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: .github/e2e/app.sh
         env:
-          DATABASE_URL: postgres://budget:budget@localhost:5432/budget
+          DATABASE_URL: postgres://app:app@localhost:5432/app
 
   # End-to-end: deploy v1 with compose.yaml, update to v2 through the admin API, then switch
   # to the dev channel and update to v3. Builds amd64 only; this runs on pull requests too.
@@ -163,7 +163,7 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: budget-budget:e2e-v1
+          tags: app-template:e2e-v1
           build-args: APP_VERSION=e2e-v1
           cache-from: |
             type=gha,scope=image
@@ -175,7 +175,7 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: budget-budget:e2e-v2
+          tags: app-template:e2e-v2
           build-args: APP_VERSION=e2e-v2
           cache-from: |
             type=gha,scope=image
@@ -185,7 +185,7 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: budget-budget:e2e-v3
+          tags: app-template:e2e-v3
           build-args: APP_VERSION=e2e-v3
           cache-from: |
             type=gha,scope=image

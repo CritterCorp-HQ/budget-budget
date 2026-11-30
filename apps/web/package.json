@@ -1,5 +1,5 @@
 {
-  "name": "@budget-budget/web",
+  "name": "@app-template/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,11 +10,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@budget-budget/core": "workspace:*",
-    "@dnd-kit/core": "6.3.1",
-    "@dnd-kit/sortable": "10.0.0",
-    "@dnd-kit/utilities": "3.2.2",
-    "@mantine/charts": "9.8.1",
+    "@app-template/core": "workspace:*",
     "@mantine/core": "9.8.1",
     "@mantine/hooks": "9.8.1",
     "@mantine/notifications": "9.8.1",
@@ -27,12 +23,11 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
-    "react-markdown": "^10.1.0",
-    "recharts": "^3.11.0"
+    "react-markdown": "^10.1.0"
   },
   "devDependencies": {
-    "@budget-budget/server": "workspace:*",
-    "@budget-budget/updater": "workspace:*",
+    "@app-template/server": "workspace:*",
+    "@app-template/updater": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
     "@types/react": "^19.3.0",

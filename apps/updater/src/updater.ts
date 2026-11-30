@@ -61,7 +61,7 @@ export interface UpdaterOptions {
 const MAX_LOG_LINES = 300;
 const STATE_FILE = "updater-state.json";
 /** The variable compose.yaml takes the image from. */
-const IMAGE_VARIABLE = "BUDGET_BUDGET_IMAGE";
+const IMAGE_VARIABLE = "APP_TEMPLATE_IMAGE";
 
 interface Rollback {
   imageId: string;
@@ -470,7 +470,7 @@ export class Updater {
     const backupDir = join(dataDir, "backups");
     await mkdir(backupDir, { recursive: true });
     const stamp = this.#now().toISOString().replace(/[:.]/g, "-");
-    const file = `budget-${stamp}-before-${version.replace(/[^\w.-]+/g, "_")}.sql.gz`;
+    const file = `app-${stamp}-before-${version.replace(/[^\w.-]+/g, "_")}.sql.gz`;
     this.#info(`Backing up database to data/backups/${file}`);
     await this.#docker.dumpDatabase(dbService, dbUser, dbName, join(backupDir, file));
 

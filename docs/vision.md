@@ -8,7 +8,7 @@
   Enable Banking — but it is built "by programmers for programmers". Using it feels like writing
   rows into a database, not like operating a product.
 
-Budget Budget combines YNAB's budgeting experience with Firefly III's openness: self-hosted, free
+App Template combines YNAB's budgeting experience with Firefly III's openness: self-hosted, free
 bank import, and a UI that is pleasant to use every day.
 
 ## Product principles
@@ -50,7 +50,7 @@ Features YNAB lacks or got worse at, and other ideas. To be filled in and priori
 
 ## Non-goals (for now)
 
-- Hosting Budget Budget as a service for others.
+- Hosting App Template as a service for others.
 - Payment initiation (sending money). We only read account data.
 - Investment tracking beyond an account balance.
 - Native mobile apps. The web app must work well on phones instead.

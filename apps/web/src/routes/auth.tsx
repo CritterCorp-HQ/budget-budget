@@ -1,4 +1,4 @@
-import { MIN_PASSWORD_LENGTH } from "@budget-budget/core";
+import { MIN_PASSWORD_LENGTH } from "@app-template/core";
 import {
   Alert,
   Anchor,

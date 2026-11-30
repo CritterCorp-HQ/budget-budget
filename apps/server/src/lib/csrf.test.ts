@@ -106,7 +106,7 @@ describe("CSRF protection (ADR 0026)", () => {
 
     it("accepts the app's own Referer when there is no Origin", async () => {
       const { send } = setup();
-      expect((await call(send, { referer: `${APP_URL}/budgets/x` })).status).toBe(allowed);
+      expect((await call(send, { referer: `${APP_URL}/workspaces/x` })).status).toBe(allowed);
     });
 
     it("does not touch GET, HEAD or OPTIONS", async () => {
@@ -125,7 +125,7 @@ describe("CSRF protection (ADR 0026)", () => {
     const { send, json } = setup();
     const foreign = json({ origin: "https://evil.example" });
     expect((await send("POST", "/api/nope", foreign, "{}")).status).toBe(403);
-    expect((await send("POST", "/api/budgets/x/unknown/deep", foreign, "{}")).status).toBe(403);
+    expect((await send("POST", "/api/workspaces/x/unknown/deep", foreign, "{}")).status).toBe(403);
     expect((await send("DELETE", "/api", foreign)).status).toBe(403);
     expect((await send("POST", "/api/nope", json({ origin: APP_URL }), "{}")).status).toBe(404);
   });
@@ -171,7 +171,7 @@ describe("CSRF protection (ADR 0026)", () => {
     expect((await session()).status).toBe(401);
   });
 
-  it("protects the instance owner's admin routes, e.g. the SSRF allowlist and user management", async () => {
+  it("protects workspace, admin and session routes", async () => {
     const { send, json } = setup();
     const signUp = await send(
       "POST",
@@ -188,16 +188,12 @@ describe("CSRF protection (ADR 0026)", () => {
       .map((line) => line.split(";")[0])
       .join("; ");
     const id = "00000000-0000-4000-8000-000000000000";
-    const allowlist = async () =>
-      (
-        (await (await send("GET", "/api/admin/healthchecks/allowlist", { cookie })).json()) as {
-          entries: unknown[];
-        }
-      ).entries;
+    const workspaces = async () =>
+      (await (await send("GET", "/api/workspaces", { cookie })).json()) as unknown[];
 
     const requests: [string, string, string?][] = [
-      ["POST", "/api/admin/healthchecks/allowlist", JSON.stringify({ value: "10.0.0.5" })],
-      ["DELETE", `/api/admin/healthchecks/allowlist/${id}`],
+      ["POST", "/api/workspaces", JSON.stringify({ name: "Forged" })],
+      ["DELETE", `/api/workspaces/${id}`],
       ["POST", `/api/admin/users/${id}/disable`],
       ["POST", `/api/admin/users/${id}/enable`],
       ["DELETE", `/api/admin/users/${id}`],
@@ -217,14 +213,14 @@ describe("CSRF protection (ADR 0026)", () => {
         expect([403, 415], `${method} ${path} ${JSON.stringify(headers)}`).toContain(res.status);
       }
     }
-    expect(await allowlist()).toEqual([]);
+    expect(await workspaces()).toEqual([]);
 
     // From the app itself the same requests reach their routes (anything but the guard's answers).
     for (const [method, path, body] of requests) {
       const own = await send(method, path, { cookie, ...(body && json()), origin: APP_URL }, body);
       expect([403, 415], `${method} ${path}`).not.toContain(own.status);
     }
-    expect(await allowlist()).toHaveLength(1);
+    expect(await workspaces()).toHaveLength(1);
   });
 
   describe("request bodies", () => {
@@ -290,14 +286,14 @@ describe("CSRF protection (ADR 0026)", () => {
   describe("diagnosis", () => {
     it("logs a rejection once per distinct origin and names APP_URL", async () => {
       const { send } = setup();
-      const wrong = { origin: "https://budget.example.com" };
+      const wrong = { origin: "https://app.example.com" };
       for (let i = 0; i < 3; i++) await send("POST", "/api/auth/sign-out", wrong);
       await send("POST", "/api/auth/sign-out", { origin: "https://other.example" });
       expect(warn).toHaveBeenCalledTimes(2);
       const [fields, message] = warn.mock.calls[0] as [Record<string, unknown>, string];
       expect(fields).toMatchObject({
         reason: "origin",
-        seen: "https://budget.example.com",
+        seen: "https://app.example.com",
         expected: APP_URL,
       });
       expect(message).toContain("APP_URL");
@@ -315,8 +311,8 @@ describe("CSRF protection (ADR 0026)", () => {
 
 describe("appOrigin", () => {
   it("is the origin browsers send", () => {
-    expect(appOrigin("https://budget.example.com/")).toBe("https://budget.example.com");
-    expect(appOrigin("https://Budget.Example.com:443")).toBe("https://budget.example.com");
+    expect(appOrigin("https://app.example.com/")).toBe("https://app.example.com");
+    expect(appOrigin("https://App.Example.com:443")).toBe("https://app.example.com");
     expect(appOrigin("http://192.168.1.5:3000/some/path")).toBe("http://192.168.1.5:3000");
   });
 });

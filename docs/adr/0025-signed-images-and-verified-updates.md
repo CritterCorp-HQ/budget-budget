@@ -7,7 +7,7 @@
 
 The updater ([ADR 0009](0009-updates-via-updater-sidecar.md)) runs as root with the Docker socket,
 and the image it installs becomes the app and, one step later, the updater itself. Whoever can put
-an image under `ghcr.io/frdnspnzr/budget-budget` therefore gets root on every installation that
+an image under `ghcr.io/frdnspnzr/app-template` therefore gets root on every installation that
 updates, with the database, `APP_SECRET` and everything it decrypts (the Enable Banking key, the
 TOTP secrets). Before this decision:
 
@@ -36,7 +36,7 @@ There are no signing keys to store or rotate.
 
 - issuer exactly `https://token.actions.githubusercontent.com`;
 - certificate identity matching the anchored regular expression
-  `^https://github\.com/(?i:frdnspnzr/budget-budget)/\.github/workflows/(?:ci|release)\.yml@refs/(?:heads/main|tags/v<semver>)$`:
+  `^https://github\.com/(?i:frdnspnzr/app-template)/\.github/workflows/(?:ci|release)\.yml@refs/(?:heads/main|tags/v<semver>)$`:
   this repository's `ci.yml` (or `release.yml`) on `main` or a release tag. No other repository,
   workflow, branch, pull request ref, prefix or suffix. The transparency-log and certificate
   timestamp checks are never switched off.

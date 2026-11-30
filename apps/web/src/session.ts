@@ -10,7 +10,7 @@ export const setupQuery = queryOptions({
   staleTime: 60_000,
 });
 
-/** The logged-in user with their budgets, or `null` when nobody is logged in. */
+/** The logged-in user with their workspaces, or `null` when nobody is logged in. */
 export const meQuery = queryOptions({
   queryKey: ["me"],
   queryFn: async () => {

@@ -255,7 +255,7 @@ export class DockerCli implements DockerOps {
       const workingDir = labels["com.docker.compose.project.working_dir"];
       const configFiles = labels["com.docker.compose.project.config_files"];
       if (!name || !workingDir || !configFiles) {
-        throw new Error("The updater must run as a service of the Budget Budget Compose project");
+        throw new Error("The updater must run as a service of the App Template Compose project");
       }
       this.#project = { name, workingDir, configFiles: configFiles.split(",") };
     }

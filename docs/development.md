@@ -22,17 +22,17 @@ create in a fresh development database becomes the instance owner.
 
 ## Commands
 
-| Command                                                         | What it does                                    |
-| --------------------------------------------------------------- | ----------------------------------------------- |
-| `pnpm dev`                                                      | server + web in watch mode                      |
-| `pnpm test`                                                     | all unit tests (Vitest, all workspaces)         |
-| `pnpm typecheck`                                                | `tsc` in every workspace                        |
-| `pnpm check` / `pnpm fix`                                       | Biome lint + format check / autofix             |
-| `pnpm build`                                                    | production build of the web app                 |
-| `pnpm --filter @budget-budget/server db:generate --name <name>` | generate a migration from `schema.ts`           |
-| `pnpm --filter @budget-budget/server db:migrate`                | apply migrations (also happens on server start) |
-| `pnpm db:up` / `pnpm db:down`                                   | start / stop the dev database                   |
-| `pnpm demo` / `pnpm demo --reset`                               | complete instance with demo data, see below     |
+| Command                                                        | What it does                                    |
+| -------------------------------------------------------------- | ----------------------------------------------- |
+| `pnpm dev`                                                     | server + web in watch mode                      |
+| `pnpm test`                                                    | all unit tests (Vitest, all workspaces)         |
+| `pnpm typecheck`                                               | `tsc` in every workspace                        |
+| `pnpm check` / `pnpm fix`                                      | Biome lint + format check / autofix             |
+| `pnpm build`                                                   | production build of the web app                 |
+| `pnpm --filter @app-template/server db:generate --name <name>` | generate a migration from `schema.ts`           |
+| `pnpm --filter @app-template/server db:migrate`                | apply migrations (also happens on server start) |
+| `pnpm db:up` / `pnpm db:down`                                  | start / stop the dev database                   |
+| `pnpm demo` / `pnpm demo --reset`                              | complete instance with demo data, see below     |
 
 ## Demo instance
 
@@ -138,7 +138,7 @@ differently than described is written into the issue or the pull request.
 - **TypeScript, erasable syntax only.** The server runs `.ts` directly with Node's type
   stripping: no `enum`, no parameter properties, no `namespace`; relative imports end in `.ts`.
   Use string unions or `as const` objects instead of enums.
-- **Money is integer minor units.** Use the helpers in `@budget-budget/core`
+- **Money is integer minor units.** Use the helpers in `@app-template/core`
   (`parseDecimal`, `formatMoney`). Never `parseFloat` an amount.
 - **Domain logic goes into `packages/core`** — pure functions, no I/O, thoroughly tested.
 - **Schema changes** go through `schema.ts` → `db:generate`; commit the generated SQL. CI checks
@@ -176,7 +176,7 @@ differently than described is written into the issue or the pull request.
   → `t("screen.key")`; use `<Trans>` when a sentence contains markup. Interpolate values
   (`{{count}}`), don't concatenate strings. Format money, dates and months with `useFormat()`
   (`apps/web/src/i18n/format.ts`), never with a hard-coded locale. Parse what users type into
-  amount fields with `useFormat().parseMoney` (`evaluateAmount` from `@budget-budget/core`) and
+  amount fields with `useFormat().parseMoney` (`evaluateAmount` from `@app-template/core`) and
   render every money field with `AmountInput` (`apps/web/src/amount-input.tsx`): the locale's
   decimal separator wins, `12,-` means whole units, and a lone foreign separator such as `12.50`
   in German is rejected as ambiguous (only `1.234` / `1.234.567` count as grouping). Fields also

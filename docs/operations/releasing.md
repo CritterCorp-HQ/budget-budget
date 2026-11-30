@@ -54,12 +54,12 @@ With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) inst
 to `ghcr.io` (the images are private):
 
 ```sh
-image=ghcr.io/frdnspnzr/budget-budget
+image=ghcr.io/frdnspnzr/app-template
 docker pull "$image:latest"
 digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$image:latest")"
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/(?i:frdnspnzr/budget-budget)/\.github/workflows/(?:ci|release)\.yml@refs/(?:heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)$' \
+  --certificate-identity-regexp '^https://github\.com/(?i:frdnspnzr/app-template)/\.github/workflows/(?:ci|release)\.yml@refs/(?:heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)$' \
   "$digest"
 ```
 

@@ -84,7 +84,7 @@ docs/                you are here
   This requires erasable-only syntax (no `enum`, no parameter properties, no namespaces) and
   explicit `.ts` import extensions; `tsconfig.base.json` enforces both.
 - **Migrations** run automatically on startup (`drizzle-orm` migrator, SQL files in
-  `apps/server/drizzle`). Generate new ones with `pnpm --filter @budget-budget/server db:generate`.
+  `apps/server/drizzle`). Generate new ones with `pnpm --filter @app-template/server db:generate`.
 - **Web app**: built by Vite into `apps/web/dist` and served by the server when `WEB_DIST` is set
   (always in the Docker image). Unknown `/api/*` paths return 404 JSON; all other paths fall back
   to `index.html` for client-side routing.

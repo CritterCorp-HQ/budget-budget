@@ -1,40 +1,22 @@
-import { CHANNELS, type UpdaterStatus } from "@budget-budget/updater";
+import { CHANNELS, type UpdaterStatus } from "@app-template/updater";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { accountRoutes } from "./accounts/routes.ts";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
 import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
-import { bankConnectionRoutes } from "./bank/connections-routes.ts";
-import { bankCredentialsRoutes } from "./bank/credentials-routes.ts";
-import { bankDetailsRoutes } from "./bank/details-routes.ts";
-import { createInProcessImporter, type Importer } from "./bank/importer.ts";
-import { syncRoutes } from "./bank/sync-routes.ts";
-import { budgetMonthRoutes } from "./budget-months/routes.ts";
-import { budgetRoutes } from "./budgets/routes.ts";
-import { categoryRoutes } from "./categories/routes.ts";
 import type { Database } from "./db/client.ts";
-import { budgetMembers, budgets, users } from "./db/schema.ts";
-import type { HealthchecksDeps } from "./integrations/healthchecks/healthchecks.ts";
+import { users, workspaceMembers, workspaces } from "./db/schema.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
-import { localToday, type Today } from "./lib/clock.ts";
+import type { Today } from "./lib/clock.ts";
 import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
-import { reportRoutes } from "./reports/routes.ts";
-import { ruleApplyRoutes } from "./rules/apply-routes.ts";
-import { ruleRoutes } from "./rules/routes.ts";
-import { scheduledTransactionRoutes } from "./scheduled/routes.ts";
-import { healthcheckAllowlistRoutes } from "./system/healthchecks-allowlist.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
-import { tagRoutes } from "./tags/routes.ts";
-import { targetRoutes } from "./targets/routes.ts";
-import { transactionRoutes } from "./transactions/routes.ts";
-import { ynabRoutes } from "./ynab/routes.ts";
+import { workspaceRoutes } from "./workspaces/routes.ts";
 
 export interface AppDeps {
   db: Database;
@@ -46,12 +28,8 @@ export interface AppDeps {
   updater?: UpdaterClient | undefined;
   /** Encrypts stored credentials (key derived from APP_SECRET). */
   secrets: SecretBox;
-  /** For outgoing calls to Enable Banking and Healthchecks; tests inject a fake. */
+  /** For outgoing calls to external services; tests inject a fake. */
   fetch: typeof fetch;
-  /** DNS, HTTP and deadline of Healthchecks pings; tests inject fakes. Default: the real thing. */
-  healthchecks?: HealthchecksDeps | undefined;
-  /** Runs and schedules bank syncs; defaults to syncing in-process without a scheduler. */
-  importer?: Importer | undefined;
   /** Today's date in the container's time zone; tests pin it. */
   today?: Today | undefined;
   /** Reverse proxies whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`); default none. */
@@ -72,15 +50,8 @@ export function createApi({
   appUrl,
   version,
   updater,
-  secrets,
-  fetch,
-  importer,
-  healthchecks,
-  today = localToday,
   proxies = trustedProxies([]),
 }: AppDeps) {
-  const bankImporter =
-    importer ?? createInProcessImporter({ db, secrets, fetch, appUrl, today, healthchecks });
   const mw = authMiddleware({ auth, db });
   const { requireSession, requireInstanceOwner } = mw;
 
@@ -111,9 +82,7 @@ export function createApi({
     .post("/system/channel", jsonBody(z.object({ channel: z.enum(CHANNELS) })), async (c) => {
       const { channel } = c.req.valid("json");
       return c.json({ version, updater: await updaterInfo((u) => u.setChannel(channel)) });
-    })
-    // Which local hosts and networks Healthchecks ping URLs may point to (SSRF protection).
-    .route("/healthchecks/allowlist", healthcheckAllowlistRoutes({ db }));
+    });
 
   return (
     new Hono()
@@ -140,7 +109,7 @@ export function createApi({
         const open = await findOpenInvitation(db, c.req.param("token"));
         if (!open) return c.json({ error: "not_found" as const }, 404);
         return c.json({
-          budgetName: open.budgetName,
+          workspaceName: open.workspaceName,
           role: open.role,
           email: open.email,
           inviterName: open.inviterName,
@@ -159,7 +128,7 @@ export function createApi({
           );
           const accepted = await acceptInvitation(db, response.user, token);
           const res = c.json(
-            { budgetId: accepted.ok ? accepted.budgetId : null },
+            { workspaceId: accepted.ok ? accepted.workspaceId : null },
             accepted.ok ? 201 : 409,
           );
           for (const cookie of headers.getSetCookie()) res.headers.append("set-cookie", cookie);
@@ -174,28 +143,27 @@ export function createApi({
           throw error;
         }
       })
-      // Logged-in users join a budget through an invitation.
+      // Logged-in users join a workspace through an invitation.
       .post("/invitations/:token/accept", requireSession, async (c) => {
         const result = await acceptInvitation(db, c.get("user"), c.req.param("token"));
         if (!result.ok) {
           return c.json({ error: result.reason }, result.reason === "invalid" ? 404 : 403);
         }
-        return c.json({ budgetId: result.budgetId });
+        return c.json({ workspaceId: result.workspaceId });
       })
       .get("/me", requireSession, async (c) => {
         const user = c.get("user");
         const memberships = await db
           .select({
-            id: budgets.id,
-            name: budgets.name,
-            currency: budgets.currency,
-            role: budgetMembers.role,
+            id: workspaces.id,
+            name: workspaces.name,
+            role: workspaceMembers.role,
           })
-          .from(budgetMembers)
-          .innerJoin(budgets, eq(budgets.id, budgetMembers.budgetId))
-          .where(eq(budgetMembers.userId, user.id))
-          .orderBy(budgets.createdAt);
-        return c.json({ user, budgets: memberships });
+          .from(workspaceMembers)
+          .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+          .where(eq(workspaceMembers.userId, user.id))
+          .orderBy(workspaces.createdAt);
+        return c.json({ user, workspaces: memberships });
       })
       // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
       // better-auth (`/api/auth/two-factor/*`, ADR 0021).
@@ -214,34 +182,9 @@ export function createApi({
       // The user's own sessions (ADR 0024).
       .route("/account/sessions", sessionRoutes({ db, requireSession }))
       .route("/admin", admin)
-      .route("/budgets", budgetRoutes({ db, appUrl, mw }))
-      .route("/budgets", categoryRoutes({ db, mw }))
-      .route("/budgets", budgetMonthRoutes({ db, mw }))
-      .route("/budgets", targetRoutes({ db, mw }))
-      .route("/budgets", reportRoutes({ db, mw }))
-      .route("/budgets", accountRoutes({ db, mw }))
-      .route("/budgets", transactionRoutes({ db, mw }))
-      .route("/budgets", tagRoutes({ db, mw }))
-      .route("/budgets", scheduledTransactionRoutes({ db, mw, today }))
-      .route("/budgets", bankDetailsRoutes({ db, mw }))
-      .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
-      .route("/budgets", ruleRoutes({ db, mw }))
-      .route("/budgets", ruleApplyRoutes({ db, mw }))
-      // Full paths inside: /budgets/:budgetId/bank/connections… and /bank/callback.
-      .route(
-        "/",
-        bankConnectionRoutes({
-          db,
-          appUrl,
-          secrets,
-          fetch,
-          importer: bankImporter,
-          healthchecks,
-          mw,
-        }),
-      )
-      .route("/budgets", syncRoutes({ db, importer: bankImporter, mw }))
-      .route("/ynab", ynabRoutes({ db, fetch, today, mw }))
+      .route("/workspaces", workspaceRoutes({ db, appUrl, mw }))
+    // Domain routes: one `.route("/workspaces", …Routes({ db, mw }))` per area, see
+    // workspaces/routes.ts for the access checks.
   );
 }
 

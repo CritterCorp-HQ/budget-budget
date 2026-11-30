@@ -5,7 +5,7 @@
 
 ## Context
 
-Budget Budget runs semi-productively from the `edge` image and is updated often. Updating should
+App Template runs semi-productively from the `edge` image and is updated often. Updating should
 be a click on the admin page, not an SSH session. Updating a container means talking to the
 Docker daemon, which is root-equivalent access to the host. Watchtower, the usual tool, is
 archived.

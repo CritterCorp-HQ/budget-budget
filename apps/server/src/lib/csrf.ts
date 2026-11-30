@@ -1,7 +1,7 @@
 /**
  * CSRF protection for the whole API (ADR 0026): every request that may change state must come
  * from the app's own origin (`APP_URL`). `SameSite=Lax` alone is not enough, because it only
- * separates *sites*: a sibling subdomain (`evil.example.com` next to `budget.example.com`) is
+ * separates *sites*: a sibling subdomain (`evil.example.com` next to `app.example.com`) is
  * same-site and may send the user's cookie with a plain form POST.
  *
  * Rules for every method except GET, HEAD and OPTIONS (deny by default, so an unusual method

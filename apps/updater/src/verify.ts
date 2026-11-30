@@ -13,7 +13,7 @@ import type { Exec } from "./exec.ts";
 export const SIGNING_POLICY = {
   issuer: "https://token.actions.githubusercontent.com",
   identityRegexp:
-    "^https://github\\.com/(?i:frdnspnzr/budget-budget)/\\.github/workflows/(?:ci|release)\\.yml" +
+    "^https://github\\.com/(?i:frdnspnzr/app-template)/\\.github/workflows/(?:ci|release)\\.yml" +
     "@refs/(?:heads/main|tags/v[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?)$",
 } as const;
 

@@ -35,8 +35,8 @@ const stateDir = join(root, ".local", "demo");
 const dataDir = join(stateDir, "postgres");
 const configFile = join(stateDir, "config.json");
 const pidFile = join(stateDir, "run.pid");
-const DB_USER = "budget";
-const DB_NAME = "budget";
+const DB_USER = "app";
+const DB_NAME = "app";
 
 interface DemoConfig {
   host: string;
@@ -220,7 +220,7 @@ async function prepareDatabase(config: DemoConfig, appUrl: string): Promise<stri
     if ((row?.n ?? 0) > 0) return url;
 
     const today = localToday();
-    say(`seeding demo data up to ${today} (takes a minute)…`);
+    say(`seeding demo data up to ${today} …`);
     const started = Date.now();
     const auth = createAuth({ db, secret: config.secret, baseURL: appUrl });
     const app = createApp({
@@ -241,8 +241,7 @@ async function prepareDatabase(config: DemoConfig, appUrl: string): Promise<stri
       log: say,
     });
     say(
-      `seeded ${summary.transactions} transactions in ${summary.budgets} budgets ` +
-        `(${summary.toReview} to review) in ${Math.round((Date.now() - started) / 1000)} s`,
+      `seeded ${summary.workspaces} workspaces in ${Math.round((Date.now() - started) / 1000)} s`,
     );
     return url;
   } finally {
@@ -384,7 +383,7 @@ try {
   );
   await waitFor(`http://127.0.0.1:${config.ports.web}/`);
   console.log(`
-  Budget Budget demo is running
+  App Template demo is running
 
     ${appUrl}
 

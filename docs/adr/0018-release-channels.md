@@ -36,7 +36,7 @@ so going back to an older version breaks the database.
 - **No downgrades.** If the channel's image is an ancestor of the running build (for example
   after switching from Dev to Stable), the updater offers nothing and says it waits for the
   channel to catch up.
-- **The updater pins the installed version in `.env`** (`BUDGET_BUDGET_IMAGE=…:1.2.0`), so
+- **The updater pins the installed version in `.env`** (`APP_TEMPLATE_IMAGE=…:1.2.0`), so
   `.env` stays the single source of truth. This keeps `docker compose up -d`, `update.sh` and
   rolling back safe: they never move to a different version on their own. To make this possible,
   the project directory is mounted writable into the updater.

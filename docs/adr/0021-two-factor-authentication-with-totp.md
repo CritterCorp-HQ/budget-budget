@@ -5,7 +5,7 @@
 
 ## Context
 
-Budget Budget holds the finances of a household, is often reachable from the internet behind a
+App Template holds the finances of a household, is often reachable from the internet behind a
 reverse proxy, and logs in with email + password only ([ADR 0007](0007-authentication-with-better-auth.md)).
 A leaked or guessed password is enough to see everything. The owner asked for two-factor
 authentication with TOTP (authenticator apps).
@@ -23,7 +23,7 @@ Use better-auth's **`twoFactor` plugin** (TOTP + backup codes) rather than hand-
   plugin's default, key derived from `APP_SECRET`). Consequence: like the bank credentials, they
   become unreadable if `APP_SECRET` changes; the recovery CLI below is the way out.
 - **Setup.** Password confirmation → `POST /api/auth/two-factor/enable` (creates an unverified
-  secret, returns the `otpauth://` URI with issuer "Budget Budget" and ten backup codes) → the UI
+  secret, returns the `otpauth://` URI with issuer "App Template" and ten backup codes) → the UI
   shows a QR code (`qrcode.react`, SVG, rendered client-side) plus the key for manual entry → a code from
   the app is verified (`verify-totp`), which activates it. Only then are the backup codes shown,
   once, with copy and download. An abandoned setup stays unverified and has no effect on login.

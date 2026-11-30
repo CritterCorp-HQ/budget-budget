@@ -143,10 +143,12 @@ describe("revoking sessions", () => {
 
   it("never lists or revokes another user's sessions", async () => {
     const { client, laptop } = await world();
-    // A second user, via an invitation to Olga's budget.
-    const budget = await json<{ id: string }>(await laptop.post("/budgets", { name: "Home" }));
+    // A second user, via an invitation to Olga's workspace.
+    const workspace = await json<{ id: string }>(
+      await laptop.post("/workspaces", { name: "Home" }),
+    );
     const invite = await json<{ url: string }>(
-      await laptop.post(`/budgets/${budget.id}/invitations`, { role: "viewer" }),
+      await laptop.post(`/workspaces/${workspace.id}/invitations`, { role: "viewer" }),
     );
     const bob = client({ peer: "192.0.2.9", headers: { "user-agent": "Chrome/150 (Windows)" } });
     expect(

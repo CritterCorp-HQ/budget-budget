@@ -9,7 +9,7 @@
  *   {@link withInvitation}; calling `/api/auth/sign-up/email` directly is rejected.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { MIN_PASSWORD_LENGTH } from "@budget-budget/core";
+import { MIN_PASSWORD_LENGTH } from "@app-template/core";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -107,7 +107,7 @@ export function createAuth({
       // with 2FA gets no session, only a short-lived challenge cookie; `/two-factor/verify-*`
       // turn it into a session. The plugin rate limits these paths and locks an account after
       // repeated wrong codes. Secrets and backup codes are stored encrypted with `secret`.
-      twoFactor({ issuer: "Budget Budget" }),
+      twoFactor({ issuer: "App Template" }),
     ],
     emailAndPassword: {
       enabled: true,

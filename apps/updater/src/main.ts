@@ -17,8 +17,8 @@ const updater = new Updater(new DockerCli(exec, { projectMount }), {
   appService: env.APP_SERVICE ?? "app",
   updaterService: env.UPDATER_SERVICE ?? "updater",
   dbService: env.DB_SERVICE ?? "db",
-  dbUser: env.DB_USER ?? "budget",
-  dbName: env.DB_NAME ?? "budget",
+  dbUser: env.DB_USER ?? "app",
+  dbName: env.DB_NAME ?? "app",
   dataDir: env.DATA_DIR ?? "/data",
   envFile: join(projectMount, ".env"),
   keepBackups: Number(env.KEEP_BACKUPS ?? 14),
@@ -32,7 +32,7 @@ await updater.restore();
 
 const port = Number(env.PORT ?? 8080);
 createUpdaterServer(updater, deriveUpdaterToken(appSecret)).listen(port, () => {
-  console.log(`Budget Budget updater listening on :${port}`);
+  console.log(`App Template updater listening on :${port}`);
 });
 
 // Look for updates regularly so the admin page can show them without a click.

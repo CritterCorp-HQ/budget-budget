@@ -1,6 +1,6 @@
 <img src="apps/web/public/logo.png" alt="" width="128" align="right">
 
-# Budget Budget
+# App Template
 
 > Budget budget budget budget budget budget budget budget budget budget budget budget — **mushroom, mushroom.**
 
@@ -8,19 +8,19 @@ A self-hosted envelope budgeting app that should feel like a real product, not l
 with a form in front of it. Zero-based budgeting à la YNAB, automatic bank import for free via
 [Enable Banking](https://enablebanking.com), shared budgets, and a single Docker deployment.
 
-**Status:** in daily use. Planned work and bugs live in the [issue tracker](https://github.com/Frdnspnzr/budget-budget/issues); how we work: [development.md](docs/development.md#workflow).
+**Status:** in daily use. Planned work and bugs live in the [issue tracker](https://github.com/Frdnspnzr/app-template/issues); how we work: [development.md](docs/development.md#workflow).
 
 ## Why
 
 - YNAB got expensive and started making existing features worse.
 - Firefly III can do everything, but it feels like writing into a database.
-- Budget Budget aims for YNAB's ease of use with Firefly III's openness.
+- App Template aims for YNAB's ease of use with Firefly III's openness.
 
 The hard requirements and the reasoning behind them are in [docs/vision.md](docs/vision.md).
 
 ## Quick start (Docker)
 
-Images are published to `ghcr.io/frdnspnzr/budget-budget`: `latest` (stable releases), `beta`,
+Images are published to `ghcr.io/frdnspnzr/app-template`: `latest` (stable releases), `beta`,
 `edge` (every commit on `main`). Pick the channel on the System page. Every image is signed by CI
 (Sigstore), and the updater only installs signed ones.
 

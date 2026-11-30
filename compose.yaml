@@ -1,11 +1,11 @@
-# Budget Budget + PostgreSQL + updater. Copy this file and .env.example to your server:
+# App Template + PostgreSQL + updater. Copy this file and .env.example to your server:
 #   cp .env.example .env   # set APP_URL, APP_SECRET and POSTGRES_PASSWORD
 #   docker compose up -d
 # Updates: admin page (System) in the app, or ./update.sh (see docs/operations/deployment.md)
 services:
   app:
     # Pinned by the updater when you switch the update channel on the System page.
-    image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/frdnspnzr/budget-budget:latest}
+    image: ${APP_TEMPLATE_IMAGE:-ghcr.io/frdnspnzr/app-template:latest}
     restart: unless-stopped
     ports:
       # Localhost only by default: put a reverse proxy in front, or set PUBLISH=3000 to expose it.
@@ -13,7 +13,7 @@ services:
     environment:
       APP_URL: ${APP_URL:?set APP_URL in .env}
       APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
-      DATABASE_URL: postgres://budget:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/budget
+      DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/app
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Time zone of the scheduled bank syncs (06:00, 18:00, …).
       TZ: ${TZ:-UTC}
@@ -31,13 +31,13 @@ services:
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: budget
-      POSTGRES_DB: budget
+      POSTGRES_USER: app
+      POSTGRES_DB: app
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - db:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U budget -d budget"]
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -46,7 +46,7 @@ services:
   # "update" on the admin page. Only reachable inside this Compose network.
   # It has the Docker socket, i.e. root-equivalent access to this host.
   updater:
-    image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/frdnspnzr/budget-budget:latest}
+    image: ${APP_TEMPLATE_IMAGE:-ghcr.io/frdnspnzr/app-template:latest}
     restart: unless-stopped
     command: ["node", "/app/apps/updater/src/main.ts"]
     user: root
@@ -62,7 +62,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # compose.yaml and .env, so it can run `docker compose` for this project. Writable so it
-      # can pin the installed version in .env (BUDGET_BUDGET_IMAGE) when switching channels.
+      # can pin the installed version in .env (APP_TEMPLATE_IMAGE) when switching channels.
       - .:/project
       # backups/ and the updater's state
       - ./data:/data

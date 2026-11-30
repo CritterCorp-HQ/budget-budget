@@ -84,15 +84,15 @@ describe("sign-up after the first user", () => {
     const client = setup();
     const owner = client();
     await owner.signUp("owner@example.com");
-    const budget = await json<{ id: string }>(await owner.post("/budgets", { name: "Home" }));
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
     const invite = await json<{ url: string }>(
-      await owner.post(`/budgets/${budget.id}/invitations`, { role: "viewer" }),
+      await owner.post(`/workspaces/${workspace.id}/invitations`, { role: "viewer" }),
     );
     const token = invite.url.split("/").pop();
 
     // The link tells what it is for, without logging in.
     const info = await json(await client().get(`/invitations/${token}`));
-    expect(info).toMatchObject({ budgetName: "Home", role: "viewer" });
+    expect(info).toMatchObject({ workspaceName: "Home", role: "viewer" });
 
     const guest = client();
     const res = await guest.post(`/invitations/${token}/sign-up`, {
@@ -103,10 +103,10 @@ describe("sign-up after the first user", () => {
     expect(res.status).toBe(201);
     const me = await json<{
       user: { instanceRole: string };
-      budgets: { id: string; role: string }[];
+      workspaces: { id: string; role: string }[];
     }>(await guest.get("/me"));
     expect(me.user.instanceRole).toBe("member");
-    expect(me.budgets).toMatchObject([{ id: budget.id, role: "viewer" }]);
+    expect(me.workspaces).toMatchObject([{ id: workspace.id, role: "viewer" }]);
 
     // The token is used up.
     expect((await client().get(`/invitations/${token}`)).status).toBe(404);
@@ -122,19 +122,19 @@ describe("sign-up after the first user", () => {
     const client = setup();
     const owner = client();
     await owner.signUp("owner@example.com");
-    const budget = await json<{ id: string }>(await owner.post("/budgets", { name: "Home" }));
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
     const body = { name: "G", email: "gerd@example.com", password: "correct horse battery" };
 
     expect((await client().post("/invitations/nope/sign-up", body)).status).toBe(404);
 
     const forOther = await json<{ url: string }>(
-      await owner.post(`/budgets/${budget.id}/invitations`, { email: "someone@example.com" }),
+      await owner.post(`/workspaces/${workspace.id}/invitations`, { email: "someone@example.com" }),
     );
     const otherToken = forOther.url.split("/").pop();
     expect((await client().post(`/invitations/${otherToken}/sign-up`, body)).status).toBe(403);
 
     const expired = await json<{ url: string; id: string }>(
-      await owner.post(`/budgets/${budget.id}/invitations`, {}),
+      await owner.post(`/workspaces/${workspace.id}/invitations`, {}),
     );
     await database.client.exec("update invitations set expires_at = now() - interval '1 second'");
     const expiredToken = expired.url.split("/").pop();
@@ -144,14 +144,16 @@ describe("sign-up after the first user", () => {
     expect(n).toBe(1);
   });
 
-  it("lets an existing user join a budget with a link", async () => {
+  it("lets an existing user join a workspace with a link", async () => {
     const client = setup();
     const owner = client();
     await owner.signUp("owner@example.com");
     const guest = await (async () => {
       const other = client();
-      const b = await json<{ id: string }>(await owner.post("/budgets", { name: "Seed" }));
-      const inv = await json<{ url: string }>(await owner.post(`/budgets/${b.id}/invitations`, {}));
+      const b = await json<{ id: string }>(await owner.post("/workspaces", { name: "Seed" }));
+      const inv = await json<{ url: string }>(
+        await owner.post(`/workspaces/${b.id}/invitations`, {}),
+      );
       await other.post(`/invitations/${inv.url.split("/").pop()}/sign-up`, {
         name: "Gerd",
         email: "gerd@example.com",
@@ -159,9 +161,9 @@ describe("sign-up after the first user", () => {
       });
       return other;
     })();
-    const second = await json<{ id: string }>(await owner.post("/budgets", { name: "Trip" }));
+    const second = await json<{ id: string }>(await owner.post("/workspaces", { name: "Trip" }));
     const invite = await json<{ url: string }>(
-      await owner.post(`/budgets/${second.id}/invitations`, { role: "editor" }),
+      await owner.post(`/workspaces/${second.id}/invitations`, { role: "editor" }),
     );
     const token = invite.url.split("/").pop();
 
@@ -169,9 +171,9 @@ describe("sign-up after the first user", () => {
     const res = await guest.post(`/invitations/${token}/accept`);
 
     expect(res.status).toBe(200);
-    expect(await json(res)).toEqual({ budgetId: second.id });
+    expect(await json(res)).toEqual({ workspaceId: second.id });
     expect((await guest.post(`/invitations/${token}/accept`)).status).toBe(404);
-    const mine = await json<{ id: string; role: string }[]>(await guest.get("/budgets"));
+    const mine = await json<{ id: string; role: string }[]>(await guest.get("/workspaces"));
     expect(mine.find((b) => b.id === second.id)?.role).toBe("editor");
   });
 });
@@ -182,9 +184,9 @@ describe("sessions", () => {
     const anonymous = client();
     for (const [method, path] of [
       ["GET", "/me"],
-      ["GET", "/budgets"],
-      ["POST", "/budgets"],
-      ["GET", "/budgets/00000000-0000-4000-8000-000000000000"],
+      ["GET", "/workspaces"],
+      ["POST", "/workspaces"],
+      ["GET", "/workspaces/00000000-0000-4000-8000-000000000000"],
       ["GET", "/admin/system"],
     ] as const) {
       expect((await anonymous.request(method, path, {})).status, `${method} ${path}`).toBe(401);
@@ -282,7 +284,7 @@ describe("sign-in rate limit", () => {
         peer: "203.0.113.10",
         headers: {
           "x-forwarded-for": `198.51.100.${i}`,
-          "x-budget-budget-client-ip": `192.0.2.${i}`,
+          "x-app-template-client-ip": `192.0.2.${i}`,
         },
       });
     expect(await signIns([1, 2, 3, 4].map(spoofed))).toEqual([401, 401, 401, 429]);

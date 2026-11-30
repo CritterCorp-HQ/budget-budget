@@ -1,19 +1,14 @@
-import { deriveUpdaterToken } from "@budget-budget/updater";
+import { deriveUpdaterToken } from "@app-template/updater";
 import { serve } from "@hono/node-server";
 import pino from "pino";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth/auth.ts";
-import { backfillReadableMemos } from "./bank/backfill.ts";
-import { createInProcessImporter, type Importer } from "./bank/importer.ts";
-import { createScheduler } from "./bank/scheduler.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
 import { trustedProxies } from "./lib/client-ip.ts";
-import { localToday } from "./lib/clock.ts";
 import { appOrigin } from "./lib/csrf.ts";
 import { SecretBox } from "./lib/secret-box.ts";
-import { materializeAll } from "./scheduled/materialize.ts";
 import { UpdaterClient } from "./system/updater-client.ts";
 
 const config = loadConfig();
@@ -26,17 +21,6 @@ log.info(
   { origin: appOrigin(config.APP_URL) },
   "state-changing requests are only accepted from this origin (APP_URL)",
 );
-try {
-  const updated = await backfillReadableMemos(db);
-  log.info({ updated }, "readable bank texts backfilled");
-} catch (error) {
-  // Cosmetic: the app must start regardless; the next start retries.
-  log.error({ error }, "readable bank texts backfill failed");
-}
-
-// Occurrences that came due while the server was off (ADR 0013).
-await materializeAll(db, localToday, log);
-
 const updater = config.UPDATER_URL
   ? new UpdaterClient(config.UPDATER_URL, deriveUpdaterToken(config.APP_SECRET))
   : undefined;
@@ -52,31 +36,6 @@ const auth = createAuth({
     : undefined,
 });
 const secrets = new SecretBox(config.APP_SECRET);
-const scheduler = createScheduler(
-  { db, secrets, fetch: globalThis.fetch, appUrl: config.APP_URL, log },
-  { databaseUrl: config.DATABASE_URL },
-);
-// The budget must stay usable even if the scheduler can't start: then "Sync now" and
-// renewals still sync in-process, only scheduled syncs are missing (and the log says why).
-let importer: Importer = scheduler;
-let schedulerRunning = false;
-try {
-  await scheduler.start();
-  schedulerRunning = true;
-  log.info("bank sync scheduler started");
-} catch (error) {
-  log.error({ error }, "bank sync scheduler failed to start; scheduled syncs are disabled");
-  // Without the daily pg-boss job an in-process timer enters the due scheduled transactions.
-  setInterval(() => void materializeAll(db, localToday, log), 60 * 60 * 1000).unref();
-  importer = createInProcessImporter({
-    db,
-    secrets,
-    fetch: globalThis.fetch,
-    appUrl: config.APP_URL,
-    log,
-  });
-}
-
 const app = createApp({
   db,
   auth,
@@ -86,21 +45,16 @@ const app = createApp({
   updater,
   secrets,
   fetch: globalThis.fetch,
-  importer,
   proxies: trustedProxies(config.TRUSTED_PROXIES),
   log,
 });
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
-  log.info(
-    { port, url: config.APP_URL, version: config.APP_VERSION },
-    "Budget Budget is listening",
-  );
+  log.info({ port, url: config.APP_URL, version: config.APP_VERSION }, "App Template is listening");
 });
 
 async function shutdown(signal: string) {
   log.info({ signal }, "shutting down");
   server.close();
-  if (schedulerRunning) await scheduler.stop();
   await close();
   process.exit(0);
 }

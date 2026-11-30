@@ -3,7 +3,7 @@
 # from the sources (like `pnpm dev`, but without Vite), then checks the first-start flow: the
 # bank sync scheduler runs, the first sign-up becomes the instance owner and closes registration,
 # and the app reaches the updater.
-# Needs an EMPTY PostgreSQL database in DATABASE_URL (default: a fresh database "budget_e2e" on the
+# Needs an EMPTY PostgreSQL database in DATABASE_URL (default: a fresh database "app_e2e" on the
 # server of `pnpm db:up`; CI passes a service container). The update flow, which needs images and
 # Docker, is update.sh.
 set -eu
@@ -16,9 +16,9 @@ base="http://localhost:$port"
 work="$(mktemp -d)"
 
 if [ -z "${DATABASE_URL:-}" ]; then
-  docker compose -f compose.dev.yaml exec -T db dropdb -U budget --if-exists budget_e2e
-  docker compose -f compose.dev.yaml exec -T db createdb -U budget budget_e2e
-  DATABASE_URL=postgres://budget:budget@localhost:5432/budget_e2e
+  docker compose -f compose.dev.yaml exec -T db dropdb -U app --if-exists app_e2e
+  docker compose -f compose.dev.yaml exec -T db createdb -U app app_e2e
+  DATABASE_URL=postgres://app:app@localhost:5432/app_e2e
 fi
 
 export APP_URL="$base" PORT="$port" DATABASE_URL

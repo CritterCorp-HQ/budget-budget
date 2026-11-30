@@ -27,7 +27,7 @@ RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY packages/core packages/core
 COPY apps/web apps/web
-RUN pnpm --filter @budget-budget/web build
+RUN pnpm --filter @app-template/web build
 
 # --- Runtime ------------------------------------------------------------------
 # The server runs its TypeScript sources directly (Node type stripping, ADR 0002),
@@ -37,7 +37,7 @@ FROM base AS runtime
 ENV NODE_ENV=production \
     PORT=3000 \
     WEB_DIST=/app/apps/web/dist
-RUN pnpm install --prod --frozen-lockfile --filter "@budget-budget/server..." \
+RUN pnpm install --prod --frozen-lockfile --filter "@app-template/server..." \
     && pnpm store prune
 # Docker CLI + Compose and cosign for the updater service (same image, different command).
 # Static binaries; the app process never uses them and has no Docker socket.
