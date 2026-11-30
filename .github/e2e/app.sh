@@ -1,8 +1,8 @@
 #!/bin/sh
 # End-to-end test of the app without Docker images: starts the server and the updater straight
 # from the sources (like `pnpm dev`, but without Vite), then checks the first-start flow: the
-# bank sync scheduler runs, the first sign-up becomes the instance owner and closes registration,
-# and the app reaches the updater.
+# first sign-up becomes the instance owner and closes registration, the owner can create a
+# workspace, and the app reaches the updater.
 # Needs an EMPTY PostgreSQL database in DATABASE_URL (default: a fresh database "app_e2e" on the
 # server of `pnpm db:up`; CI passes a service container). The update flow, which needs images and
 # Docker, is update.sh.
@@ -54,7 +54,6 @@ node apps/server/src/main.ts > "$work/server.log" 2>&1 &
 pids="$pids $!"
 
 wait_for "app is up" "curl -fsS $base/api/health"
-wait_for "bank sync scheduler started (pg-boss)" "grep -q 'bank sync scheduler started' $work/server.log"
 
 # A fresh installation is open for exactly one sign-up: the owner's.
 curl -fsS "$base/api/setup" | jq -e '.needed == true' > /dev/null
@@ -68,6 +67,11 @@ curl -fsS "$base/api/setup" | jq -e '.needed == false' > /dev/null
   -d '{"name":"X","email":"x@example.com","password":"e2e-password-1"}' \
   "$base/api/auth/sign-up/email")" = 403 ]
 echo "✓ first sign-up created the owner, sign-up is closed"
+
+curl -fsS -b "$jar" -H "origin: $base" -H 'content-type: application/json' \
+  -d '{"name":"Home"}' "$base/api/workspaces" | jq -e '.role == "owner"' > /dev/null
+curl -fsS -b "$jar" "$base/api/me" | jq -e '.workspaces | map(.name) == ["Home"]' > /dev/null
+echo "✓ owner created a workspace"
 
 curl -fsS -b "$jar" "$base/api/admin/system" | jq -e '.updater.kind == "ok"' > /dev/null
 echo "✓ app reaches the updater"

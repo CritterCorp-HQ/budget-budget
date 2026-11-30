@@ -29,11 +29,13 @@ permissions:
 env:
   IMAGE: ghcr.io/frdnspnzr/app-template
 
+# Every job runs on GitHub-hosted runners unless the repository variable RUNS_ON names others,
+# as JSON: `["self-hosted", "Linux", "X64"]` (docs/development.md#ci).
 jobs:
   # Lint, typecheck, unit tests, web build and the end-to-end tests run side by side; the end-to-end test and the
   # image push (below) don't wait for them either, only the push waits for all of them.
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,7 +56,7 @@ jobs:
         run: node apps/updater/scripts/check-migrations.ts "$BASE"
 
   typecheck:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,7 +71,7 @@ jobs:
 
   # Split into shards: the suite is CPU-bound and the runners are small.
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     strategy:
       fail-fast: false
       matrix:
@@ -87,7 +89,7 @@ jobs:
       - run: pnpm test --shard=${{ matrix.shard }}/3
 
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,7 +104,7 @@ jobs:
 
   # End-to-end test of the app from the sources, no image (.github/e2e/app.sh; runs locally too).
   e2e-app:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     services:
       db:
         image: postgres:18-alpine
@@ -132,7 +134,7 @@ jobs:
   # End-to-end: deploy v1 with compose.yaml, update to v2 through the admin API, then switch
   # to the dev channel and update to v3. Builds amd64 only; this runs on pull requests too.
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -198,7 +200,7 @@ jobs:
   # skip this job and its slow arm64 build.
   image:
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     needs: [lint, typecheck, test, build, e2e-app, e2e]
     permissions:
       contents: read
