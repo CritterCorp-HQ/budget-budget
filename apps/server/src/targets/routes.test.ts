@@ -281,7 +281,7 @@ describe("month summary with targets", () => {
 });
 
 describe("yearly refill", () => {
-  it("is stored with its unit and needs the amount once a year", async () => {
+  it("is stored with its unit and spreads the amount over the twelve months to the due month", async () => {
     const { setTarget, ids, month } = await setup();
     const res = await setTarget(ids.Essen, {
       type: "refill",
@@ -296,7 +296,7 @@ describe("yearly refill", () => {
       unit: "years",
       needed: 120000,
     });
-    expect((await month("2027-01")).categories[ids.Essen]?.target?.needed).toBe(0);
+    expect((await month("2027-01")).categories[ids.Essen]?.target?.needed).toBe(10000);
     expect((await month("2027-12")).categories[ids.Essen]?.target?.needed).toBe(120000);
   });
 });

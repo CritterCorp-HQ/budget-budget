@@ -793,7 +793,7 @@ export const de = {
     units: { weeks: "Wochen", months: "Monate", years: "Jahre" },
     nextDue: "Nächste Fälligkeit",
     refillDate: "Ein Auffülltermin (Wochentag)",
-    periodStart: "Erster Zeitraum beginnt im Monat",
+    periodStart: "Fällig im Monat",
     save: "Speichern",
     remove: "Ziel entfernen",
     invalidCount: "Ungültige Anzahl",

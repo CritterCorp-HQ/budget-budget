@@ -50,7 +50,20 @@ doesn't tempt anyone to treat targets as money.
     `(available + spent) ÷ (amount × dates)`, null without a date.
   - **Amendment: yearly refill.** Refill also takes `years` (migration 0016 relaxes the check
     constraint again): a period of 12 × `count` months, anchored like the monthly one (stored as
-    the first of a month); `needed = amount − start` in the first month of each period.
+    the first of a month); `needed = amount − start` in the first month of each period
+    (superseded for longer periods by the next amendment).
+  - **Amendment: spread refill.** A refill over longer periods (every N > 1 months, every N
+    years) no longer asks for everything in the refill month; it spreads like a set-aside over
+    longer periods, but stays balance-based. The stored date is the **due month F**; the amount
+    is spread over the N months (12 × N for years) ending with F, F included; the previous due
+    month belongs only to its own window. `needed(m) = ceil((amount − start) ÷ months left until
+    F, including m) − assigned in m`, never negative, so leftovers reduce the need and spending
+    or overspending raises the remaining installments; the extra cent comes first (400 € over 3
+    months: 133.34, 133.33, 133.33). Months before the first window need nothing. Progress stays
+    `(available + spent) ÷ amount` and turns funded as soon as the month's installment is
+    assigned. Weekly refill and refill every 1 month are unchanged. Always on, no setting: existing
+    targets and past months are recalculated (no history, advisory only). No schema change; the
+    dialog calls the date "Due in month".
 - **API**: `PUT/DELETE /api/budgets/:budgetId/categories/:categoryId/target` (editor; validated per
   type with zod; the income category and foreign categories are 404) and
   `POST …/months/:month/assign-needed` (`{ categoryIds? }`). Reading is part of the month summary
