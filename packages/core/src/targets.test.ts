@@ -258,28 +258,81 @@ describe("refill", () => {
     expect(needed(monthly, "2026-11", { start: 20000, assigned: 10000 })).toBe(20000);
     expect(needed(monthly, "2026-11", { start: 20000, assigned: 40000 })).toBe(0);
   });
-  it("only needs something in the first month of each period", () => {
-    const quarterly: TargetDefinition = { ...monthly, count: 3 };
-    expect(needed(quarterly, "2026-11")).toBe(50000);
-    expect(needed(quarterly, "2026-12")).toBe(0);
-    expect(needed(quarterly, "2027-01")).toBe(0);
-    expect(needed(quarterly, "2027-02")).toBe(50000);
-    expect(needed(quarterly, "2026-08")).toBe(50000); // before the anchor
-    expect(needed(quarterly, "2026-10")).toBe(0);
-  });
-  it("tops up once a year, in the month of the date", () => {
-    const yearly: TargetDefinition = { ...monthly, unit: "years", due: "2026-03-01" };
-    expect(needed(yearly, "2026-03", { start: 10000 })).toBe(40000);
-    expect(needed(yearly, "2026-11")).toBe(0);
-    expect(needed(yearly, "2027-02")).toBe(0);
-    expect(needed(yearly, "2027-03")).toBe(50000);
-    expect(needed(yearly, "2025-03")).toBe(50000); // before the anchor
-    expect(needed({ ...yearly, count: 2 }, "2027-03")).toBe(0);
-    expect(needed({ ...yearly, count: 2 }, "2028-03")).toBe(50000);
-  });
-  it("uses only the month of the date", () => {
-    const biMonthly: TargetDefinition = { ...monthly, count: 2, due: "2026-11-30" };
-    expect(needed(biMonthly, "2027-01", { start: 10000 })).toBe(40000);
+  describe("spread over a longer period", () => {
+    // Due in November, every 3 months: windows 09–11, 12–02, 03–05, ...
+    const quarterly: TargetDefinition = {
+      type: "refill",
+      amount: 40000,
+      unit: "months",
+      count: 3,
+      due: "2026-11-01",
+    };
+    it("spreads the amount over the months ending with the due month, extra cent first", () => {
+      expect(needed(quarterly, "2026-09")).toBe(13334);
+      // Assigned 133.34 in September, so 266.66 is left for two months.
+      expect(needed(quarterly, "2026-10", { start: 13334 })).toBe(13333);
+      expect(needed(quarterly, "2026-11", { start: 26667 })).toBe(13333);
+    });
+    it("includes the due month and starts the next window right after it", () => {
+      expect(needed(quarterly, "2026-11", { start: 0 })).toBe(40000); // last month: all that is left
+      expect(needed(quarterly, "2026-12", { start: 40000 })).toBe(0);
+      expect(needed(quarterly, "2026-12", { start: 0 })).toBe(13334);
+      expect(needed(quarterly, "2027-02", { start: 0 })).toBe(40000);
+      expect(needed(quarterly, "2027-03", { start: 0 })).toBe(13334);
+    });
+    it("asks nothing before the first window", () => {
+      expect(needed(quarterly, "2026-08")).toBe(0);
+      expect(needed(quarterly, "2026-01")).toBe(0);
+    });
+    it("lets leftovers from the previous period reduce the need", () => {
+      expect(needed(quarterly, "2026-12", { start: 10000 })).toBe(10000); // 30000 / 3
+      expect(needed(quarterly, "2026-12", { start: 40000 })).toBe(0);
+      expect(needed(quarterly, "2026-12", { start: 50000 })).toBe(0);
+    });
+    it("raises the remaining installments after spending inside the window", () => {
+      // Month 1 assigned 133.34 and spent 100: 33.34 left, 366.66 over two months.
+      expect(needed(quarterly, "2026-10", { start: 3334 })).toBe(18333);
+      expect(needed(quarterly, "2026-11", { start: 3334 + 18333 })).toBe(18333);
+    });
+    it("catches up an overspent start", () => {
+      expect(needed(quarterly, "2026-10", { start: -4000 })).toBe(22000);
+    });
+    it("subtracts this month's assignment, never going negative", () => {
+      expect(needed(quarterly, "2026-09", { assigned: 10000 })).toBe(3334);
+      expect(needed(quarterly, "2026-09", { assigned: 20000 })).toBe(0);
+    });
+    it("spreads a yearly refill over 12 × N months", () => {
+      const yearly: TargetDefinition = {
+        ...quarterly,
+        amount: 120000,
+        unit: "years",
+        count: 1,
+        due: "2026-03-01",
+      };
+      expect(needed(yearly, "2025-04")).toBe(10000); // first window: 2025-04 .. 2026-03
+      expect(needed(yearly, "2025-03")).toBe(0);
+      expect(needed(yearly, "2026-03", { start: 110000 })).toBe(10000);
+      expect(needed(yearly, "2026-04")).toBe(10000); // next window starts after the due month
+      expect(needed({ ...yearly, count: 2 }, "2026-04")).toBe(5000);
+      expect(needed({ ...yearly, count: 2 }, "2026-03", { start: 115000 })).toBe(5000);
+    });
+    it("uses only the month of the date", () => {
+      const t: TargetDefinition = { ...quarterly, due: "2026-11-30" };
+      expect(needed(t, "2026-09")).toBe(13334);
+      expect(needed(t, "2026-08")).toBe(0);
+    });
+    it("turns the progress into 1/3, 2/3, 1 and funded once the installment is assigned", () => {
+      const step = (start: number, assigned: number) =>
+        targetStatus(
+          quarterly,
+          inputs({ start, assigned, available: start + assigned }),
+          m("2026-10"),
+        );
+      expect(step(0, 13334).progress).toBeCloseTo(0.33, 2);
+      expect(step(0, 13334)).toMatchObject({ needed: 6666, funded: false });
+      expect(step(13334, 13333)).toMatchObject({ needed: 0, funded: true });
+      expect(step(13334, 13333).progress).toBeCloseTo(0.67, 2);
+    });
   });
   it("shows the balance as progress", () => {
     expect(targetProgress(monthly, inputs({ available: 12500 }), m("2026-11"))).toBe(0.25);

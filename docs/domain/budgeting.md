@@ -154,8 +154,14 @@ Notation: `start(c, m) = available(c, m − 1)` is the balance a category enters
   - After D, the next period starts (D moves by N periods).
 - **Refill** — "top up to X every N weeks/months/years" (YNAB: _refill up to X each …_). For pots that
   variable spending is paid from (groceries, fuel).
-  - Months and years: in the first month of each period `needed = X − start`; in other months
-    nothing. A yearly refill is a monthly one with a period of 12 × N months.
+  - Every 1 month: `needed = X − start` each month.
+  - Every N > 1 months and years: the stored date's month is the **due month F**, and X is
+    spread over the N months (12 × N for years) ending with F, F included:
+    `needed = ceil((X − start) ÷ months left until F, including m) − assigned in m`. Leftovers
+    reduce it, spending and overspending raise the remaining installments. 400 € over 3 months
+    asks 133.34, 133.33, 133.33. Months outside the window (before the first one) need nothing;
+    the previous due month belongs to its own window. Progress is `(available + spent) ÷ X`,
+    funded once the month's installment is assigned.
   - Weeks: the category must hold X for every refill date (D, D ± N weeks, …) in m, so
     `needed = X × refill dates in m − start` (counted like the due dates of a weekly set-aside;
     a month without a refill date needs nothing). Progress is `(available + spent) ÷ (X × refill dates)`.
@@ -178,8 +184,8 @@ Details the rules leave open ([ADR 0015](../adr/0015-category-targets.md)):
   the month before `m`. Until the first due date the first period applies.
 - The last month of balance-by-date is D itself; for months after D the whole difference is needed
   at once. Balance targets have no monthly need; they are _funded_ when the balance is reached.
-- A monthly or yearly refill period starts in the month of the stored date and repeats every N
-  months/years (also backwards). A weekly refill counts its dates from the stored date every N weeks (also backwards).
+- A monthly or yearly refill's due month is the month of the stored date and repeats every N
+  months/years (also backwards); its window is the N months (12 × N) ending with it. A weekly refill counts its dates from the stored date every N weeks (also backwards).
 
 **Storage.** `category_targets` holds one current definition per category, no history: changing a
 target recomputes `needed` for past months too (advisory only, nothing moves). Computation is

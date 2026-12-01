@@ -34,9 +34,10 @@ export type TargetDefinition =
   /** Set `amount` aside every `count` `unit`s; `due` is the next due date (YYYY-MM-DD). */
   | SetAside
   /**
-   * Top up to `amount`. Months/years: in the first month of each `count`-month (`count`-year)
-   * period, `due` lies in such a month. Weeks: `amount` for every refill date (`due` plus multiples of `count` weeks)
-   * of the month.
+   * Top up to `amount`. Every month (`count` 1): in each month. Longer periods (months, years):
+   * spread over the `count` months (`count` years) ending with the due month, the month of `due`
+   * plus multiples of the period. Weeks: `amount` for every refill date (`due` plus multiples of
+   * `count` weeks) of the month.
    */
   | Refill;
 
@@ -83,8 +84,10 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
 const lastDayOf = (month: MonthKey) => addDays(`${addMonths(month, 1)}-01`, -1);
 
+type Periodic = SetAside | Refill;
+
 /** The due date moved by `k` periods, computed from the date itself (no drift of the day). */
-function shift(t: SetAside, k: number): string {
+function shift(t: Periodic, k: number): string {
   if (t.unit === "weeks") return addDays(t.due, 7 * t.count * k);
   return addMonthsClamped(t.due, (t.unit === "years" ? 12 : 1) * t.count * k);
 }
@@ -108,7 +111,7 @@ const countsDueDates = (t: SetAside) =>
  * The due date of the period m falls into: the first `due + k periods` (k ≥ 0) in month m or
  * later. Months before the first due date belong to that first period.
  */
-function periodDue(t: SetAside, month: MonthKey): string {
+function periodDue(t: Periodic, month: MonthKey): string {
   let k = 0;
   if (monthOf(t.due) < month) {
     const periodMonths = (t.unit === "years" ? 12 : 1) * t.count;
@@ -133,10 +136,18 @@ export function assignedWindowStart(t: TargetDefinition, month: MonthKey): Month
 const monthsLeftUntil = (dueMonth: string, month: MonthKey) =>
   Math.max(1, monthsBetween(month, dueMonth) + 1);
 
-function isRefillMonth(t: Refill, month: MonthKey) {
-  if (t.unit === "weeks") return dueDatesIn(t, month) > 0;
+/** Refill over months/years: every month (`count` 1) is its own period, nothing is spread. */
+const spreadsRefill = (t: Refill) => t.unit === "years" || (t.unit === "months" && t.count > 1);
+
+/**
+ * Spread refill: the months left until the due month (included) when m lies in the window of
+ * the `period` months ending with it, otherwise null (before the first window).
+ */
+function refillMonthsLeft(t: Refill, month: MonthKey): number | null {
   const period = (t.unit === "years" ? 12 : 1) * t.count;
-  return ((monthsBetween(t.due, month) % period) + period) % period === 0;
+  const dueMonth = monthOf(periodDue(t, month));
+  const left = monthsBetween(month, dueMonth) + 1;
+  return left <= period ? left : null;
 }
 
 /** What has to be assigned in `month` in total (before subtracting what already was). */
@@ -153,9 +164,15 @@ function required(t: TargetDefinition, i: TargetInputs, month: MonthKey): number
       return Math.ceil((t.amount - i.assignedSincePeriodStart) / left);
     }
     case "refill": {
-      if (!isRefillMonth(t, month)) return 0;
-      const level = t.unit === "weeks" ? t.amount * dueDatesIn(t, month) : t.amount;
-      return level - i.start;
+      if (spreadsRefill(t)) {
+        const left = refillMonthsLeft(t, month);
+        return left === null ? 0 : Math.ceil((t.amount - i.start) / left);
+      }
+      if (t.unit === "weeks") {
+        const dates = dueDatesIn(t, month);
+        return dates > 0 ? t.amount * dates - i.start : 0;
+      }
+      return t.amount - i.start;
     }
   }
 }
