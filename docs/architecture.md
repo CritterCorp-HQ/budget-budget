@@ -112,7 +112,9 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
 - **Passwords** ([ADR 0022](adr/0022-password-rules-and-breach-check.md)): at least 12 characters
   (`MIN_PASSWORD_LENGTH` in `packages/core`) and not in Have I Been Pwned, enforced server-side on
   sign-up and `/change-password` in a better-auth `before` hook. Users change their password on
-  `/account`, which signs out their other sessions.
+  `/account`, which signs out their other sessions. The display name (`users.name`, 1–100
+  characters after trimming, not unique) is changed there too (`PATCH /api/account/profile`);
+  the email address and sign-in are not affected.
 - **Sessions and user management** ([ADR 0024](adr/0024-sessions-and-user-management.md)):
   users list and end their own sessions (`/api/account/sessions`, ids are opaque, tokens never
   leave the server); sessions idle out after 7 days and die at the latest 30 days after sign-in.

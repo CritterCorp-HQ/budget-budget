@@ -1,3 +1,4 @@
+import { MAX_DISPLAY_NAME_LENGTH } from "@budget-budget/core";
 import { CHANNELS, type UpdaterStatus } from "@budget-budget/updater";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { APIError } from "better-auth/api";
@@ -211,6 +212,20 @@ export function createApi({
         }
         return c.json({ twoFactorEnabled: user.twoFactorEnabled, backupCodesRemaining });
       })
+      // Display name: several users may share one; sign-in runs through the email address.
+      .patch(
+        "/account/profile",
+        requireSession,
+        jsonBody(z.object({ name: z.string().trim().min(1).max(MAX_DISPLAY_NAME_LENGTH) })),
+        async (c) => {
+          const { name } = c.req.valid("json");
+          await db
+            .update(users)
+            .set({ name })
+            .where(eq(users.id, c.get("user").id));
+          return c.json({ name });
+        },
+      )
       // The user's own sessions (ADR 0024).
       .route("/account/sessions", sessionRoutes({ db, requireSession }))
       .route("/admin", admin)
