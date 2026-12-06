@@ -311,6 +311,13 @@ function AppLayout() {
           padding={0}
           withCloseButton={false}
           title={null}
+          // The content is its own scroll container, sized to the dynamic viewport: 100% of the
+          // fixed root is the large viewport on phones and cuts off the last entries behind the
+          // browser bar. The empty header would only eat 60px.
+          styles={{
+            content: { height: "100dvh", maxHeight: "100dvh" },
+            header: { display: "none" },
+          }}
         >
           <BudgetNav
             alwaysOpenAccounts
