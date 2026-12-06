@@ -251,14 +251,38 @@ export function BudgetOverviewPage() {
         </Group>
         <Group gap="md">
           {canEdit && summary.neededTotal > 0 && (
-            <Button
-              variant="light"
-              size="xs"
-              leftSection={<IconTarget size={14} />}
-              onClick={() => void targetActions.assignNeeded()}
-            >
-              {t("targets.assignAll", { amount: money(summary.neededTotal) })}
-            </Button>
+            <Button.Group>
+              <Button
+                variant="light"
+                size="xs"
+                leftSection={<IconTarget size={14} />}
+                onClick={() => void targetActions.assignNeeded(undefined, true)}
+              >
+                {t("targets.assignAvailable", {
+                  amount: money(Math.min(summary.neededTotal, Math.max(0, ready))),
+                })}
+              </Button>
+              <Menu position="bottom-end" withinPortal>
+                <Menu.Target>
+                  <ActionIcon
+                    variant="light"
+                    size={26}
+                    aria-label={t("targets.assignMore")}
+                    style={{ height: "auto" }}
+                  >
+                    <IconChevronDown size={14} />
+                  </ActionIcon>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item
+                    leftSection={<IconTarget size={14} />}
+                    onClick={() => void targetActions.assignNeeded()}
+                  >
+                    {t("targets.assignAll", { amount: money(summary.neededTotal) })}
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
+            </Button.Group>
           )}
           {canEdit && (
             <QuickAssignMenu

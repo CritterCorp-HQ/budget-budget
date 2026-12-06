@@ -826,7 +826,9 @@ export const de = {
     set: "Ziel festlegen",
     edit: "Ziel ändern",
     assignNeeded: "Benötigtes zuweisen ({{amount}})",
-    assignAll: "Alles Benötigte zuweisen ({{amount}})",
+    assignAll: "Alles Benötigte zuweisen, unabhängig vom Verfügbaren ({{amount}})",
+    assignAvailable: "Benötigtes im Rahmen des Verfügbaren zuweisen ({{amount}})",
+    assignMore: "Weitere Zuweisungen",
   },
   quickAssign: {
     title: "Schnell zuweisen",

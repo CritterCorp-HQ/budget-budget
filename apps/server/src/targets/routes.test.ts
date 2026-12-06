@@ -372,6 +372,54 @@ describe("assign needed", () => {
     expect((await json<Summary>(await assignNeeded("2026-11"))).readyToAssign).toBe(-12500);
   });
 
+  describe("within available", () => {
+    // Needs in display order: Essen 5000 (Alltag, pos 0), Urlaub 7500 (pos 2); Miete 4000 (Fix).
+    const run = async (readyToAssign: number) => {
+      const s = await withTargets();
+      await s.setTarget(s.ids.Miete, {
+        type: "refill",
+        amount: 4000,
+        unit: "months",
+        count: 1,
+        due: "2026-11-01",
+      });
+      if (readyToAssign > 0) await s.spend("2026-11-01", readyToAssign, s.ids.income);
+      const res = await s.assignNeeded("2026-11", { withinAvailable: true });
+      expect(res.status).toBe(200);
+      return { body: await json<Summary>(res), ids: s.ids };
+    };
+
+    it.each([
+      ["exactly enough money", 16500],
+      ["more than enough money", 20000],
+    ])("fulfils all with %s", async (_, income) => {
+      const { body, ids } = await run(income);
+      expect(body.readyToAssign).toBe(income - 16500);
+      expect(body.neededTotal).toBe(0);
+      expect(body.categories[ids.Urlaub]?.assigned).toBe(7500);
+    });
+
+    it("stops top to bottom, the last funded category gets the rest", async () => {
+      const { body, ids } = await run(6000);
+      const assigned = Object.values(ids)
+        .map((id) => body.categories[id]?.assigned ?? 0)
+        .reduce((a, b) => a + b, 0);
+      expect(assigned).toBe(6000);
+      expect(body.readyToAssign).toBe(0);
+      // Fix comes first: Miete is fully funded before Alltag gets anything.
+      expect(body.categories[ids.Miete]?.assigned).toBe(4000);
+      expect(body.categories[ids.Essen]?.assigned).toBe(2000);
+      expect(body.categories[ids.Urlaub]?.assigned).toBe(0);
+    });
+
+    it("assigns nothing without available money", async () => {
+      const { body, ids } = await run(0);
+      expect(body.readyToAssign).toBe(0);
+      expect(body.categories[ids.Essen]?.assigned).toBe(0);
+      expect(body.categories[ids.Miete]?.assigned).toBe(0);
+    });
+  });
+
   it("adds to what is already assigned only up to the need", async () => {
     const { assignNeeded, ids, assign } = await withTargets();
     await assign("2026-11", ids.Essen, 2000);
