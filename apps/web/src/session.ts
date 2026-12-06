@@ -170,6 +170,13 @@ export async function regenerateBackupCodes(password: string) {
 export const changePassword = (currentPassword: string, newPassword: string) =>
   authCall("change-password", { currentPassword, newPassword, revokeOtherSessions: true });
 
+/** Changes the display name; the server answers with the trimmed name. */
+export async function changeDisplayName(name: string) {
+  const res = await api.account.profile.$patch({ json: { name } });
+  if (!res.ok) throw new Error(i18next.t("auth.errors.generic"));
+  await queryClient.invalidateQueries();
+}
+
 /** Only follow redirects within this app. */
 export const safeRedirect = (value: unknown) =>
   typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : undefined;

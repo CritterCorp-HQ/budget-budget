@@ -1,4 +1,4 @@
-import { MIN_PASSWORD_LENGTH } from "@budget-budget/core";
+import { MAX_DISPLAY_NAME_LENGTH, MIN_PASSWORD_LENGTH } from "@budget-budget/core";
 import {
   Alert,
   Badge,
@@ -14,6 +14,7 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  TextInput,
   Title,
 } from "@mantine/core";
 import { IconAlertTriangle, IconCheck, IconCopy, IconDownload } from "@tabler/icons-react";
@@ -23,6 +24,7 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import {
+  changeDisplayName,
   changePassword,
   confirmTwoFactor,
   disableTwoFactor,
@@ -73,6 +75,8 @@ export function AccountPage() {
           {t("account.signedInAs", { name: me.data.user.name, email: me.data.user.email })}
         </Text>
       )}
+
+      {me.data && <DisplayName current={me.data.user.name} />}
 
       <ChangePassword />
 
@@ -177,6 +181,55 @@ export function AccountPage() {
 }
 
 /** Current + new password; signs out the other devices. */
+function DisplayName({ current }: { current: string }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState(current);
+  const save = useMutation({ mutationFn: () => changeDisplayName(name) });
+  const empty = name.trim() === "";
+  return (
+    <Paper withBorder p="lg" radius="md">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!empty) save.mutate();
+        }}
+      >
+        <Stack gap="sm">
+          <Title order={3}>{t("account.profile.title")}</Title>
+          <TextInput
+            description={t("account.profile.intro")}
+            aria-label={t("account.profile.title")}
+            autoComplete="name"
+            required
+            maxLength={MAX_DISPLAY_NAME_LENGTH}
+            value={name}
+            onChange={(e) => setName(e.currentTarget.value)}
+          />
+          {save.isError && (
+            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              {save.error.message}
+            </Alert>
+          )}
+          {save.isSuccess && (
+            <Alert color="teal" icon={<IconCheck size={16} />}>
+              {t("account.profile.done")}
+            </Alert>
+          )}
+          <Group>
+            <Button
+              type="submit"
+              loading={save.isPending}
+              disabled={empty || name.trim() === current}
+            >
+              {t("account.profile.submit")}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Paper>
+  );
+}
+
 export function ChangePassword() {
   const { t } = useTranslation();
   const [current, setCurrent] = useState("");

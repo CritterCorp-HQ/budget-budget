@@ -322,6 +322,12 @@ export const en: Translation = {
   account: {
     title: "Account & security",
     signedInAs: "Signed in as {{name}} ({{email}})",
+    profile: {
+      title: "Display name",
+      intro: "Your name as other members see it.",
+      submit: "Save",
+      done: "Your name was saved.",
+    },
     password: {
       title: "Change password",
       intro:

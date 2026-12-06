@@ -325,6 +325,12 @@ export const de = {
   account: {
     title: "Konto & Sicherheit",
     signedInAs: "Angemeldet als {{name}} ({{email}})",
+    profile: {
+      title: "Anzeigename",
+      intro: "So sehen dich andere Mitglieder.",
+      submit: "Speichern",
+      done: "Dein Name wurde gespeichert.",
+    },
     password: {
       title: "Passwort ändern",
       intro:
