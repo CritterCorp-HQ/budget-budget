@@ -220,3 +220,24 @@ export function targetStatus(t: TargetDefinition, i: TargetInputs, month: MonthK
     used: t.type === "refill" && progress === 1 && i.available === 0 && spentIn(i) > 0,
   };
 }
+
+/**
+ * Splits `available` money over the needs in the given order (top to bottom): each need is
+ * fulfilled in full while money is left, the one where it runs out gets the rest, all after it
+ * nothing. Needs of zero or less and a non-positive `available` yield nothing.
+ */
+export function distributeNeeded(
+  needs: readonly { id: string; needed: number }[],
+  available: number,
+): Map<string, number> {
+  const result = new Map<string, number>();
+  let left = available;
+  for (const { id, needed } of needs) {
+    if (left <= 0) break;
+    if (needed <= 0) continue;
+    const share = Math.min(needed, left);
+    result.set(id, share);
+    left -= share;
+  }
+  return result;
+}

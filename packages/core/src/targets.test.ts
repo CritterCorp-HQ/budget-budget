@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MonthKey } from "./month.ts";
 import {
   assignedWindowStart,
+  distributeNeeded,
   type TargetDefinition,
   type TargetInputs,
   targetNeeded,
@@ -425,5 +426,37 @@ describe("weekly refill", () => {
       needed: 20000,
       funded: false,
     });
+  });
+});
+
+describe("distributeNeeded", () => {
+  const needs = [
+    { id: "a", needed: 3000 },
+    { id: "b", needed: 0 },
+    { id: "c", needed: 5000 },
+    { id: "d", needed: 2000 },
+  ];
+  const run = (available: number) => [...distributeNeeded(needs, available)];
+
+  it("fulfils everything with enough money, also exactly enough", () => {
+    expect(run(20000)).toEqual([
+      ["a", 3000],
+      ["c", 5000],
+      ["d", 2000],
+    ]);
+    expect(run(10000)).toEqual(run(20000));
+  });
+
+  it("gives the rest to the category where the money runs out, nothing below", () => {
+    expect(run(5000)).toEqual([
+      ["a", 3000],
+      ["c", 2000],
+    ]);
+    expect(run(2000)).toEqual([["a", 2000]]);
+  });
+
+  it("distributes nothing without money", () => {
+    expect(run(0)).toEqual([]);
+    expect(run(-500)).toEqual([]);
   });
 });

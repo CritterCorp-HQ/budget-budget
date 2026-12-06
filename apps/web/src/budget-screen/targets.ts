@@ -43,11 +43,14 @@ export function useTargetActions(budgetId: string, month: MonthKey) {
       await reloadMonths();
       return true;
     },
-    /** Assigns what's needed to the given categories, or to all with a target. */
-    assignNeeded: async (categoryIds?: string[]) => {
+    /**
+     * Assigns what's needed to the given categories, or to all with a target. With
+     * `withinAvailable` only Ready to Assign is distributed, top to bottom.
+     */
+    assignNeeded: async (categoryIds?: string[], withinAvailable?: boolean) => {
       const res = await budgetApi.months[":month"]["assign-needed"].$post({
         param: { budgetId, month },
-        json: categoryIds ? { categoryIds } : {},
+        json: { ...(categoryIds && { categoryIds }), ...(withinAvailable && { withinAvailable }) },
       });
       if (!res.ok) return failed();
       queryClient.setQueryData(monthKey(budgetId, month), (await res.json()) as MonthData);

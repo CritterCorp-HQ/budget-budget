@@ -821,7 +821,9 @@ export const en: Translation = {
     set: "Set target",
     edit: "Edit target",
     assignNeeded: "Assign what's needed ({{amount}})",
-    assignAll: "Assign everything needed ({{amount}})",
+    assignAll: "Assign everything needed, ignoring available budget ({{amount}})",
+    assignAvailable: "Assign needed, within available budget ({{amount}})",
+    assignMore: "More assign actions",
   },
   quickAssign: {
     title: "Quick assign",

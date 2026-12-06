@@ -192,17 +192,19 @@ target recomputes `needed` for past months too (advisory only, nothing moves). C
 `packages/core/src/targets.ts`; the month summary contains per category `target` (the definition
 plus `needed`, `progress` 0..1 or null, `funded`, `used`) or `null`, and `neededTotal` for the month.
 
-| Route                                  | What it does                                                                                                                                                                                                                                                                                            |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUT categories/:categoryId/target`    | Editor. Sets the target: `{ type: "balance", amount }`, `{ type: "balance_by_date", amount, month }`, `{ type: "set_aside", amount, unit: "weeks"\|"months"\|"years", count, due }`, `{ type: "refill", amount, unit: "weeks"\|"months"\|"years" (default months), count, due }`; income category → 404 |
-| `DELETE categories/:categoryId/target` | Editor. Removes it (204; 404 if there is none)                                                                                                                                                                                                                                                          |
-| `POST months/:month/assign-needed`     | Editor. `{ categoryIds? }` (all with a target if omitted): adds `needed` to the month's assigned, one transaction, answers with the new summary; foreign ids → 400 `invalid_reference`                                                                                                                  |
+| Route                                  | What it does                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT categories/:categoryId/target`    | Editor. Sets the target: `{ type: "balance", amount }`, `{ type: "balance_by_date", amount, month }`, `{ type: "set_aside", amount, unit: "weeks"\|"months"\|"years", count, due }`, `{ type: "refill", amount, unit: "weeks"\|"months"\|"years" (default months), count, due }`; income category → 404                                                                                                         |
+| `DELETE categories/:categoryId/target` | Editor. Removes it (204; 404 if there is none)                                                                                                                                                                                                                                                                                                                                                                  |
+| `POST months/:month/assign-needed`     | Editor. `{ categoryIds?, withinAvailable? }` (all with a target if omitted): adds `needed` to the month's assigned, one transaction; with `withinAvailable` only Ready to Assign is handed out, top to bottom in display order (the category where it runs out gets the rest, those below nothing, so Ready to Assign never goes negative), answers with the new summary; foreign ids → 400 `invalid_reference` |
 
 On the budget screen each category with a target shows a one-line **summary** of it, a thin
 progress bar and "benötigt: X"; the category menu has "Ziel festlegen/ändern" and "Benötigtes
 zuweisen (X)", the group menu "Benötigtes zuweisen (X)" for the group's categories that are not
-hidden and have a target, the month header "Alles Benötigte zuweisen (X)" for the whole budget.
-All three call `assign-needed`, with the category id, the group's ids or none.
+hidden and have a target, the month header a split button for the whole budget: "Benötigtes zuweisen (X)" distributes only
+what is available (`withinAvailable`), the dropdown "Alles Benötigte zuweisen, unabhängig vom
+Verfügbaren" fulfils every target regardless. All of them call `assign-needed`, with the category
+id, the group's ids or none; category and group menus ignore the available budget.
 
 The summary replaces what used to be written into the category name ("Grundsteuer -
 150,31€/Quartal"). It is formatted in the web app

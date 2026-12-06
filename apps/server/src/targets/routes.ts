@@ -6,17 +6,18 @@
  *   The income category has none (404, like assigning to it).
  * - `POST months/:month/assign-needed` adds `needed` to the assigned amount of each category with a
  *   target (all of them, or the `categoryIds` given) in one transaction and answers with the new
- *   month summary. Ids of other budgets are 400 `invalid_reference`.
+ *   month summary. Ids of other budgets are 400 `invalid_reference`. With `withinAvailable` only
+ *   Ready to Assign is distributed, top to bottom in display order (the last one may get less).
  */
-import { isMonthKey, type MonthKey } from "@budget-budget/core";
-import { eq, sql } from "drizzle-orm";
+import { distributeNeeded, isMonthKey, type MonthKey } from "@budget-budget/core";
+import { asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import { monthSummary } from "../budget-months/summary.ts";
 import { findRegularCategory } from "../categories/routes.ts";
 import type { Database } from "../db/client.ts";
-import { categoryTargets } from "../db/schema.ts";
+import { categories, categoryGroups, categoryTargets } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody } from "../lib/validate.ts";
 
@@ -45,7 +46,10 @@ const body = z.discriminatedUnion("type", [
     due: date,
   }),
 ]);
-const assignNeeded = z.object({ categoryIds: z.array(z.uuid()).max(1000).optional() });
+const assignNeeded = z.object({
+  categoryIds: z.array(z.uuid()).max(1000).optional(),
+  withinAvailable: z.boolean().optional(),
+});
 
 export function targetRoutes({
   db,
@@ -113,7 +117,7 @@ export function targetRoutes({
         const budgetId = c.get("budget").id;
         const monthKey = c.req.param("month");
         if (!isMonthKey(monthKey)) return c.json(notFound, 404);
-        const { categoryIds } = c.req.valid("json");
+        const { categoryIds, withinAvailable } = c.req.valid("json");
         const result = await db.transaction(async (tx) => {
           // Serializes concurrent "assign needed" of one budget, so nothing is assigned twice.
           await tx.execute(sql`select 1 from budgets where id = ${budgetId} for update`);
@@ -122,10 +126,18 @@ export function targetRoutes({
           }
           const summary = await monthSummary(tx, budgetId, monthKey);
           const wanted = categoryIds ? new Set(categoryIds) : null;
+          const order = withinAvailable
+            ? await displayOrder(tx, budgetId)
+            : Object.keys(summary.categories);
+          const needs = order
+            .filter((id) => !wanted || wanted.has(id))
+            .map((id) => ({ id, needed: summary.categories[id]?.target?.needed ?? 0 }));
+          const amounts = withinAvailable
+            ? distributeNeeded(needs, summary.readyToAssign)
+            : new Map(needs.filter((n) => n.needed > 0).map((n) => [n.id, n.needed]));
           let changed = false;
-          for (const [id, row] of Object.entries(summary.categories)) {
-            if (!row.target || row.target.needed <= 0 || (wanted && !wanted.has(id))) continue;
-            await addAssigned(tx, id, monthKey, row.target.needed);
+          for (const [id, delta] of amounts) {
+            await addAssigned(tx, id, monthKey, delta);
             changed = true;
           }
           return changed ? await monthSummary(tx, budgetId, monthKey) : summary;
@@ -148,3 +160,19 @@ const addAssigned = (
     values (${categoryId}::uuid, ${`${month}-01`}::date, ${delta})
     on conflict (category_id, month)
     do update set assigned = category_months.assigned + excluded.assigned`);
+
+/** Regular category ids as the budget screen lists them: by group, then by position. */
+async function displayOrder(tx: Pick<Database, "select">, budgetId: string) {
+  const rows = await tx
+    .select({ id: categories.id })
+    .from(categories)
+    .innerJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
+    .where(eq(categories.budgetId, budgetId))
+    .orderBy(
+      asc(categoryGroups.sortOrder),
+      asc(categoryGroups.name),
+      asc(categories.sortOrder),
+      asc(categories.name),
+    );
+  return rows.map((row) => row.id);
+}
