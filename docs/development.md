@@ -170,6 +170,11 @@ differently than described is written into the issue or the pull request.
   fake `ImageVerifier`; the real policy and cosign only run in CI on `main`.
 - **Docs** are updated in the same change as the behaviour they describe. Hard-to-reverse
   decisions get an ADR in `docs/adr/`.
+- **Brand color: green.** Green is the primary color of Budget Budget (`primaryColor: "green"` in
+  `apps/web/src/theme.ts`, logo with green background in `apps/web/public/`). Colors are kept
+  consistent across the whole suite of apps: each app has its own primary color, so don't change
+  it per app on a whim. Semantic colors (red for overspent, teal for funded/positive, …) stay as
+  they are.
 - **UI language**: German first, English second. No hard-coded UI strings: add the key to
   `apps/web/src/i18n/de.ts` (grouped by screen, natural German, not a literal translation), the
   English text to `en.ts` (a missing key is a type error), and use `const { t } = useTranslation()`
