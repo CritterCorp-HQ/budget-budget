@@ -18,7 +18,14 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconAlertTriangle, IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { notifications } from "@mantine/notifications";
+import {
+  IconAlertTriangle,
+  IconChevronDown,
+  IconChevronRight,
+  IconCircleCheck,
+  IconRefresh,
+} from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,7 +33,7 @@ import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
-import { ImportHistory, SyncNowButton } from "./import-history.tsx";
+import { ImportHistory, requestSync, SyncNowButton, useSyncNow } from "./import-history.tsx";
 import {
   aspspsQuery,
   type BankAccountRow,
@@ -230,35 +237,92 @@ function ConnectionList({
   highlighted: string | null;
 }) {
   const { t } = useTranslation();
+  const budgetId = useBudgetId();
+  const queryClient = useQueryClient();
+  const importable = connections.filter(canImport);
+
+  // Sequentially, so the bank isn't hit in parallel and one failure doesn't stop the others.
+  const importAll = useMutation({
+    mutationFn: async () => {
+      let succeeded = 0;
+      for (const connection of importable) {
+        try {
+          const run = await requestSync(budgetId, connection.id);
+          if (run.status !== "failed") succeeded++;
+        } catch {
+          // Counted as failed; the row shows the reason once the list reloads.
+        }
+      }
+      return { succeeded, total: importable.length };
+    },
+    onSuccess: ({ succeeded, total }) =>
+      notifications.show({
+        color: succeeded === total ? "green" : "red",
+        message: t("bankConnections.importAllDone", { succeeded, total }),
+      }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["budgets", budgetId] }),
+  });
+
   return (
-    <Table.ScrollContainer minWidth={760}>
-      <Table verticalSpacing="xs">
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th w={40} />
-            <Table.Th>{t("bankConnections.bank")}</Table.Th>
-            <Table.Th>{t("bankConnections.bankAccount")}</Table.Th>
-            <Table.Th>{t("bankConnections.mapTo")}</Table.Th>
-            <Table.Th>{t("bankConnections.lastImport")}</Table.Th>
-            <Table.Th>{t("bankConnections.validity")}</Table.Th>
-            {editable && <Table.Th />}
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {connections.map((connection) => (
-            <ConnectionRow
-              key={connection.id}
-              connection={connection}
-              all={connections}
-              editable={editable}
-              highlighted={highlighted === connection.id}
-            />
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Table.ScrollContainer>
+    <Stack gap="xs">
+      {editable && (
+        <Group justify="flex-end">
+          <Tooltip
+            label={t("bankConnections.importAllNone")}
+            disabled={importable.length > 0}
+            events={{ hover: true, focus: true, touch: true }}
+          >
+            <Button
+              variant="light"
+              leftSection={<IconRefresh size={16} />}
+              loading={importAll.isPending}
+              disabled={importable.length === 0}
+              onClick={() => importAll.mutate()}
+            >
+              {t("bankConnections.importAll")}
+            </Button>
+          </Tooltip>
+        </Group>
+      )}
+      <Table.ScrollContainer minWidth={760}>
+        <Table verticalSpacing="xs">
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th w={40} />
+              <Table.Th>{t("bankConnections.bank")}</Table.Th>
+              <Table.Th>{t("bankConnections.bankAccount")}</Table.Th>
+              <Table.Th>{t("bankConnections.mapTo")}</Table.Th>
+              <Table.Th>{t("bankConnections.lastImport")}</Table.Th>
+              <Table.Th>{t("bankConnections.validity")}</Table.Th>
+              {editable && <Table.Th />}
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {connections.map((connection) => (
+              <ConnectionRow
+                key={connection.id}
+                connection={connection}
+                all={connections}
+                editable={editable}
+                highlighted={highlighted === connection.id}
+                importingAll={importAll.isPending}
+              />
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+    </Stack>
   );
 }
+
+/** Why a connection can't be imported from right now, or `null` if it can. */
+const importBlocker = (connection: BankConnection) =>
+  connection.status !== "active"
+    ? ("notActive" as const)
+    : connection.bankAccounts.some((b) => b.accountId)
+      ? null
+      : ("notMapped" as const);
+const canImport = (connection: BankConnection) => importBlocker(connection) === null;
 
 /** "DE89 … 3000" or the account name for the compact row. */
 const shortIban = (iban: string | null) =>
@@ -269,16 +333,20 @@ function ConnectionRow({
   all,
   editable,
   highlighted,
+  importingAll,
 }: {
   connection: BankConnection;
   all: BankConnection[];
   editable: boolean;
   highlighted: boolean;
+  importingAll: boolean;
 }) {
   const { t } = useTranslation();
   const { date, dateTime } = useFormat();
   const budgetId = useBudgetId();
   const reauthorize = useReauthorize(budgetId);
+  const sync = useSyncNow(budgetId, connection.id);
+  const blocker = importBlocker(connection);
   // A connection that just came back from the bank opens: its accounts need mapping.
   const [open, setOpen] = useState(highlighted);
   const active = connection.status === "active";
@@ -357,14 +425,24 @@ function ConnectionRow({
             <Text size="sm" {...(!connection.lastSyncedAt && { c: "dimmed" })}>
               {connection.lastSyncedAt ? dateTime(connection.lastSyncedAt) : "–"}
             </Text>
-            {connection.lastError && (
+            {connection.lastError ? (
               <Tooltip label={connection.lastError} multiline maw={320}>
-                <IconAlertTriangle
-                  size={16}
-                  color="var(--mantine-color-red-filled)"
-                  aria-label={connection.lastError}
-                />
+                <Group gap={2} wrap="nowrap" c="red">
+                  <IconAlertTriangle size={16} aria-hidden />
+                  <Text size="xs" c="red">
+                    {t("bankConnections.importFailed")}
+                  </Text>
+                </Group>
               </Tooltip>
+            ) : (
+              connection.lastSyncedAt && (
+                <Group gap={2} wrap="nowrap" c="green">
+                  <IconCircleCheck size={16} aria-hidden />
+                  <Text size="xs" c="green">
+                    {t("bankConnections.importSucceeded")}
+                  </Text>
+                </Group>
+              )
             )}
           </Group>
         </Table.Td>
@@ -387,20 +465,42 @@ function ConnectionRow({
         </Table.Td>
         {editable && (
           <Table.Td ta="right">
-            {connection.status !== "pending_authorization" && (
-              <Button
-                size="compact-sm"
-                variant={active && !expiring ? "default" : "filled"}
-                {...(!active ? { color: "red" } : expiring && { color: "orange" })}
-                loading={reauthorize.isPending}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  reauthorize.mutate(connection.id);
-                }}
+            <Group gap="xs" justify="flex-end" wrap="nowrap">
+              <Tooltip
+                label={
+                  blocker ? t(`bankConnections.importBlocked.${blocker}`) : t("bankSync.syncNow")
+                }
               >
-                {t("bankConnections.renewShort")}
-              </Button>
-            )}
+                <span>
+                  <ActionIcon
+                    variant="light"
+                    aria-label={t("bankConnections.importNowBank", { bank: connection.aspspName })}
+                    loading={sync.isPending}
+                    disabled={blocker !== null || importingAll}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      sync.mutate();
+                    }}
+                  >
+                    <IconRefresh size={16} />
+                  </ActionIcon>
+                </span>
+              </Tooltip>
+              {connection.status !== "pending_authorization" && (
+                <Button
+                  size="compact-sm"
+                  variant={active && !expiring ? "default" : "filled"}
+                  {...(!active ? { color: "red" } : expiring && { color: "orange" })}
+                  loading={reauthorize.isPending}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    reauthorize.mutate(connection.id);
+                  }}
+                >
+                  {t("bankConnections.renewShort")}
+                </Button>
+              )}
+            </Group>
           </Table.Td>
         )}
       </Table.Tr>

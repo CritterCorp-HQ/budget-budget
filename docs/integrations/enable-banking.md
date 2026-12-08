@@ -132,8 +132,11 @@ PSD2 consents expire (typically 90–180 days, bank-specific). Re-authorizing mu
 affair in the UI:
 
 - The connection list is one compact row per connection: bank, its bank accounts, the Budget
-  Budget account each is mapped to, last import and the days of access left (or the status when
-  it is not active), with a **Renew** button right in the row. Clicking the row unfolds the
+  Budget account each is mapped to, last import (time plus "successful"/"failed", the error in a
+  tooltip) and the days of access left (or the status when it is not active), with an **import
+  now** button and a **Renew** button right in the row. **Import all now** above the list syncs
+  every connection one after another and reports "n of m imported". Connections that are not
+  `active` or have no mapped bank account are skipped there and have their row button disabled. Clicking the row unfolds the
   configuration (mapping, import cut-off, schedule, Healthchecks, sync now, remove) and the last
   three import runs; the full log (latest 20 runs) opens in a dialog from there.
 - From 14 days before expiry, a banner on the budget screen says which bank needs attention, with

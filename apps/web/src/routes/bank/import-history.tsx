@@ -118,18 +118,21 @@ function RunsTable({ runs }: { runs: Awaited<ReturnType<typeof fetchRuns>> }) {
   );
 }
 
+/** Runs one sync with the user present; throws the HTTP status as message when it can't start. */
+export async function requestSync(budgetId: string, connectionId: string) {
+  const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].sync.$post({
+    param: { budgetId, connectionId },
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  return (await res.json()).run;
+}
+
 /** Starts a sync with the user present and refreshes what it changes. */
 export function useSyncNow(budgetId: string, connectionId: string) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const sync = useMutation({
-    mutationFn: async () => {
-      const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].sync.$post({
-        param: { budgetId, connectionId },
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      return (await res.json()).run;
-    },
+    mutationFn: () => requestSync(budgetId, connectionId),
     onSuccess: (run) => {
       if (run.status === "failed") {
         notifications.show({ color: "red", message: run.error ?? t("bankSync.failed") });

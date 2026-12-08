@@ -57,22 +57,32 @@ const runs = Array.from({ length: 5 }, (_, i) => ({
   stats: { accounts: [{ fetched: 1, imported: i, matched: 0, skipped: 0 }] },
 }));
 
+let fakeConnections: unknown[] = [];
+const syncCalls: string[] = [];
+
 const fakeFetch = vi.fn(async (input: RequestInfo | URL) => {
   const path = new URL(String(input), "http://localhost").pathname;
   if (path === "/api/budgets/b1/bank/credentials") {
     return respond(200, { credentials: { applicationId: "app" }, redirectUrl: "x" });
   }
   if (path === "/api/budgets/b1/bank/connections") {
-    return respond(200, {
-      connections: [connection("c1", "Sparkasse", 42), connection("c2", "DKB", 3)],
-    });
+    return respond(200, { connections: fakeConnections });
+  }
+  const sync = path.match(/connections\/([^/]+)\/sync$/);
+  if (sync?.[1]) {
+    syncCalls.push(sync[1]);
+    return respond(200, { run: { ...runs[0], status: "succeeded" } });
   }
   if (path.endsWith("/runs")) return respond(200, { runs });
   if (path === "/api/budgets/b1/accounts") return respond(200, { accounts: [] });
   return respond(404, {});
 });
 
-beforeEach(() => vi.stubGlobal("fetch", fakeFetch));
+beforeEach(() => {
+  fakeConnections = [connection("c1", "Sparkasse", 42), connection("c2", "DKB", 3)];
+  syncCalls.length = 0;
+  vi.stubGlobal("fetch", fakeFetch);
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -98,6 +108,42 @@ describe("bank connection list", () => {
     expect(within(row).getByRole("button", { name: "Erneuern" })).toBeTruthy();
     expect(screen.getByText("noch 3 Tage")).toBeTruthy();
     expect(screen.queryByText("Automatischer Import")).toBeNull();
+  });
+
+  it("shows the status of the last import next to its time", async () => {
+    fakeConnections = [
+      connection("c1", "Sparkasse", 42),
+      { ...connection("c2", "DKB", 3), lastError: "Bank unreachable" },
+    ];
+    renderSection();
+    const ok = (await screen.findByText("Sparkasse")).closest("tr") as HTMLElement;
+    expect(within(ok).getByText("Erfolgreich")).toBeTruthy();
+    const failed = screen.getByText("DKB").closest("tr") as HTMLElement;
+    expect(within(failed).getByText("Fehlgeschlagen")).toBeTruthy();
+  });
+
+  it("imports from one connection, or from all importable ones, right from the list", async () => {
+    const user = userEvent.setup();
+    fakeConnections = [
+      connection("c1", "Sparkasse", 42),
+      { ...connection("c2", "DKB", 3), status: "expired" },
+      connection("c3", "ING", 30),
+    ];
+    renderSection();
+    const row = (await screen.findByText("Sparkasse")).closest("tr") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Jetzt von Sparkasse importieren" }));
+    await vi.waitFor(() => expect(syncCalls).toEqual(["c1"]));
+
+    const blocked = screen.getByText("DKB").closest("tr") as HTMLElement;
+    expect(
+      within(blocked)
+        .getByRole("button", { name: "Jetzt von DKB importieren" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+
+    syncCalls.length = 0;
+    await user.click(screen.getByRole("button", { name: "Alle jetzt importieren" }));
+    await vi.waitFor(() => expect(syncCalls).toEqual(["c1", "c3"]));
   });
 
   it("unfolds the configuration with the last three runs, the full log behind a button", async () => {
