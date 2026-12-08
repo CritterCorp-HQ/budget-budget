@@ -657,7 +657,14 @@ function TransactionLine({
   const markers = (
     <>
       {!row.approved && (
-        <Badge size="xs" variant="dot" color="blue" mr={6}>
+        <Badge
+          size="xs"
+          variant="dot"
+          color="blue"
+          mr={6}
+          // Never shrink or truncate the label; the payee text gives way instead.
+          style={{ flexShrink: 0, overflow: "visible", textOverflow: "clip" }}
+        >
           {t("approval.new")}
         </Badge>
       )}
@@ -725,7 +732,9 @@ function TransactionLine({
           {showAccount && <Table.Td style={cellClip}>{row.accountName}</Table.Td>}
           <Table.Td style={cellClip} {...(!row.approved && { fw: 600 })}>
             <Group gap={0} wrap="nowrap">
-              {markers}
+              <Group gap={0} wrap="nowrap" style={{ flexShrink: 0 }}>
+                {markers}
+              </Group>
               <Text
                 span
                 truncate
