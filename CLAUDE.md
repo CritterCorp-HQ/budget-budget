@@ -19,6 +19,9 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
   a request that can be done right away needs no issue, a pull request alone is enough. Branch per
   change, the PR description explains what and why (`Closes #<n>` if there is an issue, labels
   copied from it, otherwise `type:` label or `skip-changelog`). Details: `docs/development.md#workflow`.
+- Features are refined before implementation (label `status: refined` = has been refined; no label =
+  not refined). If asked to implement a feature without it, point that out first; skipping
+  refinement must be a deliberate decision. See `docs/development.md#refinement`.
 - There is no roadmap file; planned work is the issue list (`gh issue list`).
 
 ## Rules

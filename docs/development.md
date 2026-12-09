@@ -98,6 +98,7 @@ explains what it is about and why. Small things found on the way get their own i
 own pull request) instead of growing the current change.
 
 **Labels.** Every issue gets exactly one `type:`, one `priority:` and at least one `topic:` label.
+Features that have been refined additionally get `status: refined` (see [Refinement](#refinement)).
 
 | Group       | Labels                                                                                                    | Meaning                                                                      |
 | ----------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -105,16 +106,37 @@ own pull request) instead of growing the current change.
 | `topic:`    | `importer`, `budget`, `transactions`, `rules`, `accounts`, `reports`, `auth`, `ui`, `ops`, `integrations` | Area of the app; several are fine. Add a topic label when none fits          |
 | `priority:` | `high` (do next), `medium` (soon), `low` (nice to have)                                                   | Order of work. Pick the highest-priority open issue unless told otherwise    |
 | `bug:`      | `wont fix`, `cannot reproduce`, `information needed`                                                      | Bug triage outcome; set it when closing or parking a bug, with a comment why |
+| `status:`   | `refined`                                                                                                 | Feature went through refinement; no label means it did not (or unknown)      |
 
 The labels `duplicate`, `invalid`, `question`, `good first issue`, `help wanted`, `accessibility`
 and `skip-changelog` are used as GitHub defines them.
+
+**Refinement.** Before a feature is implemented it should be refined: a focused pass on how
+exactly it should look and behave and what follows from that (edge cases, interactions with
+existing features, data and migration impact, open decisions). It is usually done by interviewing
+the owner, often, but not always, with the `grill-me` skill from Matt Pocock's skills
+(`grilling`). The outcome goes into the issue
+(description, acceptance criteria, decisions) and hard-to-reverse decisions into an ADR.
+
+- The label `status: refined` means *has* been refined, not *needs* refinement. Missing
+  information must default to "not refined": an issue created without a thought about refinement
+  then fails gracefully instead of being recorded wrongly. Never add the label on a guess.
+- A feature that is already written down in that depth when it is created (it contains the
+  decisions and consequences a refinement would produce) may get the label right away.
+- As a rule only refined features are implemented. For a simple feature the step may be skipped,
+  but that is a deliberate decision, not the default. Bugs, chores, documentation and security work
+  are not refined.
+- Agents: when asked to implement a feature without `status: refined`, say so before starting
+  (and suggest refining it first). Proceed without refinement only once the owner confirms it
+  or has explicitly asked for it; mention it in the pull request.
 
 **Issue content.**
 
 - Title: short and user-facing, because it ends up in conversations and, via the pull request, in
   the release notes.
 - Features: the problem, the goal, open questions, acceptance criteria. Hard-to-reverse decisions
-  are settled in an ADR before or during implementation.
+  are settled in an ADR before or during implementation. Refine them before implementing
+  ([Refinement](#refinement)).
 - Bugs: steps to reproduce, expected vs. actual behaviour, version/channel (see the System page).
   If it cannot be understood, ask and label `bug: information needed`; if it cannot be reproduced,
   say what was tried and label `bug: cannot reproduce`.
