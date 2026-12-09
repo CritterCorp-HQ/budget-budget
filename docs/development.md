@@ -118,7 +118,7 @@ the owner, often, but not always, with the `grilling` skill from Matt Pocock's s
 and `grill-with-docs` are variants of it). The outcome goes into the issue
 (description, acceptance criteria, decisions) and hard-to-reverse decisions into an ADR.
 
-- The label `status: refined` means *has* been refined, not *needs* refinement. Missing
+- The label `status: refined` means _has_ been refined, not _needs_ refinement. Missing
   information must default to "not refined": an issue created without a thought about refinement
   then fails gracefully instead of being recorded wrongly. Never add the label on a guess.
 - A feature that is already written down in that depth when it is created (it contains the
