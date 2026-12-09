@@ -114,8 +114,8 @@ and `skip-changelog` are used as GitHub defines them.
 **Refinement.** Before a feature is implemented it should be refined: a focused pass on how
 exactly it should look and behave and what follows from that (edge cases, interactions with
 existing features, data and migration impact, open decisions). It is usually done by interviewing
-the owner, often, but not always, with the `grill-me` skill from Matt Pocock's skills
-(`grilling`). The outcome goes into the issue
+the owner, often, but not always, with the `grilling` skill from Matt Pocock's skills (`grill-me`
+and `grill-with-docs` are variants of it). The outcome goes into the issue
 (description, acceptance criteria, decisions) and hard-to-reverse decisions into an ADR.
 
 - The label `status: refined` means *has* been refined, not *needs* refinement. Missing
