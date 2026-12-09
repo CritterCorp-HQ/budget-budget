@@ -103,6 +103,7 @@ explains what it is about and why. Small things found on the way get their own i
 own pull request) instead of growing the current change.
 
 **Labels.** Every issue gets exactly one `type:`, one `priority:` and at least one `topic:` label.
+Features that have been refined additionally get `status: refined` (see [Refinement](#refinement)).
 
 | Group       | Labels                                                                                   | Meaning                                                                      |
 | ----------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -110,16 +111,37 @@ own pull request) instead of growing the current change.
 | `topic:`    | `auth`, `workspaces`, `ui`, `ops`, `integrations`, plus one per area of the app's domain | Area of the app; several are fine. Add a topic label when none fits          |
 | `priority:` | `high` (do next), `medium` (soon), `low` (nice to have)                                  | Order of work. Pick the highest-priority open issue unless told otherwise    |
 | `bug:`      | `wont fix`, `cannot reproduce`, `information needed`                                     | Bug triage outcome; set it when closing or parking a bug, with a comment why |
+| `status:`   | `refined`                                                                                | Feature went through refinement; no label means it did not (or unknown)      |
 
 The labels `duplicate`, `invalid`, `question`, `good first issue`, `help wanted`, `accessibility`
 and `skip-changelog` are used as GitHub defines them.
+
+**Refinement.** Before a feature is implemented it should be refined: a focused pass on how
+exactly it should look and behave and what follows from that (edge cases, interactions with
+existing features, data and migration impact, open decisions). It is usually done by interviewing
+the owner, often, but not always, with the `grilling` skill from Matt Pocock's skills (`grill-me`
+and `grill-with-docs` are variants of it). The outcome goes into the issue
+(description, acceptance criteria, decisions) and hard-to-reverse decisions into an ADR.
+
+- The label `status: refined` means _has_ been refined, not _needs_ refinement. Missing
+  information must default to "not refined": an issue created without a thought about refinement
+  then fails gracefully instead of being recorded wrongly. Never add the label on a guess.
+- A feature that is already written down in that depth when it is created (it contains the
+  decisions and consequences a refinement would produce) may get the label right away.
+- As a rule only refined features are implemented. For a simple feature the step may be skipped,
+  but that is a deliberate decision, not the default. Bugs, chores, documentation and security work
+  are not refined.
+- Agents: when asked to implement a feature without `status: refined`, say so before starting
+  (and suggest refining it first). Proceed without refinement only once the owner confirms it
+  or has explicitly asked for it; mention it in the pull request.
 
 **Issue content.**
 
 - Title: short and user-facing, because it ends up in conversations and, via the pull request, in
   the release notes.
 - Features: the problem, the goal, open questions, acceptance criteria. Hard-to-reverse decisions
-  are settled in an ADR before or during implementation.
+  are settled in an ADR before or during implementation. Refine them before implementing
+  ([Refinement](#refinement)).
 - Bugs: steps to reproduce, expected vs. actual behaviour, version/channel (see the System page).
   If it cannot be understood, ask and label `bug: information needed`; if it cannot be reproduced,
   say what was tried and label `bug: cannot reproduce`.
@@ -137,6 +159,34 @@ and `skip-changelog` are used as GitHub defines them.
 
 Issues that are done are closed by their pull request, never left open as a to-do. What turned out
 differently than described is written into the issue or the pull request.
+
+## Working with agents
+
+How the owner works with coding agents in this project. It complements [Workflow](#workflow).
+
+**Merging.** Check CI with `gh pr checks` and merge only once the jobs are listed as passed.
+`gh pr checks --watch` right after creating a pull request can exit before the checks have
+registered, so look at the list afterwards.
+
+**Decisions.** Where a domain question has a well-known reference product (for example YNAB for
+budgeting), the owner is usually fine with that product's behaviour as the default when nothing
+else was said. Record such choices (ADR, pull request description) and list them for review
+instead of blocking on a question.
+
+**Parallel work.** When asked to parallelize (milestones, several issues at once):
+
+- One agent per issue or area, on a cheaper model, each in its own worktree, working up to a
+  green pull request. The coordinating agent reviews each pull request, merges when good,
+  otherwise fixes it until it is mergeable. Feature agents may self-merge on green CI if the
+  owner says so; security work always stops at a green pull request for audit.
+- Split by non-overlapping areas. Shared foundations (an endpoint several agents need) are built
+  first, by the coordinator. Give agents merge rules for shared files (router, i18n, migrations,
+  docs index) and reserve ADR and migration numbers per agent up front.
+- Merging one pull request usually makes others conflict (migrations, docs index): send the
+  agent back to rebase, or rebase and regenerate migrations yourself.
+- Agents can die on session limits, often all at once: resume each after the reset. Parallel
+  agents overload the machine and local database tests then time out: rerun before chasing
+  failures.
 
 ## Conventions
 
