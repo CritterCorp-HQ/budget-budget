@@ -22,6 +22,7 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 - Features are refined before implementation (label `status: refined` = has been refined; no label =
   not refined). If asked to implement a feature without it, point that out first; skipping
   refinement must be a deliberate decision. See `docs/development.md#refinement`.
+- Merging, default decisions and parallel agent work: `docs/development.md#working-with-agents`.
 - There is no roadmap file; planned work is the issue list (`gh issue list`).
 
 ## Rules

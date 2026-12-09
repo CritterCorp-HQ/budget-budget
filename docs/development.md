@@ -155,6 +155,34 @@ and `grill-with-docs` are variants of it). The outcome goes into the issue
 Issues that are done are closed by their pull request, never left open as a to-do. What turned out
 differently than described is written into the issue or the pull request.
 
+## Working with agents
+
+How the owner works with coding agents in this project. It complements [Workflow](#workflow).
+
+**Merging.** Check CI with `gh pr checks` and merge only once the jobs are listed as passed.
+`gh pr checks --watch` right after creating a pull request can exit before the checks have
+registered, so look at the list afterwards.
+
+**Decisions.** Where a domain question has a well-known reference product (for example YNAB for
+budgeting), the owner is usually fine with that product's behaviour as the default when nothing
+else was said. Record such choices (ADR, pull request description) and list them for review
+instead of blocking on a question.
+
+**Parallel work.** When asked to parallelize (milestones, several issues at once):
+
+- One agent per issue or area, on a cheaper model, each in its own worktree, working up to a
+  green pull request. The coordinating agent reviews each pull request, merges when good,
+  otherwise fixes it until it is mergeable. Feature agents may self-merge on green CI if the
+  owner says so; security work always stops at a green pull request for audit.
+- Split by non-overlapping areas. Shared foundations (an endpoint several agents need) are built
+  first, by the coordinator. Give agents merge rules for shared files (router, i18n, migrations,
+  docs index) and reserve ADR and migration numbers per agent up front.
+- Merging one pull request usually makes others conflict (migrations, docs index): send the
+  agent back to rebase, or rebase and regenerate migrations yourself.
+- Agents can die on session limits, often all at once: resume each after the reset. Parallel
+  agents overload the machine and local database tests then time out: rerun before chasing
+  failures.
+
 ## Conventions
 
 - **TypeScript, erasable syntax only.** The server runs `.ts` directly with Node's type
