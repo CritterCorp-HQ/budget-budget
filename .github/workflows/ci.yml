@@ -276,5 +276,12 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No image digest: '$DIGEST'" >&2; exit 1; }
-          cosign sign --yes "$IMAGE@$DIGEST"
+          # Sigstore's Rekor now and then answers 500 for a moment; the digest is already pushed,
+          # so a failed signature would leave `edge` unsigned. Signing again is harmless.
+          for attempt in 1 2 3 4 5; do
+            cosign sign --yes "$IMAGE@$DIGEST" && break
+            [ "$attempt" -lt 5 ] || { echo "Signing failed after $attempt attempts" >&2; exit 1; }
+            echo "Signing attempt $attempt failed, retrying in $((attempt * 20))s" >&2
+            sleep $((attempt * 20))
+          done
           node apps/updater/scripts/verify-image.ts "$IMAGE@$DIGEST"
