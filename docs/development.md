@@ -89,71 +89,94 @@ notes ([releasing.md](operations/releasing.md#release-notes)).
 
 ## Workflow
 
-Work is planned and tracked in GitHub issues, in English. There is no roadmap file.
+Work is planned and tracked as **work items** in the owner's Leeroy, in English, in this app's
+area (its key is in `CLAUDE.md`; work items are named `KEY-42`). Agents use Leeroy's MCP server
+([agents/issue-tracker.md](agents/issue-tracker.md)); pull requests, CI and releases stay on
+GitHub. There is no roadmap file.
 
-**An issue is not required.** Work that is planned, needs discussion, or is not done right now
-goes into an issue (what and why, open questions, acceptance criteria). A request that can be
+**A work item is not required.** Work that is planned, needs discussion, or is not done right now
+goes into a work item (what and why, open questions, acceptance criteria). A request that can be
 implemented immediately may exist as a pull request alone; the pull request description then
-explains what it is about and why. Small things found on the way get their own issue (or their
+explains what it is about and why. Small things found on the way get their own work item (or their
 own pull request) instead of growing the current change.
 
-**Labels.** Every issue gets exactly one `type:`, one `priority:` and at least one `topic:` label.
-Features that have been refined additionally get `status: refined` (see [Refinement](#refinement)).
+**Type, status, priority and labels.** Every work item has a type, a priority and at least one
+topic label.
 
-| Group       | Labels                                                                                                    | Meaning                                                                      |
-| ----------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `type:`     | `feature`, `bug`, `documentation`, `security`, `chore`                                                    | What kind of change (`chore`: maintenance, refactoring, CI, dependencies)    |
-| `topic:`    | `importer`, `budget`, `transactions`, `rules`, `accounts`, `reports`, `auth`, `ui`, `ops`, `integrations` | Area of the app; several are fine. Add a topic label when none fits          |
-| `priority:` | `high` (do next), `medium` (soon), `low` (nice to have)                                                   | Order of work. Pick the highest-priority open issue unless told otherwise    |
-| `bug:`      | `wont fix`, `cannot reproduce`, `information needed`                                                      | Bug triage outcome; set it when closing or parking a bug, with a comment why |
-| `status:`   | `refined`                                                                                                 | Feature went through refinement; no label means it did not (or unknown)      |
+| Type    | For                                                                      | Statuses                                                                              |
+| ------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Feature | New functionality                                                        | `Backlog` (not refined), `Ready` (refined), `In Progress`, `Implemented`, `Cancelled` |
+| Issue   | Something doesn't work as intended (a bug)                               | `New`, `Confirmed`, `Investigating`, `Resolved`, plus the triage outcomes below       |
+| Task    | Security work, maintenance, refactoring, CI, dependencies, documentation | `Backlog`, `Todo`, `In Progress`, `Done`, `Cancelled`                                 |
+| Epic    | A larger piece of work whose work items are its children                 | `Backlog`, `Todo`, `In Progress`, `Done`, `Cancelled`                                 |
 
-The labels `duplicate`, `invalid`, `question`, `good first issue`, `help wanted`, `accessibility`
-and `skip-changelog` are used as GitHub defines them.
+- **Priority** (a field): `high` (do next), `medium` (soon), `low` (nice to have). Pick the
+  highest-priority open work item unless told otherwise.
+- **Topic labels** name the area of the app, without a prefix: `Importer`, `Budget`,
+  `Transactions`, `Rules`, `Accounts`, `Reports`, `Auth`, `UI`, `Ops`, `Integrations`. Several are
+  fine; add one when none fits. Labels belong to the Leeroy workspace and are shared by all apps in
+  it, so reuse an existing one where it fits.
+- **Security work** is a Task with the label `Security` (and its topic labels).
+- **Bug triage** uses the statuses of the Issue type: `Information needed` (waiting for the
+  reporter), `Can not reproduce`, `Wont fix`, `Not a problem` (works as intended). Write why into
+  the work item.
+- A duplicate gets a `duplicate_of` relation to the original and is set to its cancelled status.
+
+**Comments.** Leeroy has no comments yet. Notes, findings and answers go into the description,
+appended under `## Notes` at the end with date and author; what is already there is not
+rewritten to add a note.
 
 **Refinement.** Before a feature is implemented it should be refined: a focused pass on how
 exactly it should look and behave and what follows from that (edge cases, interactions with
 existing features, data and migration impact, open decisions). It is usually done by interviewing
 the owner, often, but not always, with the `grilling` skill from Matt Pocock's skills (`grill-me`
-and `grill-with-docs` are variants of it). The outcome goes into the issue
+and `grill-with-docs` are variants of it). The outcome goes into the work item
 (description, acceptance criteria, decisions) and hard-to-reverse decisions into an ADR.
 
-- The label `status: refined` means _has_ been refined, not _needs_ refinement. Missing
-  information must default to "not refined": an issue created without a thought about refinement
-  then fails gracefully instead of being recorded wrongly. Never add the label on a guess.
+- A feature in `Backlog` still needs refinement; once refined it moves to `Ready`. `Ready` means
+  _has_ been refined. Missing information must default to "not refined": a feature created
+  without a thought about refinement then stays in `Backlog` instead of being recorded wrongly.
+  Never move a feature to `Ready` on a guess.
 - A feature that is already written down in that depth when it is created (it contains the
-  decisions and consequences a refinement would produce) may get the label right away.
-- As a rule only refined features are implemented. For a simple feature the step may be skipped,
-  but that is a deliberate decision, not the default. Bugs, chores, documentation and security work
-  are not refined.
-- Agents: when asked to implement a feature without `status: refined`, say so before starting
+  decisions and consequences a refinement would produce) may be created in `Ready` right away.
+- As a rule only `Ready` features are implemented. For a simple feature the step may be skipped,
+  but that is a deliberate decision, not the default. Issues and Tasks (bugs, chores,
+  documentation and security work) are not refined.
+- Agents: when asked to implement a feature that is still in `Backlog`, say so before starting
   (and suggest refining it first). Proceed without refinement only once the owner confirms it
   or has explicitly asked for it; mention it in the pull request.
 
-**Issue content.**
+**Work item content.**
 
 - Title: short and user-facing, because it ends up in conversations and, via the pull request, in
   the release notes.
 - Features: the problem, the goal, open questions, acceptance criteria. Hard-to-reverse decisions
   are settled in an ADR before or during implementation. Refine them before implementing
   ([Refinement](#refinement)).
-- Bugs: steps to reproduce, expected vs. actual behaviour, version/channel (see the System page).
-  If it cannot be understood, ask and label `bug: information needed`; if it cannot be reproduced,
-  say what was tried and label `bug: cannot reproduce`.
+- Issues (bugs): steps to reproduce, expected vs. actual behaviour, version/channel (see the System
+  page). If it cannot be understood, ask and set `Information needed`; if it cannot be reproduced,
+  say what was tried and set `Can not reproduce`.
+- Dependencies are relations, not only text: "depends on" is `blocked_by`, a follow-up or a
+  related work item `relates_to`, a part of a larger piece a child of it (`parent`).
 
 **From change to merge.**
 
-1. Branch off `main`, named after the issue if there is one (`feat/42-quick-budgeting`,
-   `fix/57-register-layout`), otherwise after the change (`feat/quick-budgeting`).
+1. Branch off `main`, named after the work item if there is one (`feat/KEY-42-invite-by-email`,
+   `fix/KEY-57-members-layout`), otherwise after the change (`feat/invite-by-email`). Set the work
+   item to `In Progress`.
 2. Implement it with tests and docs ([Conventions](#conventions)); run `pnpm test`, `pnpm typecheck`
    and `pnpm check`.
-3. Open a pull request whose title is user-facing. The description explains what the change is
-   about and why. With an issue it contains `Closes #<n>` and the pull request carries the issue's
-   labels; without one it gets a `type:` label (or `skip-changelog`). Merging closes the issue.
-4. Merge only when CI is green. `main` is deployed.
+3. Open a pull request whose title is user-facing and ends with the work item's identifier
+   (`Invite members by e-mail (KEY-42)`). The description explains what the change is about and
+   why. The pull request gets the `type:` label for the release notes: Feature → `type: feature`,
+   Issue → `type: bug`, Task with `Security` → `type: security`, other Tasks → `type: chore` or
+   `type: documentation`; without a work item the label that fits (or `skip-changelog`).
+4. Merge only when CI is green. `main` is deployed. Then set the work item to its completed status
+   (`Implemented`, `Resolved`, `Done`): nothing in GitHub closes it.
 
-Issues that are done are closed by their pull request, never left open as a to-do. What turned out
-differently than described is written into the issue or the pull request.
+Work items that are done are set to completed once their pull request is merged, never left open
+as a to-do. What turned out differently than described is written into the work item or the pull
+request.
 
 ## Working with agents
 
@@ -168,9 +191,9 @@ budgeting), the owner is usually fine with that product's behaviour as the defau
 else was said. Record such choices (ADR, pull request description) and list them for review
 instead of blocking on a question.
 
-**Parallel work.** When asked to parallelize (milestones, several issues at once):
+**Parallel work.** When asked to parallelize (milestones, several work items at once):
 
-- One agent per issue or area, on a cheaper model, each in its own worktree, working up to a
+- One agent per work item or area, on a cheaper model, each in its own worktree, working up to a
   green pull request. The coordinating agent reviews each pull request, merges when good,
   otherwise fixes it until it is mergeable. Feature agents may self-merge on green CI if the
   owner says so; security work always stops at a green pull request for audit.

@@ -6,7 +6,7 @@
  * accept the same suffixes, so we treat it as opaque.
  *
  * The URL is entered by users, so the server must not be tricked into talking to its own
- * network (SSRF, issue #67): `network-guard.ts` decides which addresses are allowed and
+ * network (SSRF, BB-16): `network-guard.ts` decides which addresses are allowed and
  * `transport.ts` enforces it when connecting. Details: docs/integrations/healthchecks.md.
  *
  * Pinging must never break an import, so failures are swallowed and reported through `onError`

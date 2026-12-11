@@ -15,15 +15,17 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 ## Workflow
 
-- Planned and larger work lives in GitHub issues (English, labelled `type:`/`topic:`/`priority:`);
-  a request that can be done right away needs no issue, a pull request alone is enough. Branch per
-  change, the PR description explains what and why (`Closes #<n>` if there is an issue, labels
-  copied from it, otherwise `type:` label or `skip-changelog`). Details: `docs/development.md#workflow`.
-- Features are refined before implementation (label `status: refined` = has been refined; no label =
-  not refined). If asked to implement a feature without it, point that out first; skipping
+- Planned and larger work lives in Leeroy as work items (English; type, priority, topic labels;
+  see "Issue tracker" below); a request that can be done right away needs no work item, a pull
+  request alone is enough. Branch per change, the PR title ends with the identifier (`… (BB-42)`),
+  the description explains what and why, the PR gets the `type:` label matching the work item's
+  type (or `skip-changelog`). After merging, set the work item to its completed status: nothing
+  closes it automatically. Details: `docs/development.md#workflow`.
+- Features are refined before implementation (status `Backlog` = needs refinement, `Ready` =
+  refined). If asked to implement a feature still in `Backlog`, point that out first; skipping
   refinement must be a deliberate decision. See `docs/development.md#refinement`.
 - Merging, default decisions and parallel agent work: `docs/development.md#working-with-agents`.
-- There is no roadmap file; planned work is the issue list (`gh issue list`).
+- There is no roadmap file; planned work is the area's open work items (`find_work_items`).
 
 ## Rules
 
@@ -42,7 +44,9 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 ### Issue tracker
 
-Issues live in GitHub Issues (`Frdnspnzr/budget-budget`, via `gh`); labels follow the `type:`/`topic:`/`priority:` scheme above. See `docs/agents/issue-tracker.md`.
+Work items live in the owner's Leeroy, area **`BB`** (identifiers `BB-42`), via the `leeroy` MCP
+server. Leeroy has no comments yet: notes go into the description. Pull requests stay on GitHub
+(`Frdnspnzr/budget-budget`, via `gh`). See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

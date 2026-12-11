@@ -34,4 +34,4 @@ users could not change their password in the UI, so a leaked password stayed val
 
 - No hint on login for existing weak passwords (not built).
 - A breached-password check can't catch passwords that are weak but not (yet) in a breach.
-- Account lockout and per-IP rate limits are separate measures (issues #58, #60).
+- Account lockout and per-IP rate limits are separate measures (BB-7, BB-9).

@@ -34,7 +34,7 @@ export interface AuthOptions {
   /** Public URL (`APP_URL`). */
   baseURL: string;
   /**
-   * better-auth's rate limiter, keyed by the client IP that `clientIpMiddleware` resolved (#58).
+   * better-auth's rate limiter, keyed by the client IP that `clientIpMiddleware` resolved (BB-7).
    * On unless switched off (tests switch it off except where they check the limits).
    */
   rateLimit?: { enabled: boolean };

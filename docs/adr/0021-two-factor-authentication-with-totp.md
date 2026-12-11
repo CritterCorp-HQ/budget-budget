@@ -46,7 +46,7 @@ Use better-auth's **`twoFactor` plugin** (TOTP + backup codes) rather than hand-
   codes per challenge (then the challenge is void and the password has to be entered again), and
   an account lockout of 15 minutes after ten consecutive wrong codes. The password step is limited per account
   as well ([ADR 0023](0023-per-account-sign-in-backoff.md)). Codes and secrets are never logged by us.
-- **Client IP** (amended for #58). Originally the limiter only ran with `NODE_ENV=production`
+- **Client IP** (amended for BB-7). Originally the limiter only ran with `NODE_ENV=production`
   and keyed on `X-Forwarded-For` as sent, which a client reaching the app directly could choose:
   a fresh value per request bypassed the limit, and requests without one shared a single bucket.
   Now our middleware (`apps/server/src/lib/client-ip.ts`) resolves the client IP from the socket
