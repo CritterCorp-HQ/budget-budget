@@ -30,7 +30,8 @@ multi-arch index, never a tag, so every tag of that push (`edge`, `sha-…`, `1.
 points at a signed image. Right afterwards it runs the updater's own verifier
 (`apps/updater/scripts/verify-image.ts`) against the fresh signature, so a verification policy that
 doesn't match what CI really signs fails the build on `main` instead of locking out installations.
-There are no signing keys to store or rotate.
+There are no signing keys to store or rotate. Signing is retried a few times, because Rekor
+occasionally answers 500 and the digest is already pushed by then.
 
 **The policy is pinned tightly** (`SIGNING_POLICY` in `apps/updater/src/verify.ts`):
 
