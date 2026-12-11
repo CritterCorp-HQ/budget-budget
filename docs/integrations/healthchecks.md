@@ -48,8 +48,7 @@ With scheduler retries every attempt is its own run (own `rid`) and pings. Pingi
 
 The ping URL is typed in by any editor of any budget, and the server sends a request to it on
 every sync. Without precautions that would turn the server into a pivot into the network behind it
-(router UIs, Home Assistant webhooks, cloud metadata services, other containers), see
-[#67](https://github.com/Frdnspnzr/budget-budget/issues/67).
+(router UIs, Home Assistant webhooks, cloud metadata services, other containers), see BB-16.
 
 **What is allowed.** A ping may only go to a **public address**. These are refused, on save and
 before every ping:

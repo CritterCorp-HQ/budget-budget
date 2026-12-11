@@ -1,5 +1,5 @@
 /**
- * The client IP that rate limiting and the bank's PSU headers use (#58). It comes from the TCP
+ * The client IP that rate limiting and the bank's PSU headers use (BB-7). It comes from the TCP
  * peer, never from a header the client can choose: `X-Forwarded-For` is honoured only when the
  * peer is a trusted proxy (`TRUSTED_PROXIES`), and then only up to the first hop that isn't one.
  */

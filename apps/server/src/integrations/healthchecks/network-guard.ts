@@ -1,5 +1,5 @@
 /**
- * Decides which addresses the Healthchecks pinger may talk to (SSRF protection, issue #67,
+ * Decides which addresses the Healthchecks pinger may talk to (SSRF protection, BB-16,
  * docs/integrations/healthchecks.md#ssrf-protection).
  *
  * Pure functions, no I/O: addresses are classified, allowlist entries are parsed and matched,
