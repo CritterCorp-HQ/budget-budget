@@ -4,7 +4,7 @@ This repository is the platform of [Budget Budget](https://github.com/Frdnspnzr/
 without its budgeting domain: accounts with 2FA and session management, workspaces with roles and
 invitations, the System page with the self-updating, signature-verifying updater, CI with
 end-to-end update tests, releases with channels, the demo instance, German and English UI, and the
-way of working (issues, labels, ADRs, docs with every change).
+way of working (work items in Leeroy, ADRs, docs with every change).
 
 A new app is a **clone of the template with its history**, renamed. The template stays a remote of
 the app, so platform improvements reach every app with `git merge template/main` instead of being
@@ -35,11 +35,16 @@ With Claude Code, the `new-project` skill (in `~/.claude/skills/`) runs these st
    ```
 
 4. **Push and set up GitHub**: `git push -u origin main`, then
-   `scripts/github-setup.sh [--self-hosted] "topic:<area>=<description>" …` for the labels (the
-   platform's plus one `topic:` per area of the domain) and, with `--self-hosted`, CI on
-   self-hosted runners ([development.md#ci](development.md#ci)). The first CI run on `main`
-   publishes `ghcr.io/<owner>/<slug>:edge`; the package is private like the repository.
-5. **Make it the app** — see the next section. Then deploy it ([deployment.md](operations/deployment.md))
+   `scripts/github-setup.sh [--self-hosted]` for the pull request labels of the release notes and,
+   with `--self-hosted`, CI on self-hosted runners ([development.md#ci](development.md#ci)). The
+   first CI run on `main` publishes `ghcr.io/<owner>/<slug>:edge`; the package is private like the
+   repository.
+5. **Set up the issue tracker**: work items live in Leeroy, not in GitHub issues
+   ([development.md#workflow](development.md#workflow)). Create the app's area in Leeroy (in the
+   UI: key, name, the types Feature, Issue, Task and Epic) and a topic label per area of the
+   domain that doesn't exist yet (`create_label`). Put the area's key into `CLAUDE.md` ("Issue
+   tracker", replacing `<KEY>`).
+6. **Make it the app** — see the next section. Then deploy it ([deployment.md](operations/deployment.md))
    and cut `v0.1.0` ([releasing.md](operations/releasing.md)) so the Stable channel exists.
 
 ## After renaming
@@ -111,8 +116,8 @@ of these:
 - **ADRs**: 0001–0099 are the platform's (they keep the numbers they got in Budget Budget, so
   "ADR 0024" means the same everywhere), 0100 and up are the app's.
 - **Migrations**: see above; the journal is per app.
-- **Issues and releases** are per repository; the template has its own releases only for its CI
-  to stay exercised.
+- **Work items** are per app (its area in Leeroy, identifiers `KEY-42`); **releases** are per
+  repository, the template has its own releases only for its CI to stay exercised.
 
 ## Not in the template
 

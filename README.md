@@ -9,7 +9,7 @@ itself from the System page, signed images, German and English UI.
 **This is the template.** It is the platform of [Budget Budget](https://github.com/Frdnspnzr/budget-budget)
 without its budgeting domain. A new app starts as a clone of it: [docs/template.md](docs/template.md).
 
-**Status:** planned work and bugs live in the [issue tracker](https://github.com/Frdnspnzr/app-template/issues);
+**Status:** planned work and bugs live as work items in Leeroy (the app's area, see `CLAUDE.md`);
 how we work: [development.md](docs/development.md#workflow).
 
 ## Quick start (Docker)
