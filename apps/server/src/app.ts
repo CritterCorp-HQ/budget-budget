@@ -26,6 +26,7 @@ import { localToday, type Today } from "./lib/clock.ts";
 import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
+import { mcpHandler } from "./mcp/endpoint.ts";
 import { reportRoutes } from "./reports/routes.ts";
 import { ruleApplyRoutes } from "./rules/apply-routes.ts";
 import { ruleRoutes } from "./rules/routes.ts";
@@ -268,6 +269,16 @@ export function createApp(deps: AppDeps) {
     .use("/api/*", csrfMiddleware({ appUrl: deps.appUrl, log: deps.log }))
     .route("/api", createApi(deps))
     .all("/api/*", (c) => c.json({ error: "not_found" }, 404));
+
+  // MCP for AI assistants (BB-1): its own bearer-token auth, outside the cookie/CSRF world of /api.
+  app.all(
+    "/mcp",
+    mcpHandler({
+      db: deps.db,
+      version: deps.version,
+      dispatch: (request, env) => app.fetch(request, env),
+    }),
+  );
 
   if (deps.webDist) {
     const root = deps.webDist;
