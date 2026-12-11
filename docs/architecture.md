@@ -121,6 +121,15 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   The instance owner lists, disables, re-enables and deletes users (`/api/admin/users`). A
   disabled account (`users.disabled_at`) can't sign in on any path and `requireSession` rejects
   its sessions on the next request (the state is read from the database every time).
+- **Personal API tokens** ([ADR 0027](adr/0027-personal-api-tokens.md), `auth/api-tokens.ts`):
+  `Authorization: Bearer bb_…` for scripts and MCP clients, created and revoked on `/account`
+  (`/api/account/tokens`). A token belongs to one user, lists the budgets it may reach and has
+  scope `read` (GET/HEAD only) or `write`; the user's role in each budget still applies, and only
+  the SHA-256 is stored (the plain token is shown once). Optional expiry, last-used time. Routes
+  accept tokens only through `requireAccess` (budget data routes, `GET /api/budgets[/:id]`);
+  everything else (`/api/auth`, `/api/me`, `/api/account`, `/api/admin`, sharing, bank
+  credentials and connections, YNAB import) is cookie-only and answers 403 `token_not_allowed` to
+  a request with an `Authorization` header. A bearer header never falls back to the cookie.
 - **CSRF protection** ([ADR 0026](adr/0026-csrf-protection-by-origin.md), `lib/csrf.ts`):
   `SameSite=Lax` does not stop a request from a sibling subdomain (same site, other origin), so
   every request under `/api/*` except `GET`/`HEAD`/`OPTIONS` — better-auth's `/api/auth/*` and

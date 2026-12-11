@@ -33,7 +33,7 @@ const move = z
 
 export function budgetMonthRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, requireBudgetRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -54,7 +54,7 @@ export function budgetMonthRoutes({
       do update set assigned = category_months.assigned + excluded.assigned`);
 
   return new Hono<SessionEnv>()
-    .use("*", requireSession)
+    .use("*", requireAccess)
     .get("/:budgetId/months/:month", requireBudgetRole("viewer"), async (c) => {
       const month = c.req.param("month");
       if (!isMonthKey(month)) return c.json(notFound, 404);

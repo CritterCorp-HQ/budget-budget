@@ -5,7 +5,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Database } from "../db/client.ts";
-import { queryParams } from "../lib/validate.ts";
+import { jsonBody, queryParams } from "../lib/validate.ts";
+import { createApiToken, listApiTokens, revokeApiToken } from "./api-tokens.ts";
 import type { authMiddleware, SessionEnv } from "./middleware.ts";
 import { listSessions, revokeOtherSessions, revokeSession } from "./sessions.ts";
 import { deleteUser, disableUser, enableUser, listUsers } from "./user-admin.ts";
@@ -30,6 +31,51 @@ export function sessionRoutes({
     .delete("/:id", async (c) => {
       // Matched on id *and* user in one statement: another user's session id answers 404.
       const done = await revokeSession(db, c.get("user").id, c.req.param("id"));
+      if (!done) return c.json({ error: "not_found" as const }, 404);
+      return c.body(null, 204);
+    });
+}
+
+const createToken = z.object({
+  name: z.string().trim().min(1).max(100),
+  scope: z.enum(["read", "write"]).default("read"),
+  budgetIds: z.array(z.uuid()).min(1).max(100),
+  /** Days until the token expires; omitted = never. */
+  expiresInDays: z.number().int().min(1).max(3650).optional(),
+});
+
+/**
+ * The user's personal API tokens (`/api/account/tokens`, ADR 0027). Cookie-only: a token cannot
+ * list, create or revoke tokens. Everything is scoped to `c.get("user")`.
+ */
+export function apiTokenRoutes({
+  db,
+  requireSession,
+}: {
+  db: Database;
+  requireSession: ReturnType<typeof authMiddleware>["requireSession"];
+}) {
+  return new Hono<SessionEnv>()
+    .use("*", requireSession)
+    .get("/", async (c) => c.json(await listApiTokens(db, c.get("user").id)))
+    .post("/", jsonBody(createToken), async (c) => {
+      const input = c.req.valid("json");
+      const expiresAt = input.expiresInDays
+        ? new Date(Date.now() + input.expiresInDays * 24 * 60 * 60 * 1000)
+        : null;
+      const result = await createApiToken(db, c.get("user").id, {
+        name: input.name,
+        scope: input.scope,
+        budgetIds: input.budgetIds,
+        expiresAt,
+      });
+      // Same answer for a budget that doesn't exist and one the user isn't a member of.
+      if (result.status === "not_a_member") return c.json({ error: "not_found" as const }, 404);
+      // The plain token is in this response only; it can't be shown again.
+      return c.json({ token: result.token, ...result.summary }, 201);
+    })
+    .delete("/:id", async (c) => {
+      const done = await revokeApiToken(db, c.get("user").id, c.req.param("id"));
       if (!done) return c.json({ error: "not_found" as const }, 404);
       return c.body(null, 204);
     });

@@ -40,7 +40,7 @@ const validRange = (q: { from: string; to: string }) =>
 
 export function reportRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, requireBudgetRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -76,7 +76,7 @@ export function reportRoutes({
   }
 
   return new Hono<SessionEnv>()
-    .use("*", requireSession)
+    .use("*", requireAccess)
     .get(
       "/:budgetId/reports/spending",
       requireBudgetRole("viewer"),

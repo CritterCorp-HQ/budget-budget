@@ -143,7 +143,7 @@ type Reference = "accountId" | "categoryId" | "payeeId" | "transactionId";
 
 export function transactionRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, requireBudgetRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -263,7 +263,7 @@ export function transactionRoutes({
   }
 
   return new Hono<SessionEnv>()
-    .use("*", requireSession)
+    .use("*", requireAccess)
     .get("/:budgetId/payees", requireBudgetRole("viewer"), async (c) => {
       const rows = await db
         .select({ id: payees.id, name: payees.name, lastCategoryId: payees.lastCategoryId })

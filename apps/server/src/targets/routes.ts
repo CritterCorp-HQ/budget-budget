@@ -53,7 +53,7 @@ const assignNeeded = z.object({
 
 export function targetRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, requireBudgetRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -61,7 +61,7 @@ export function targetRoutes({
   const notFound = { error: "not_found" as const };
 
   return new Hono<SessionEnv>()
-    .use("*", requireSession)
+    .use("*", requireAccess)
     .put(
       "/:budgetId/categories/:categoryId/target",
       requireBudgetRole("editor"),

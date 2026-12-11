@@ -4,6 +4,10 @@
  * - {@link requireSession}: 401 unless the request carries a valid session cookie of an enabled
  *   account within the maximum session age (ADR 0024); sets `user` and `sessionId`. The account's
  *   state is read from the database on every request, so disabling takes effect immediately.
+ * - {@link requireAccess}: like `requireSession`, but also accepts a personal API token
+ *   (`Authorization: Bearer bb_…`, ADR 0027). Only budget routes use it; everything else stays
+ *   cookie-only, and a bearer header never falls back to the cookie. A `read` token is refused
+ *   on anything but GET/HEAD, and `requireBudgetRole` limits a token to its budgets.
  * - {@link requireInstanceOwner}: additionally 403 unless the user owns the installation.
  * - {@link requireBudgetRole}: for routes under `/budgets/:budgetId/...`. Resolves the budget from
  *   the route, checks the user's `budget_members.role` against a minimum (`viewer` < `editor` <
@@ -24,6 +28,7 @@ import { and, eq } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import type { Database } from "../db/client.ts";
 import { budgetMembers, budgets } from "../db/schema.ts";
+import { type ApiTokenContext, resolveApiToken } from "./api-tokens.ts";
 import type { Auth } from "./auth.ts";
 import { discardIfDead } from "./sessions.ts";
 
@@ -46,7 +51,7 @@ export interface SessionUser {
 
 export interface SessionEnv {
   /** `sessionId` is the opaque id of the session row (not the token). */
-  Variables: { user: SessionUser; sessionId: string };
+  Variables: { user: SessionUser; sessionId: string; apiToken?: ApiTokenContext };
 }
 
 export interface BudgetEnv {
@@ -56,7 +61,18 @@ export interface BudgetEnv {
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
+  /** The token of an `Authorization: Bearer …` header; `null` if there is no such header. */
+  const bearerOf = (headers: Headers) => {
+    const header = headers.get("authorization");
+    return header === null ? null : (/^Bearer\s+(\S+)\s*$/i.exec(header)?.[1] ?? "");
+  };
+
   const requireSession = createMiddleware<SessionEnv>(async (c, next) => {
+    // Cookie-only: a token must not reach account, admin or auth routes, and a request that
+    // brings one is not silently treated as the cookie's user either.
+    if (c.req.raw.headers.has("authorization")) {
+      return c.json({ error: "token_not_allowed" as const }, 403);
+    }
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.json({ error: "unauthorized" as const }, 401);
     // Never trust anything cached: the account's state comes from the database on every request.
@@ -74,6 +90,25 @@ export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
     await next();
   });
 
+  const requireAccess = createMiddleware<SessionEnv>(async (c, next) => {
+    const bearer = bearerOf(c.req.raw.headers);
+    if (bearer === null) return requireSession(c, next);
+    const resolved = bearer ? await resolveApiToken(db, bearer) : null;
+    if (!resolved) return c.json({ error: "unauthorized" as const }, 401);
+    if (resolved.token.scope === "read" && !["GET", "HEAD"].includes(c.req.method)) {
+      return c.json({ error: "insufficient_scope" as const }, 403);
+    }
+    c.set("user", resolved.user);
+    c.set("apiToken", resolved.token);
+    await next();
+  });
+
+  /** After {@link requireAccess}: for routes that only the signed-in user may use, never a token. */
+  const noToken = createMiddleware<SessionEnv>(async (c, next) => {
+    if (c.get("apiToken")) return c.json({ error: "token_not_allowed" as const }, 403);
+    await next();
+  });
+
   const requireInstanceOwner = createMiddleware<SessionEnv>(async (c, next) => {
     if (c.get("user").instanceRole !== "owner") {
       return c.json({ error: "forbidden" as const }, 403);
@@ -81,11 +116,16 @@ export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
     await next();
   });
 
-  /** Use after {@link requireSession}. */
+  /** Use after {@link requireSession} or {@link requireAccess}. */
   function requireBudgetRole(minimum: MemberRole, param = "budgetId") {
     return createMiddleware<SessionEnv & BudgetEnv>(async (c, next) => {
       const budgetId = c.req.param(param);
       if (!budgetId || !uuid.test(budgetId)) return c.json({ error: "not_found" as const }, 404);
+      // A token reaches only the budgets it lists; others answer 404 like strangers' budgets.
+      const token = c.get("apiToken");
+      if (token && !token.budgetIds.includes(budgetId)) {
+        return c.json({ error: "not_found" as const }, 404);
+      }
       const [row] = await db
         .select({
           id: budgets.id,
@@ -106,5 +146,5 @@ export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
     });
   }
 
-  return { requireSession, requireInstanceOwner, requireBudgetRole };
+  return { requireSession, requireAccess, noToken, requireInstanceOwner, requireBudgetRole };
 }

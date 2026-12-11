@@ -155,6 +155,13 @@
       "when": 1795762325450,
       "tag": "0021_rule_transfer_action",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797026536006,
+      "tag": "0022_api_tokens",
+      "breakpoints": true
     }
   ]
 }
