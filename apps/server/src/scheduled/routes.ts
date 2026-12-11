@@ -80,7 +80,7 @@ type Reference = "accountId" | "categoryId" | "payeeId";
 
 export function scheduledTransactionRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, requireBudgetRole },
   today = localToday,
   log,
 }: {
@@ -219,7 +219,7 @@ export function scheduledTransactionRoutes({
   }
 
   return new Hono<SessionEnv>()
-    .use("*", requireSession)
+    .use("*", requireAccess)
     .get(
       "/:budgetId/scheduled-transactions",
       requireBudgetRole("viewer"),

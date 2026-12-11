@@ -225,6 +225,46 @@ export const invitations = pgTable(
   (t) => [index().on(t.budgetId)],
 );
 
+/** What a personal API token may do (ADR 0027): `read` only GET/HEAD, `write` everything the user may. */
+export const apiTokenScope = pgEnum("api_token_scope", ["read", "write"]);
+
+/**
+ * Personal API token (ADR 0027): `Authorization: Bearer bb_…` for scripts and MCP clients. Only
+ * the SHA-256 of the token is stored; `prefix` (the first characters) is shown to recognise it.
+ */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    tokenHash: text().notNull().unique(),
+    prefix: text().notNull(),
+    scope: apiTokenScope().notNull().default("read"),
+    expiresAt: timestamp({ withTimezone: true }),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+/** The budgets a token may reach (never more than the user's memberships, checked per request). */
+export const apiTokenBudgets = pgTable(
+  "api_token_budgets",
+  {
+    tokenId: uuid()
+      .notNull()
+      .references(() => apiTokens.id, { onDelete: "cascade" }),
+    budgetId: uuid()
+      .notNull()
+      .references(() => budgets.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.tokenId, t.budgetId] })],
+);
+
 // --- Accounts ----------------------------------------------------------------
 
 export const accountType = pgEnum("account_type", [

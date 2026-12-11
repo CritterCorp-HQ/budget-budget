@@ -4,7 +4,7 @@
  * Roles: any member reads; only owners rename/delete the budget and manage members and
  * invitations. Every budget keeps at least one owner.
  */
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { INVITATION_TTL_DAYS, newInvitationToken } from "../auth/invitations.ts";
@@ -46,7 +46,7 @@ export const INCOME_CATEGORY_NAME = "Ready to Assign";
 export function budgetRoutes({
   db,
   appUrl,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, noToken, requireBudgetRole },
 }: {
   db: Database;
   appUrl: string;
@@ -56,8 +56,11 @@ export function budgetRoutes({
 
   return (
     new Hono<SessionEnv>()
-      .use("*", requireSession)
+      // API tokens (ADR 0027) may read budgets, only those they list. Creating, renaming,
+      // deleting and sharing are for the signed-in user: every route but the two reads has `noToken`.
+      .use("*", requireAccess)
       .get("/", async (c) => {
+        const tokenBudgets = c.get("apiToken")?.budgetIds;
         const rows = await db
           .select({
             id: budgets.id,
@@ -67,11 +70,23 @@ export function budgetRoutes({
           })
           .from(budgetMembers)
           .innerJoin(budgets, eq(budgets.id, budgetMembers.budgetId))
-          .where(eq(budgetMembers.userId, c.get("user").id))
+          .where(
+            and(
+              eq(budgetMembers.userId, c.get("user").id),
+              tokenBudgets
+                ? tokenBudgets.length > 0
+                  ? inArray(budgets.id, tokenBudgets)
+                  : sql`false`
+                : undefined,
+            ),
+          )
           .orderBy(asc(budgets.createdAt));
         return c.json(rows);
       })
-      .post("/", jsonBody(createBudget), async (c) => {
+      .get("/:budgetId", requireBudgetRole("viewer"), (c) =>
+        c.json({ ...c.get("budget"), role: c.get("role") }),
+      )
+      .post("/", noToken, jsonBody(createBudget), async (c) => {
         const input = c.req.valid("json");
         const userId = c.get("user").id;
         // One transaction: a budget never exists without its owner and its income category.
@@ -89,22 +104,25 @@ export function budgetRoutes({
         });
         return c.json({ ...budget, role: "owner" as const }, 201);
       })
-      .get("/:budgetId", requireBudgetRole("viewer"), (c) =>
-        c.json({ ...c.get("budget"), role: c.get("role") }),
+      .patch(
+        "/:budgetId",
+        noToken,
+        requireBudgetRole("owner"),
+        jsonBody(renameBudget),
+        async (c) => {
+          const budget = c.get("budget");
+          const { name } = c.req.valid("json");
+          await db.update(budgets).set({ name }).where(eq(budgets.id, budget.id));
+          return c.json({ ...budget, name, role: c.get("role") });
+        },
       )
-      .patch("/:budgetId", requireBudgetRole("owner"), jsonBody(renameBudget), async (c) => {
-        const budget = c.get("budget");
-        const { name } = c.req.valid("json");
-        await db.update(budgets).set({ name }).where(eq(budgets.id, budget.id));
-        return c.json({ ...budget, name, role: c.get("role") });
-      })
-      .delete("/:budgetId", requireBudgetRole("owner"), async (c) => {
+      .delete("/:budgetId", noToken, requireBudgetRole("owner"), async (c) => {
         await db.delete(budgets).where(eq(budgets.id, c.get("budget").id));
         return c.body(null, 204);
       })
 
       // --- Members ---------------------------------------------------------------
-      .get("/:budgetId/members", requireBudgetRole("viewer"), async (c) => {
+      .get("/:budgetId/members", noToken, requireBudgetRole("viewer"), async (c) => {
         const rows = await db
           .select({
             userId: users.id,
@@ -120,6 +138,7 @@ export function budgetRoutes({
       })
       .patch(
         "/:budgetId/members/:userId",
+        noToken,
         requireBudgetRole("owner"),
         jsonBody(changeRole),
         async (c) => {
@@ -153,7 +172,7 @@ export function budgetRoutes({
         },
       )
       // Owners remove anyone; everyone may remove themselves (leave the budget).
-      .delete("/:budgetId/members/:userId", requireBudgetRole("viewer"), async (c) => {
+      .delete("/:budgetId/members/:userId", noToken, requireBudgetRole("viewer"), async (c) => {
         const budgetId = c.get("budget").id;
         const userId = c.req.param("userId");
         if (userId !== c.get("user").id && c.get("role") !== "owner") {
@@ -180,7 +199,7 @@ export function budgetRoutes({
       })
 
       // --- Invitations (owner only) ----------------------------------------------
-      .get("/:budgetId/invitations", requireBudgetRole("owner"), async (c) => {
+      .get("/:budgetId/invitations", noToken, requireBudgetRole("owner"), async (c) => {
         const rows = await db
           .select({
             id: invitations.id,
@@ -201,6 +220,7 @@ export function budgetRoutes({
       })
       .post(
         "/:budgetId/invitations",
+        noToken,
         requireBudgetRole("owner"),
         jsonBody(createInvitation),
         async (c) => {
@@ -227,19 +247,24 @@ export function budgetRoutes({
           );
         },
       )
-      .delete("/:budgetId/invitations/:invitationId", requireBudgetRole("owner"), async (c) => {
-        const invitationId = c.req.param("invitationId");
-        if (!/^[0-9a-f-]{36}$/i.test(invitationId))
-          return c.json({ error: "not_found" as const }, 404);
-        const deleted = await db
-          .delete(invitations)
-          .where(
-            and(eq(invitations.id, invitationId), eq(invitations.budgetId, c.get("budget").id)),
-          )
-          .returning({ id: invitations.id });
-        if (deleted.length === 0) return c.json({ error: "not_found" as const }, 404);
-        return c.body(null, 204);
-      })
+      .delete(
+        "/:budgetId/invitations/:invitationId",
+        noToken,
+        requireBudgetRole("owner"),
+        async (c) => {
+          const invitationId = c.req.param("invitationId");
+          if (!/^[0-9a-f-]{36}$/i.test(invitationId))
+            return c.json({ error: "not_found" as const }, 404);
+          const deleted = await db
+            .delete(invitations)
+            .where(
+              and(eq(invitations.id, invitationId), eq(invitations.budgetId, c.get("budget").id)),
+            )
+            .returning({ id: invitations.id });
+          if (deleted.length === 0) return c.json({ error: "not_found" as const }, 404);
+          return c.body(null, 204);
+        },
+      )
   );
 }
 

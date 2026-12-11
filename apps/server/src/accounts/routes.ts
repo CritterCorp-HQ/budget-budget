@@ -51,7 +51,7 @@ const reorderAccounts = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
 
 export function accountRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, requireBudgetRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -130,7 +130,7 @@ export function accountRoutes({
 
   return (
     new Hono<SessionEnv>()
-      .use("*", requireSession)
+      .use("*", requireAccess)
       .get("/:budgetId/accounts", requireBudgetRole("viewer"), async (c) => {
         const all = await listAccounts(c.get("budget").id);
         const sum = (onBudget: boolean) =>

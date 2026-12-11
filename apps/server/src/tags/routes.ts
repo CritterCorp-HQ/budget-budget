@@ -35,7 +35,7 @@ function isUniqueViolation(error: unknown) {
 
 export function tagRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, requireBudgetRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -73,7 +73,7 @@ export function tagRoutes({
   };
 
   return new Hono<SessionEnv>()
-    .use("*", requireSession)
+    .use("*", requireAccess)
     .get("/:budgetId/tags", requireBudgetRole("viewer"), async (c) =>
       c.json({ tags: await listTags(c.get("budget").id) }),
     )

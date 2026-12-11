@@ -54,7 +54,7 @@ const tryRules = z.object({
 
 export function ruleRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, requireBudgetRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -124,7 +124,7 @@ export function ruleRoutes({
 
   return (
     new Hono<SessionEnv>()
-      .use("*", requireSession)
+      .use("*", requireAccess)
       .get("/:budgetId/rules", requireBudgetRole("viewer"), async (c) =>
         c.json({ rules: await listRules(c.get("budget").id) }),
       )

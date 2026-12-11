@@ -34,7 +34,7 @@ interface Side {
 
 export function ruleApplyRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, requireBudgetRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -221,7 +221,7 @@ export function ruleApplyRoutes({
   const uuid = z.uuid();
 
   return new Hono<SessionEnv>()
-    .use("*", requireSession)
+    .use("*", requireAccess)
     .post("/:budgetId/rules/apply", requireBudgetRole("viewer"), jsonBody(body), async (c) => {
       const { scope, dryRun } = c.req.valid("json");
       if (!dryRun && !hasRole(c.get("role"), "editor")) return c.json(forbidden, 403);

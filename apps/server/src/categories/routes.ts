@@ -158,7 +158,7 @@ const lockBudget = (tx: Pick<Database, "execute">, budgetId: string) =>
 
 export function categoryRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireAccess, requireBudgetRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -169,7 +169,7 @@ export function categoryRoutes({
 
   return (
     new Hono<SessionEnv>()
-      .use("*", requireSession)
+      .use("*", requireAccess)
       .get("/:budgetId/categories", requireBudgetRole("viewer"), async (c) =>
         c.json(await reply(c.get("budget").id)),
       )
