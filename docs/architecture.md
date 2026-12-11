@@ -38,6 +38,7 @@ apps/
       auth/          better-auth setup (sign-up rules), session/role middleware, invitations,
                      sessions.ts (lifetime, own sessions), user-admin.ts (disable/delete users)
       budgets/       /api/budgets: budgets, members, invitations
+      mcp/           /mcp endpoint for AI assistants: tools, money formatting
       categories/    /api/budgets/:id/categories, category-groups: manage, reorder, delete
       bank/          bank import: sync.ts (one connection's sync), mapping.ts (Enable Banking →
                      transactions), scheduler.ts (pg-boss), importer.ts (interface for routes),
@@ -130,6 +131,12 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   everything else (`/api/auth`, `/api/me`, `/api/account`, `/api/admin`, sharing, bank
   credentials and connections, YNAB import) is cookie-only and answers 403 `token_not_allowed` to
   a request with an `Authorization` header. A bearer header never falls back to the cookie.
+- **MCP endpoint** ([ADR 0028](adr/0028-mcp-endpoint.md), `mcp/`, setup in
+  [integrations/mcp.md](integrations/mcp.md)): `/mcp` (outside `/api`) speaks MCP over Streamable
+  HTTP, stateless with JSON responses, and accepts only an API token. Task-shaped read-only tools
+  (`mcp/tools.ts`) call the app's own API in-process with the caller's token, so access rules are
+  those of the REST routes; amounts get a formatted sibling next to the minor units
+  (`mcp/money.ts`).
 - **CSRF protection** ([ADR 0026](adr/0026-csrf-protection-by-origin.md), `lib/csrf.ts`):
   `SameSite=Lax` does not stop a request from a sibling subdomain (same site, other origin), so
   every request under `/api/*` except `GET`/`HEAD`/`OPTIONS` — better-auth's `/api/auth/*` and
