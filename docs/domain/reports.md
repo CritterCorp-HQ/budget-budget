@@ -64,9 +64,9 @@ UI: runway), shown nowhere else.
   over **all** on-budget accounts; the account filter does not narrow it, because every expense has
   to be covered. Transfers to a tracking account with a category (a loan payment) count, transfers
   between on-budget accounts (e.g. to the savings account) don't. Uncategorized outflows count
-  (so do uncategorized inflows, with the sign flipped, as in the spending report); the interest
-  bookings of loan accounts are uncategorized transactions in tracking accounts and never show
-  up as spending.
+  (so do uncategorized inflows, with the sign flipped, as in the spending report). Interest
+  bookings of a tracking loan account never show up as spending; in an on-budget loan account
+  they are uncategorized outflows and count until they are categorized.
 - **Usual spending** per point: the average per month of the **last 12 full months** up to that
   point, fewer if the budget is younger (counted from the month of the budget's first transaction;
   earlier months are not zero-spending months). The current, incomplete month never counts: for
