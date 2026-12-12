@@ -26,6 +26,7 @@ import { localToday, type Today } from "./lib/clock.ts";
 import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
+import { loanRoutes } from "./loans/routes.ts";
 import { mcpHandler } from "./mcp/endpoint.ts";
 import { reportRoutes } from "./reports/routes.ts";
 import { ruleApplyRoutes } from "./rules/apply-routes.ts";
@@ -237,7 +238,8 @@ export function createApi({
       .route("/budgets", budgetMonthRoutes({ db, mw }))
       .route("/budgets", targetRoutes({ db, mw }))
       .route("/budgets", reportRoutes({ db, mw, today }))
-      .route("/budgets", accountRoutes({ db, mw }))
+      .route("/budgets", accountRoutes({ db, mw, today }))
+      .route("/budgets", loanRoutes({ db, mw, today }))
       .route("/budgets", transactionRoutes({ db, mw }))
       .route("/budgets", tagRoutes({ db, mw }))
       .route("/budgets", scheduledTransactionRoutes({ db, mw, today }))

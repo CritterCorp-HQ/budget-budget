@@ -15,8 +15,10 @@ import {
   reconciliations,
   transactions,
 } from "../db/schema.ts";
+import { localToday, type Today } from "../lib/clock.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { restartAccrual } from "../loans/booking.ts";
 import { disablePaymentCategory, enablePaymentCategory } from "./payment-category.ts";
 import { bookAdjustment, reconcileAccount } from "./reconcile.ts";
 
@@ -52,9 +54,11 @@ const reorderAccounts = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
 export function accountRoutes({
   db,
   mw: { requireAccess, requireBudgetRole },
+  today = localToday,
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
+  today?: Today | undefined;
 }) {
   /** Accounts of the budget with total and cleared balance (cleared includes reconciled). */
   async function listAccounts(budgetId: string, accountId?: string) {
@@ -282,6 +286,10 @@ export function accountRoutes({
                 .set(changes)
                 .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
             }
+            // An account that becomes a loan again doesn't owe interest for the time in between.
+            if (input.type === "loan" && existing.type !== "loan") {
+              await restartAccrual(tx, id, today());
+            }
             if (input.paymentCategory === true) {
               await enablePaymentCategory(tx, budgetId, { id, name: input.name ?? existing.name });
             } else if (input.paymentCategory === false) {
@@ -439,10 +447,14 @@ export function accountRoutes({
 
   async function setClosed(budgetId: string, id: string, closed: boolean) {
     if (!uuid.safeParse(id).success || !(await ownAccount(budgetId, id))) return undefined;
-    await db
-      .update(accounts)
-      .set({ closedAt: closed ? new Date() : null })
-      .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(accounts)
+        .set({ closedAt: closed ? new Date() : null })
+        .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+      // No interest is booked for the time an account was closed.
+      if (!closed) await restartAccrual(tx, id, today());
+    });
     return (await listAccounts(budgetId, id))[0];
   }
 }

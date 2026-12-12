@@ -28,6 +28,7 @@ import {
   IconCircleDashed,
   IconDotsVertical,
   IconLock,
+  IconPercentage,
   IconPlus,
   IconRepeat,
   IconSearch,
@@ -53,6 +54,7 @@ import { parseTagsParam, tagsParam } from "../tags/filter.ts";
 import { RowTags, TagFilter } from "../tags/tag-ui.tsx";
 import { AccountDialog } from "./account-dialog.tsx";
 import { BankDetails } from "./bank-details.tsx";
+import { LoanSections } from "./loan/loan-screen.tsx";
 import {
   type Account,
   ApiError,
@@ -249,6 +251,7 @@ export function RegisterPage() {
   }
   if (!budget) return null;
 
+  const isLoan = account?.type === "loan";
   const formAccounts = account && !account.closedAt ? [account] : selectable;
   const entryDisabled = (account?.closedAt ?? null) !== null || selectable.length === 0;
 
@@ -376,7 +379,12 @@ export function RegisterPage() {
         {canEdit && (
           <Group gap="xs" wrap="nowrap">
             {!entryDisabled && (
-              <Button leftSection={<IconPlus size={16} />} onClick={() => setEntering(true)}>
+              <Button
+                leftSection={<IconPlus size={16} />}
+                // Loans are not meant to be booked by hand: the entry form stays out of the way.
+                {...(isLoan && { variant: "default" })}
+                onClick={() => setEntering(true)}
+              >
                 {t("transactions.newEntry")}
               </Button>
             )}
@@ -398,6 +406,10 @@ export function RegisterPage() {
           currency={currency}
           canEdit={canEdit}
         />
+      )}
+
+      {account && isLoan && (
+        <LoanSections budgetId={budgetId} account={account} currency={currency} canEdit={canEdit} />
       )}
 
       {canEdit && !entryDisabled && (
@@ -702,6 +714,13 @@ function TransactionLine({
         <Tooltip label={t("transactions.fromSchedule")}>
           <Text span c="dimmed" mr={6} style={{ lineHeight: 1 }}>
             <IconRepeat size={14} aria-label={t("transactions.fromSchedule")} />
+          </Text>
+        </Tooltip>
+      )}
+      {row.interest && (
+        <Tooltip label={t("loan.interestBooking")}>
+          <Text span c="dimmed" mr={6} style={{ lineHeight: 1 }}>
+            <IconPercentage size={14} aria-label={t("loan.interestBooking")} />
           </Text>
         </Tooltip>
       )}

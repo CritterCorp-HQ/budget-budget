@@ -316,6 +316,57 @@ export const reconciliations = pgTable(
   (t) => [index().on(t.accountId, t.reconciledAt)],
 );
 
+export const loanRatePeriod = pgEnum("loan_rate_period", ["year", "month"]);
+export const loanBookingFrequency = pgEnum("loan_booking_frequency", [
+  "monthly",
+  "quarterly",
+  "yearly",
+]);
+export const loanPaymentMode = pgEnum("loan_payment_mode", ["schedules", "annuity", "principal"]);
+
+/**
+ * Terms of a loan account (ADR 0029), 1:1 to the account; only accounts of type `loan` use them,
+ * but the row stays when the type changes. One current rate, no history.
+ */
+export const loanTerms = pgTable(
+  "loan_terms",
+  {
+    accountId: uuid()
+      .primaryKey()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    /** Nominal interest rate in millionths of a percent (3.45 % = 3450000), per `ratePeriod`. */
+    interestRate: bigint({ mode: "number" }).notNull(),
+    ratePeriod: loanRatePeriod().notNull().default("year"),
+    bookingFrequency: loanBookingFrequency().notNull().default("monthly"),
+    /** 1-31, clamped to the length of the month. */
+    bookingDay: integer().notNull().default(1),
+    /** Book the interest as transactions; off for bank-linked accounts (the bank brings it). */
+    autoBooking: boolean().notNull(),
+    paymentMode: loanPaymentMode().notNull(),
+    /** Annuity: the monthly payment; principal: the monthly principal. Minor units, > 0. */
+    paymentAmount: money(),
+    /** Day of the month of the payment in the modes without schedules. */
+    paymentDay: integer().notNull().default(1),
+    /**
+     * Interest counts from here, if nothing was booked yet: the day the rate was stored, moved
+     * forward when automatic booking is switched on or the account becomes a loan / is reopened,
+     * so that no interest is booked retroactively.
+     */
+    accrualStart: date().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("loan_terms_rate_range", sql`${t.interestRate} between 0 and 100000000`),
+    check("loan_terms_booking_day", sql`${t.bookingDay} between 1 and 31`),
+    check("loan_terms_payment_day", sql`${t.paymentDay} between 1 and 31`),
+    check(
+      "loan_terms_payment_amount",
+      sql`(${t.paymentMode} = 'schedules' and ${t.paymentAmount} is null) or (${t.paymentMode} <> 'schedules' and ${t.paymentAmount} > 0)`,
+    ),
+  ],
+);
+
 // --- Categories & monthly assignments ---------------------------------------
 
 export const categoryGroups = pgTable("category_groups", {
@@ -503,6 +554,25 @@ export const transactions = pgTable(
     index().on(t.transferTransactionId),
     uniqueIndex().on(t.accountId, t.importId),
   ],
+);
+
+/**
+ * The interest bookings of a loan account (ADR 0029): one row per booking date that has been
+ * dealt with. `transaction_id` is the booked transaction; it becomes null when the user deletes
+ * it, so the period stays "done" and is not booked again (also null where nothing was due).
+ */
+export const loanInterestBookings = pgTable(
+  "loan_interest_bookings",
+  {
+    id: id(),
+    accountId: uuid()
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    bookingDate: date().notNull(),
+    transactionId: uuid().references(() => transactions.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex().on(t.accountId, t.bookingDate), index().on(t.transactionId)],
 );
 
 /**

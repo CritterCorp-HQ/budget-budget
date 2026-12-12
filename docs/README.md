@@ -7,6 +7,7 @@
 | [domain/budgeting.md](domain/budgeting.md)                       | How zero-based envelope budgeting works here, and how other methods fit in |
 | [domain/data-model.md](domain/data-model.md)                     | Entities, relationships, conventions                                       |
 | [domain/reports.md](domain/reports.md)                           | Spending, income vs. expense and net worth reports                         |
+| [domain/loans.md](domain/loans.md)                               | Loan accounts: terms, interest booking, projection, planner                |
 | [integrations/enable-banking.md](integrations/enable-banking.md) | Bank import: setup, linking, re-authorization, sync                        |
 | [integrations/healthchecks.md](integrations/healthchecks.md)     | Monitoring imports with Healthchecks                                       |
 | [integrations/ynab.md](integrations/ynab.md)                     | Migrating a YNAB budget: how to import, what is mapped, what differs       |

@@ -58,7 +58,7 @@ web app and database.
 The data ([`apps/server/src/demo/dataset.ts`](../apps/server/src/demo/dataset.ts)) is
 deterministic and relative to the day it is seeded: a two-person household with about two and a
 half years of history (~2,000 transactions; checking, joint, savings, credit card with payment
-category, cash, a closed account, an ETF depot and a car loan with debt category; splits,
+category, cash, a closed account, an ETF depot and a car loan with debt category and loan terms; splits,
 transfers, tags, targets of every kind, schedules, rules, a reconciliation), six imported
 transactions waiting for review, one overspent and some underfunded categories in the current
 month, a second member and an open invitation, plus a small club budget. The seed
