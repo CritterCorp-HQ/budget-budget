@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "./db/client.ts";
 import { UpdaterClient } from "./system/updater-client.ts";
@@ -31,6 +34,36 @@ describe("app", () => {
     const res = await app.request("/api/nope");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "not_found" });
+  });
+
+  it("serves the installable app (manifest, service worker) and the shell for app routes", async () => {
+    // What `vite build` with vite-plugin-pwa writes (ADR 0030), reduced to the files that matter.
+    const dist = mkdtempSync(join(tmpdir(), "bb-web-"));
+    try {
+      writeFileSync(join(dist, "index.html"), "<!doctype html><title>shell</title>");
+      writeFileSync(join(dist, "manifest.webmanifest"), JSON.stringify({ name: "Budget Budget" }));
+      writeFileSync(join(dist, "sw.js"), "self.addEventListener('fetch', () => {});");
+      const { app } = createTestApp(
+        fakeDb(async () => []),
+        { webDist: dist },
+      );
+
+      const manifest = await app.request("/manifest.webmanifest");
+      expect(manifest.status).toBe(200);
+      expect(manifest.headers.get("content-type")).toContain("application/manifest+json");
+      const worker = await app.request("/sw.js");
+      expect(worker.status).toBe(200);
+      expect(worker.headers.get("content-type")).toContain("javascript");
+      // The service worker and manifest must stay revalidated, or an update is never noticed.
+      for (const res of [manifest, worker]) {
+        expect(res.headers.get("cache-control") ?? "").not.toMatch(/immutable|max-age=\d{3,}/);
+      }
+      // A deep link (installed app, reload) gets the shell, an API path never does.
+      expect(await (await app.request("/budgets/abc/accounts")).text()).toContain("shell");
+      expect((await app.request("/api/nope")).status).toBe(404);
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
   });
 });
 

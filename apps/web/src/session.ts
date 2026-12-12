@@ -2,24 +2,45 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api.ts";
 import { i18next } from "./i18n/index.ts";
+import {
+  clearUserCache,
+  forgetUser,
+  getLastUser,
+  keepOffline,
+  setCurrentUser,
+} from "./offline/cache.ts";
+import { clearUserQueue } from "./offline/queue.ts";
 import { queryClient } from "./query-client.ts";
 
+// `setup` and `me` are kept for offline use and answered from the saved copy when the server can't
+// be reached (ADR 0030), so the app can start without a connection: `networkMode: "always"` lets
+// them run instead of waiting for one.
 export const setupQuery = queryOptions({
   queryKey: ["setup"],
-  queryFn: async () => (await api.setup.$get()).json(),
+  queryFn: () => keepOffline("setup", async () => (await api.setup.$get()).json()),
   staleTime: 60_000,
+  networkMode: "always",
 });
 
 /** The logged-in user with their budgets, or `null` when nobody is logged in. */
 export const meQuery = queryOptions({
   queryKey: ["me"],
   queryFn: async () => {
-    const res = await api.me.$get();
-    if (res.status === 401) return null;
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
+    const me = await keepOffline(
+      "me",
+      async () => {
+        const res = await api.me.$get();
+        if (res.status === 401) return null;
+        if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+        return res.json();
+      },
+      (data) => data.user.id,
+    );
+    setCurrentUser(me?.user.id ?? null);
+    return me;
   },
   staleTime: 30_000,
+  networkMode: "always",
 });
 
 /** A failed auth call; `code` is better-auth's error code (e.g. `INVALID_CODE`), if it sent one. */
@@ -139,7 +160,12 @@ export async function verifyTwoFactor(input: {
 }
 
 export async function signOut() {
+  const userId = queryClient.getQueryData(meQuery.queryKey)?.user.id ?? getLastUser();
   await authCall("sign-out", {});
+  // Nothing of this user stays on the device: neither the saved copy of their data nor entries
+  // that were never sent (the caller has warned about those, ADR 0030).
+  if (userId) await Promise.all([clearUserCache(userId), clearUserQueue(userId)]);
+  forgetUser();
   await refreshSession();
 }
 

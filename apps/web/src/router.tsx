@@ -43,6 +43,9 @@ import { parseMonthParam } from "./budget-screen/data.ts";
 import { type CategoryFilter, parseFilterParam } from "./budget-screen/filter.ts";
 import { BudgetOverviewPage } from "./budget-screen/page.tsx";
 import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
+import { useOfflineSync, useUserId } from "./offline/hooks.ts";
+import { useGuardedSignOut } from "./offline/sign-out.tsx";
+import { OfflineStatus } from "./offline/status.tsx";
 import { queryClient } from "./query-client.ts";
 import { AccountPage } from "./routes/account.tsx";
 import { RegisterPage } from "./routes/accounts/register.tsx";
@@ -174,6 +177,13 @@ function AppLayout() {
   const isOwner = user?.instanceRole === "owner";
   const available = useUpdateAvailable(isOwner);
   const currentBudget = budgets.find((b) => b.id === budgetId);
+  // Entries made offline are sent from here (ADR 0030); signing out warns about unsent ones.
+  const userId = useUserId();
+  useOfflineSync(userId);
+  const guardedSignOut = useGuardedSignOut(async () => {
+    await signOut();
+    await navigate({ to: "/login" });
+  });
   // Phones: the navigation is a drawer behind the burger and closes with every navigation.
   const [navOpened, nav] = useDisclosure(false);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -199,6 +209,7 @@ function AppLayout() {
             </Anchor>
           </Group>
           <Group gap="sm" wrap="nowrap">
+            <OfflineStatus />
             {user && (
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
@@ -288,10 +299,7 @@ function AppLayout() {
                   )}
                   <Menu.Item
                     leftSection={<IconLogout size={14} />}
-                    onClick={async () => {
-                      await signOut();
-                      await navigate({ to: "/login" });
-                    }}
+                    onClick={guardedSignOut.request}
                   >
                     {t("shell.logout")}
                   </Menu.Item>
@@ -328,6 +336,7 @@ function AppLayout() {
           />
         </Drawer>
       )}
+      {guardedSignOut.dialog}
       <AppShell.Main>
         <Outlet />
       </AppShell.Main>

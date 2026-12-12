@@ -1372,6 +1372,67 @@ export const de = {
     triggers: { scheduled: "Zeitplan", manual: "Manuell", reauthorization: "Erneuerung" },
     statuses: { running: "Läuft", succeeded: "Erfolgreich", failed: "Fehlgeschlagen" },
   },
+  offline: {
+    status: {
+      offline: "Offline",
+      pending_one: "{{count}} Buchung ausstehend",
+      pending_other: "{{count}} Buchungen ausstehend",
+      failed_one: "{{count}} Buchung fehlgeschlagen",
+      failed_other: "{{count}} Buchungen fehlgeschlagen",
+      signIn: "Bitte neu anmelden",
+      signInHint:
+        "Die Anmeldung ist abgelaufen. Melde dich an, damit die ausstehenden Buchungen übertragen werden.",
+    },
+    notice: {
+      offline:
+        "Du bist offline. Neue Buchungen kannst du trotzdem erfassen; sie werden übertragen, sobald du wieder online bist.",
+      cannotLoad: "Du bist offline. Diese Seite lässt sich erst mit Verbindung laden.",
+    },
+    queued: "Offline gespeichert. Die Buchung wird übertragen, sobald du wieder online bist.",
+    queueFailed: "Die Buchung konnte nicht auf diesem Gerät gespeichert werden.",
+    needsConnection:
+      "Wiederkehrende und zukünftige Buchungen lassen sich nur mit Verbindung anlegen.",
+    pending: {
+      badge: "Ausstehend",
+      failed: "Fehlgeschlagen",
+      sending: "Wird übertragen …",
+      edit: "Bearbeiten",
+      discard: "Verwerfen",
+      unknownCategory: "Unbekannte Kategorie",
+    },
+    errors: {
+      generic: "Der Server hat die Buchung abgelehnt ({{code}}).",
+      invalid_reference: {
+        accountId: "Das Konto gibt es nicht mehr.",
+        transferAccountId: "Das Zielkonto der Umbuchung gibt es nicht mehr.",
+        categoryId: "Die Kategorie gibt es nicht mehr.",
+        payeeId: "Der Zahlungsempfänger existiert nicht mehr.",
+        default: "Ein Konto, eine Kategorie oder ein Zahlungsempfänger gibt es nicht mehr.",
+      },
+      account_closed: "Das Konto ist inzwischen geschlossen.",
+      category_not_allowed: "Für dieses Konto ist keine Kategorie erlaubt.",
+      split_not_allowed: "Diese Buchung lässt sich nicht aufteilen.",
+      splits_mismatch: "Die Aufteilung ergibt nicht den Betrag der Buchung.",
+      same_account: "Quell- und Zielkonto sind dasselbe Konto.",
+      debt_category_conflict: "Die Schuldenkategorie gehört zu einem anderen Konto.",
+      id_conflict: "Diese Buchung wurde bereits in einem anderen Budget gespeichert.",
+      forbidden: "Du darfst in diesem Budget keine Buchungen mehr anlegen.",
+      not_found: "Das Budget gibt es nicht mehr, oder du hast keinen Zugriff darauf.",
+    },
+    update: {
+      message: "Neue Version verfügbar",
+      reload: "Neu laden",
+    },
+    signOut: {
+      title: "Ausstehende Buchungen",
+      message_one:
+        "{{count}} Buchung wurde noch nicht übertragen. Wenn du dich jetzt abmeldest, geht sie verloren.",
+      message_other:
+        "{{count}} Buchungen wurden noch nicht übertragen. Wenn du dich jetzt abmeldest, gehen sie verloren.",
+      confirm: "Trotzdem abmelden",
+      cancel: "Abbrechen",
+    },
+  },
 };
 
 export type Translation = typeof de;

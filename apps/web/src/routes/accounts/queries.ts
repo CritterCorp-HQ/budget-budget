@@ -15,6 +15,7 @@ import {
 import type { InferResponseType } from "hono/client";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
+import { persisted } from "../../offline/cache.ts";
 import type { Repeat } from "../scheduled/frequency.ts";
 
 export type AccountList = InferResponseType<
@@ -77,39 +78,65 @@ async function getJson<T>(path: string, params: Record<string, string | boolean 
 const root = (budgetId: string) => ["budgets", budgetId] as const;
 const transactionsRoot = (budgetId: string) => [...root(budgetId), "transactions"] as const;
 
-export const accountsQuery = (budgetId: string, includeClosed = false) =>
-  queryOptions({
-    queryKey: [...root(budgetId), "accounts", { includeClosed }],
-    queryFn: async () =>
-      getJson<AccountList>(`/api/budgets/${budgetId}/accounts`, { includeClosed }),
+// The four queries the new-transaction form needs are kept for offline use (ADR 0030): they run
+// even without a connection (`networkMode: "always"`) and then answer from the saved copy.
+export const accountsQuery = (budgetId: string, includeClosed = false) => {
+  const queryKey = [...root(budgetId), "accounts", { includeClosed }];
+  return queryOptions({
+    queryKey,
+    queryFn: () =>
+      persisted(queryKey, () =>
+        getJson<AccountList>(`/api/budgets/${budgetId}/accounts`, { includeClosed }),
+      ),
     staleTime: 30_000,
+    networkMode: "always",
   });
+};
 
-export const entryCategoriesQuery = (budgetId: string) =>
-  queryOptions({
-    queryKey: [...root(budgetId), "categories", "list"],
-    queryFn: async () =>
-      (await check(await api.budgets[":budgetId"].categories.$get({ param: { budgetId } }))).json(),
+export const entryCategoriesQuery = (budgetId: string) => {
+  const queryKey = [...root(budgetId), "categories", "list"];
+  return queryOptions({
+    queryKey,
+    queryFn: () =>
+      persisted(queryKey, async () =>
+        (
+          await check(await api.budgets[":budgetId"].categories.$get({ param: { budgetId } }))
+        ).json(),
+      ),
     staleTime: 60_000,
+    networkMode: "always",
   });
+};
 
-export const payeesQuery = (budgetId: string) =>
-  queryOptions({
-    queryKey: [...root(budgetId), "payees"],
-    queryFn: async () =>
-      (await check(await api.budgets[":budgetId"].payees.$get({ param: { budgetId } }))).json(),
+export const payeesQuery = (budgetId: string) => {
+  const queryKey = [...root(budgetId), "payees"];
+  return queryOptions({
+    queryKey,
+    queryFn: () =>
+      persisted(queryKey, async () =>
+        (await check(await api.budgets[":budgetId"].payees.$get({ param: { budgetId } }))).json(),
+      ),
     staleTime: 60_000,
+    networkMode: "always",
   });
+};
 
-export const tagsQuery = (budgetId: string) =>
-  queryOptions({
-    queryKey: [...root(budgetId), "tags"],
-    queryFn: async () =>
-      (await (
-        await check(await api.budgets[":budgetId"].tags.$get({ param: { budgetId } }))
-      ).json()) as TagList,
+export const tagsQuery = (budgetId: string) => {
+  const queryKey = [...root(budgetId), "tags"];
+  return queryOptions({
+    queryKey,
+    queryFn: () =>
+      persisted(
+        queryKey,
+        async () =>
+          (await (
+            await check(await api.budgets[":budgetId"].tags.$get({ param: { budgetId } }))
+          ).json()) as TagList,
+      ),
     staleTime: 60_000,
+    networkMode: "always",
   });
+};
 
 export const toReviewCountQuery = (budgetId: string) =>
   queryOptions({
@@ -186,6 +213,8 @@ function insertRow(pages: Pages, row: TransactionRow): Pages {
 }
 
 export interface TransactionInput {
+  /** New entries: a client-generated id the server stores it under, so a repeat is harmless (ADR 0030). */
+  id?: string | undefined;
   accountId: string;
   date: string;
   /** Signed minor units: negative = outflow. */
@@ -272,6 +301,7 @@ export function useCreateTransaction(budgetId: string) {
           await api.budgets[":budgetId"].transactions.$post({
             param: { budgetId },
             json: {
+              ...(input.id && { id: input.id }),
               accountId: input.accountId,
               date: input.date,
               amount: input.amount,

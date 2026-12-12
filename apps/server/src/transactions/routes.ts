@@ -44,6 +44,12 @@ import {
   unlinkTransfer,
 } from "./transfers.ts";
 
+/** PostgreSQL's unique violation (SQLSTATE 23505), also when the driver wraps it as `cause`. */
+function isUniqueViolation(error: unknown): boolean {
+  const code = (e: unknown) => (e as { code?: unknown } | null)?.code;
+  return code(error) === "23505" || code((error as { cause?: unknown } | null)?.cause) === "23505";
+}
+
 const PAGE_SIZE = 100;
 const MAX_PAGE_SIZE = 500;
 const MAX_SPLIT_LINES = 50;
@@ -66,6 +72,12 @@ const splitLines = z.array(splitLine).max(MAX_SPLIT_LINES);
 
 const createTransaction = z
   .object({
+    /**
+     * Client-generated id (ADR 0030): a client that can't be sure a request arrived (offline
+     * queue, lost response) repeats it with the same id and gets the transaction it created
+     * instead of a second one. For a transfer it is the id of the half in `accountId`.
+     */
+    id: z.uuid().optional(),
     accountId: z.uuid(),
     date: calendarDate,
     amount: minorUnits,
@@ -222,6 +234,23 @@ export function transactionRoutes({
     return presented;
   }
 
+  /**
+   * What a client-generated id (ADR 0030) already stands for: the transaction itself (a replay)
+   * if it is in this budget, a conflict if it is in another one, `undefined` if the id is new.
+   */
+  async function replayOf(tx: Tx, budgetId: string, id: string) {
+    const [existing] = await tx
+      .select({ budgetId: accounts.budgetId })
+      .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .where(eq(transactions.id, id));
+    if (!existing) return undefined;
+    if (existing.budgetId !== budgetId) {
+      return { failure: { error: "id_conflict" as const }, status: 409 as const };
+    }
+    return { transaction: await mustGet(tx, budgetId, id), replayed: true as const };
+  }
+
   /** Reference checks shared by create and update. Returns the field that doesn't belong. */
   async function checkReferences(
     tx: Tx,
@@ -344,8 +373,11 @@ export function transactionRoutes({
       async (c) => {
         const budgetId = c.get("budget").id;
         const input = c.req.valid("json");
-        const result = await db
-          .transaction(async (tx) => {
+        const create = () =>
+          db.transaction(async (tx) => {
+            // A repeated request with the same client id returns what the first one created.
+            const known = input.id ? await replayOf(tx, budgetId, input.id) : undefined;
+            if (known) return known;
             const splitInput = input.splits ?? [];
             // Debt categories (ADR 0020): the debt category makes it a transfer to its account,
             // a transfer to a debt account takes the category.
@@ -373,6 +405,7 @@ export function transactionRoutes({
                 return { failure: { error: "split_not_allowed" as const }, status: 400 as const };
               }
               const { id } = await createTransfer(tx, budgetId, {
+                ...(input.id && { id: input.id }),
                 accountId: input.accountId,
                 targetAccountId: transferAccountId,
                 date: input.date,
@@ -414,6 +447,7 @@ export function transactionRoutes({
             const [created] = await tx
               .insert(transactions)
               .values({
+                ...(input.id && { id: input.id }),
                 accountId: input.accountId,
                 date: input.date,
                 amount: input.amount,
@@ -427,10 +461,17 @@ export function transactionRoutes({
             await replaceSplits(tx, created.id, lines);
             await rememberCategory(tx, payeeId, categoryId);
             return { transaction: await mustGet(tx, budgetId, created.id) };
+          });
+        const result = await create()
+          // Two requests with the same new id at once: the loser hits the primary key and
+          // simply repeats, which now finds the winner's transaction.
+          .catch((error) => {
+            if (input.id && isUniqueViolation(error)) return create();
+            throw error;
           })
           .catch(rejected);
         if ("failure" in result) return c.json(result.failure, result.status);
-        return c.json(result.transaction, 201);
+        return c.json(result.transaction, "replayed" in result ? 200 : 201);
       },
     )
     .patch(

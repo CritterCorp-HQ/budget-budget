@@ -15,6 +15,11 @@ import { theme } from "./theme.ts";
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 
+// Installable and usable offline (ADR 0030); the service worker only exists in production builds.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  void import("./offline/update-prompt.tsx").then((m) => m.registerServiceWorker());
+}
+
 createRoot(root).render(
   <StrictMode>
     <MantineProvider theme={theme} defaultColorScheme="auto">

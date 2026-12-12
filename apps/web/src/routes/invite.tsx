@@ -5,6 +5,7 @@ import { useParams, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { useGuardedSignOut } from "../offline/sign-out.tsx";
 import { authErrorMessage, meQuery, refreshSession, signOut } from "../session.ts";
 import { CredentialsForm, SignInForm } from "./auth.tsx";
 
@@ -24,6 +25,7 @@ export function InvitePage() {
     retry: false,
   });
   const me = useQuery(meQuery);
+  const guardedSignOut = useGuardedSignOut(() => signOut());
 
   const joined = async (budgetId: string | null) => {
     await refreshSession();
@@ -72,9 +74,10 @@ export function InvitePage() {
           <Button loading={join.isPending} onClick={() => join.mutate()}>
             {t("invite.join")}
           </Button>
-          <Anchor component="button" type="button" size="sm" onClick={() => signOut()}>
+          <Anchor component="button" type="button" size="sm" onClick={guardedSignOut.request}>
             {t("invite.otherAccount")}
           </Anchor>
+          {guardedSignOut.dialog}
         </Stack>
       ) : mode === "new" ? (
         <Stack gap="sm">

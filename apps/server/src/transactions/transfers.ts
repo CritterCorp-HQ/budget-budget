@@ -178,6 +178,8 @@ export async function ruleTransferTarget(
 }
 
 export interface NewTransfer {
+  /** Client-generated id of the half in `accountId` (ADR 0030). */
+  id?: string;
   accountId: string;
   targetAccountId: string;
   date: string;
@@ -221,6 +223,7 @@ export async function createTransfer(tx: Tx, budgetId: string, input: NewTransfe
   const [created] = await tx
     .insert(transactions)
     .values({
+      ...(input.id && { id: input.id }),
       accountId: input.accountId,
       date: input.date,
       amount: input.amount,

@@ -1359,4 +1359,62 @@ export const en: Translation = {
     triggers: { scheduled: "Schedule", manual: "Manual", reauthorization: "Renewal" },
     statuses: { running: "Running", succeeded: "Succeeded", failed: "Failed" },
   },
+  offline: {
+    status: {
+      offline: "Offline",
+      pending_one: "{{count}} transaction pending",
+      pending_other: "{{count}} transactions pending",
+      failed_one: "{{count}} transaction failed",
+      failed_other: "{{count}} transactions failed",
+      signIn: "Please sign in again",
+      signInHint: "Your session has expired. Sign in so the pending transactions can be sent.",
+    },
+    notice: {
+      offline:
+        "You are offline. You can still enter new transactions; they are sent as soon as you are back online.",
+      cannotLoad: "You are offline. This page can only be loaded with a connection.",
+    },
+    queued: "Saved offline. The transaction is sent as soon as you are back online.",
+    queueFailed: "The transaction could not be saved on this device.",
+    needsConnection: "Recurring and future-dated transactions can only be created online.",
+    pending: {
+      badge: "Pending",
+      failed: "Failed",
+      sending: "Sending …",
+      edit: "Edit",
+      discard: "Discard",
+      unknownCategory: "Unknown category",
+    },
+    errors: {
+      generic: "The server rejected the transaction ({{code}}).",
+      invalid_reference: {
+        accountId: "The account no longer exists.",
+        transferAccountId: "The transfer's target account no longer exists.",
+        categoryId: "The category no longer exists.",
+        payeeId: "The payee no longer exists.",
+        default: "An account, category or payee no longer exists.",
+      },
+      account_closed: "The account has been closed in the meantime.",
+      category_not_allowed: "No category is allowed for this account.",
+      split_not_allowed: "This transaction cannot be split.",
+      splits_mismatch: "The split lines don't add up to the transaction's amount.",
+      same_account: "Source and target account are the same account.",
+      debt_category_conflict: "The debt category belongs to a different account.",
+      id_conflict: "This transaction was already saved in a different budget.",
+      forbidden: "You are no longer allowed to add transactions in this budget.",
+      not_found: "The budget no longer exists, or you no longer have access to it.",
+    },
+    update: {
+      message: "A new version is available",
+      reload: "Reload",
+    },
+    signOut: {
+      title: "Pending transactions",
+      message_one: "{{count}} transaction has not been sent yet. If you sign out now, it is lost.",
+      message_other:
+        "{{count}} transactions have not been sent yet. If you sign out now, they are lost.",
+      confirm: "Sign out anyway",
+      cancel: "Cancel",
+    },
+  },
 };

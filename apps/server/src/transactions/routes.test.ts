@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { categories, categoryGroups, payees } from "../db/schema.ts";
+import { categories, categoryGroups, payees, transactions } from "../db/schema.ts";
 import { createTestDatabase } from "../test/harness.ts";
 import { createWorld, json, type World } from "../test/world.ts";
 
@@ -158,6 +158,159 @@ describe("creating transactions", () => {
     expect((await post({ date: "01.03.2026" })).status).toBe(400);
     expect((await post({ payeeName: "  " })).status).toBe(400);
     expect((await post({ payeeId: crypto.randomUUID(), payeeName: "X" })).status).toBe(400);
+  });
+});
+
+describe("client-generated ids (offline queue, ADR 0030)", () => {
+  const id = "8f2c1e0a-4b6d-4c7e-9a3b-5d1f0e2a7c91";
+  const count = async () =>
+    (await database.db.select({ id: transactions.id }).from(transactions)).length;
+
+  it("creates with the given id and returns the same transaction on a replay", async () => {
+    const w = await createWorld(database);
+    const s = await setup(w);
+    const body = {
+      id,
+      accountId: s.checking,
+      date: "2026-03-01",
+      amount: -450,
+      payeeName: "Bäcker",
+    };
+    const first = await w.owner.post(`${s.base}/transactions`, body);
+    expect(first.status).toBe(201);
+    const created = await json<Tx>(first);
+    expect(created.id).toBe(id);
+
+    const again = await w.owner.post(`${s.base}/transactions`, body);
+    expect(again.status).toBe(200);
+    expect(await json<Tx>(again)).toEqual(created);
+    expect(await count()).toBe(1);
+    expect((await page(w, s.base)).transactions).toHaveLength(1);
+  });
+
+  it("does not apply a replay's changed content: the stored transaction wins", async () => {
+    const w = await createWorld(database);
+    const s = await setup(w);
+    await w.owner.post(`${s.base}/transactions`, {
+      id,
+      accountId: s.checking,
+      date: "2026-03-01",
+      amount: -450,
+    });
+    const again = await json<Tx>(
+      await w.owner.post(`${s.base}/transactions`, {
+        id,
+        accountId: s.checking,
+        date: "2026-03-02",
+        amount: -999,
+      }),
+    );
+    expect(again.amount).toBe(-450);
+    expect(await count()).toBe(1);
+  });
+
+  it("rejects an id that belongs to a transaction of another budget", async () => {
+    const w = await createWorld(database);
+    const home = await setup(w);
+    const other = await setup(w, w.other);
+    await w.owner.post(`${home.base}/transactions`, {
+      id,
+      accountId: home.checking,
+      date: "2026-03-01",
+      amount: -1,
+    });
+
+    const res = await w.owner.post(`${other.base}/transactions`, {
+      id,
+      accountId: other.checking,
+      date: "2026-03-01",
+      amount: -1,
+    });
+    expect(res.status).toBe(409);
+    expect(await json(res)).toEqual({ error: "id_conflict" });
+    expect(await count()).toBe(1);
+    expect((await page(w, other.base)).transactions).toHaveLength(0);
+  });
+
+  it("uses the id for the posted half of a transfer and replays it without a third row", async () => {
+    const w = await createWorld(database);
+    const s = await setup(w);
+    const savings = (
+      await json<{ id: string }>(
+        await w.owner.post(`${s.base}/accounts`, { name: "Tagesgeld", type: "savings" }),
+      )
+    ).id;
+    const body = {
+      id,
+      accountId: s.checking,
+      transferAccountId: savings,
+      date: "2026-03-01",
+      amount: -2000,
+    };
+    const first = await w.owner.post(`${s.base}/transactions`, body);
+    expect(first.status).toBe(201);
+    const created = await json<Tx & { isTransfer: boolean; transferAccountId: string }>(first);
+    expect(created.id).toBe(id);
+    expect(created.isTransfer).toBe(true);
+    expect(created.transferAccountId).toBe(savings);
+
+    const again = await w.owner.post(`${s.base}/transactions`, body);
+    expect(again.status).toBe(200);
+    expect((await json<Tx>(again)).id).toBe(id);
+    expect(await count()).toBe(2);
+  });
+
+  it("still validates a new id's request, and a rejected one can be retried after fixing", async () => {
+    const w = await createWorld(database);
+    const s = await setup(w);
+    const bad = await w.owner.post(`${s.base}/transactions`, {
+      id,
+      accountId: s.checking,
+      categoryId: "11111111-1111-4111-8111-111111111111",
+      date: "2026-03-01",
+      amount: -1,
+    });
+    expect(bad.status).toBe(400);
+    expect(await count()).toBe(0);
+    const fixed = await w.owner.post(`${s.base}/transactions`, {
+      id,
+      accountId: s.checking,
+      categoryId: s.food,
+      date: "2026-03-01",
+      amount: -1,
+    });
+    expect(fixed.status).toBe(201);
+    expect(
+      (
+        await w.owner.post(`${s.base}/transactions`, {
+          id: "nope",
+          accountId: s.checking,
+          date: "2026-03-01",
+          amount: 1,
+        })
+      ).status,
+    ).toBe(400);
+  });
+
+  it("creates two transactions at once with the same id only once", async () => {
+    const w = await createWorld(database);
+    const s = await setup(w);
+    const body = { id, accountId: s.checking, date: "2026-03-01", amount: -450 };
+    const results = await Promise.all([
+      w.owner.post(`${s.base}/transactions`, body),
+      w.owner.post(`${s.base}/transactions`, body),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect(await count()).toBe(1);
+  });
+
+  it("creates without an id as before, with a server-generated one", async () => {
+    const w = await createWorld(database);
+    const s = await setup(w);
+    const a = await add(w, s.base, { accountId: s.checking });
+    const b = await add(w, s.base, { accountId: s.checking });
+    expect(a.id).not.toBe(b.id);
+    expect(await count()).toBe(2);
   });
 });
 
