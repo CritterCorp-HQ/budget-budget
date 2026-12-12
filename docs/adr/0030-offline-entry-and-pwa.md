@@ -22,8 +22,9 @@ _writing down what was just spent_.
 **Installable app.** A web app manifest (German name and description, theme color = the primary
 green, icons generated from the logo incl. a maskable one) and a service worker generated at build
 time by `vite-plugin-pwa` (Workbox `generateSW`). The service worker precaches the app shell (the
-files `vite build` emits) and answers navigations with `index.html`; **`/api` is never cached or
-intercepted**: it has no runtime caching rule and is excluded from the navigation fallback. There
+files `vite build` emits) and answers navigations with `index.html`; **`/api` and `/mcp`
+([ADR 0028](0028-mcp-endpoint.md), the one endpoint outside `/api`) are never cached or
+intercepted**: they have no runtime caching rule and are excluded from the navigation fallback. There
 is no service worker in development. A new version is not swapped in silently
 (`registerType: "prompt"`): a notification "Neue Version verfügbar" offers the reload, because
 reloading would throw away a half-filled entry form. The server needs no special handling (static

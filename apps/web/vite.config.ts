@@ -45,9 +45,10 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,png,webmanifest}"],
         // Only needed when the app is installed, and the browser fetches them for that itself.
         globIgnores: ["icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"],
-        // Client-side routing: every navigation gets the shell, except the API.
+        // Client-side routing: every navigation gets the shell, except the API and the MCP
+        // endpoint (`/mcp`, ADR 0028), which live outside `/api`.
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/mcp(\/|$)/],
         cleanupOutdatedCaches: true,
       },
     }),
