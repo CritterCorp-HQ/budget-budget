@@ -33,3 +33,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0026](0026-csrf-protection-by-origin.md)                 | CSRF protection: state-changing requests only from the app origin     | Accepted |
 | [0027](0027-personal-api-tokens.md)                       | Personal API tokens: per user, per budget, read or write              | Accepted |
 | [0028](0028-mcp-endpoint.md)                              | MCP endpoint: stateless, token-authenticated, tools served by the API | Accepted |
+| [0030](0030-offline-entry-and-pwa.md)                     | Offline entry and PWA: IndexedDB queue, idempotent create by id       | Proposed |

@@ -38,6 +38,10 @@ import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { currentMonth, monthQuery } from "../../budget-screen/data.ts";
 import { useFormat } from "../../i18n/format.ts";
+import { useEnterTransaction, usePendingEntries } from "../../offline/hooks.ts";
+import { useOnline } from "../../offline/network.ts";
+import { PendingRows } from "../../offline/pending-rows.tsx";
+import { OfflineNotice } from "../../offline/status.tsx";
 import { useSyncNow } from "../bank/import-history.tsx";
 import { useBankConnections } from "../bank/queries.ts";
 import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
@@ -62,7 +66,6 @@ import {
   transactionsQuery,
   useAccountMutations,
   useApproveTransactions,
-  useCreateTransaction,
   useDeleteTransaction,
   useUpdateTransaction,
 } from "./queries.ts";
@@ -141,7 +144,10 @@ export function RegisterPage() {
     [allRows, hideReconciled],
   );
 
-  const create = useCreateTransaction(budgetId);
+  // New entries also work without a connection: they wait in a queue (ADR 0030).
+  const create = useEnterTransaction(budgetId);
+  const queuedEntries = usePendingEntries(budgetId, accountId);
+  const online = useOnline();
   const schedule = useScheduledMutations(budgetId);
   const scheduleControls = useScheduleControls(budgetId, currency, accountId);
   const upcoming = useUpcoming(budgetId, accountId);
@@ -177,6 +183,13 @@ export function RegisterPage() {
     // A repetition, or a date in the future, makes a schedule (ADR 0013); the server enters the
     // first occurrence right away when it is already due.
     if (input.repeat || input.date > todayIso()) {
+      if (!online) {
+        // Schedules are not part of the offline queue.
+        fail(t("offline.needsConnection"));
+        setRestore({ nonce: Date.now(), input });
+        setEntering(true);
+        return;
+      }
       schedule.create.mutate(
         {
           accountId: input.accountId,
@@ -242,6 +255,8 @@ export function RegisterPage() {
   // Scheduled transactions are the top lines of the unfiltered list.
   const unfiltered = !search && !review && tagFilter.length === 0;
   const scheduledShown = unfiltered && upcoming.any;
+  // Entries waiting in the offline queue (ADR 0030) are listed unfiltered only: a filter can't tell.
+  const queued = unfiltered ? queuedEntries : [];
   const scheduledRows = scheduledShown && showScheduled ? upcoming.soon : [];
   const renderScheduled = (wideLine: boolean) =>
     scheduledRows.map((schedule) => (
@@ -256,6 +271,18 @@ export function RegisterPage() {
         controls={scheduleControls}
       />
     ));
+
+  const pendingRows = (wideLine: boolean) =>
+    queued.length > 0 ? (
+      <PendingRows
+        budgetId={budgetId}
+        entries={queued}
+        wide={wideLine}
+        showAccount={!accountId}
+        currency={currency}
+        canEdit={canEdit}
+      />
+    ) : null;
 
   const renderRow = (row: TransactionRow) => {
     const rowAccount = accountById.get(row.accountId);
@@ -455,15 +482,16 @@ export function RegisterPage() {
         />
       </Group>
 
-      {list.isError && <Alert color="red">{t("transactions.loadFailed")}</Alert>}
-      {list.isSuccess && rows.length === 0 && scheduledRows.length === 0 && (
+      {!online && <OfflineNotice kind="offline" />}
+      {list.isError && online && <Alert color="red">{t("transactions.loadFailed")}</Alert>}
+      {list.isSuccess && rows.length === 0 && scheduledRows.length === 0 && queued.length === 0 && (
         <Text c="dimmed" ta="center" py="xl">
           {search || review || tagFilter.length > 0
             ? t("transactions.emptyFiltered")
             : t("transactions.empty")}
         </Text>
       )}
-      {(rows.length > 0 || scheduledRows.length > 0) &&
+      {(rows.length > 0 || scheduledRows.length > 0 || queued.length > 0) &&
         (wide ? (
           // Fixed layout: date, amounts and buttons keep their width, the text columns share the
           // rest and shrink (no horizontal scrolling).
@@ -486,6 +514,7 @@ export function RegisterPage() {
             </Table.Thead>
             <Table.Tbody>
               {renderScheduled(true)}
+              {pendingRows(true)}
               {rows.map((row) =>
                 editingId === row.id ? (
                   <Table.Tr key={row.id}>
@@ -500,6 +529,7 @@ export function RegisterPage() {
         ) : (
           <Stack gap="xs">
             {renderScheduled(false)}
+            {pendingRows(false)}
             {rows.map(renderRow)}
           </Stack>
         ))}

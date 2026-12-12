@@ -221,6 +221,14 @@ API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
 - `POST` / `PATCH …/:id` / `DELETE …/:id`: date, signed amount, payee, category, memo, cleared.
   **Any PATCH approves** the transaction. Deleting a transaction with an `import_id` also inserts
   `(account_id, import_id)` into `ignored_imports` (same DB transaction).
+- **Client-generated id** ([ADR 0030](../adr/0030-offline-entry-and-pwa.md)): `POST` accepts an
+  optional `id` (uuid), which becomes the transaction's id (for a transfer: the id of the half in
+  `accountId`). If a transaction with that id exists in this budget, nothing is created and the
+  existing one is answered with **200** in the same shape (a replay; its content is not touched,
+  whatever the repeated request says); a new id answers 201 as usual. An id that belongs to a
+  transaction of **another budget** is refused with 409 `id_conflict`. Without an `id` the server
+  generates one, as before. This is what makes sending an entry from the offline queue (or again
+  after a lost response) harmless.
 - `POST …/approve` `{ ids }` (editor, 1–500 ids): approves in bulk; one id outside the budget
   rejects the whole request (400 `invalid_reference`). Answers `{ approved: n }`.
   Cleared toggles between `uncleared` and `cleared` (`cleared` in a PATCH is a boolean, or

@@ -89,6 +89,17 @@ docs/                you are here
 - **Web app**: built by Vite into `apps/web/dist` and served by the server when `WEB_DIST` is set
   (always in the Docker image). Unknown `/api/*` paths return 404 JSON; all other paths fall back
   to `index.html` for client-side routing.
+- **Installable and offline entry** ([ADR 0030](adr/0030-offline-entry-and-pwa.md)): the web app
+  is a PWA (manifest, Workbox service worker from `vite-plugin-pwa` precaching the app shell,
+  never `/api`; none in development; new versions are offered with a notification, not swapped in
+  silently). New transactions can be entered without a connection: the form's data (accounts,
+  categories, payees, tags) and the session are kept in IndexedDB as a read cache; entries made
+  offline wait in an IndexedDB queue per user and budget (`apps/web/src/offline/`: `queue.ts`,
+  `sync.ts`, `cache.ts`, plain modules with unit tests; the components are thin), show as
+  "Ausstehend" rows in the register and are sent in order on start, on `online` and periodically.
+  `POST …/transactions` takes an optional client-generated `id`, so sending an entry twice yields
+  one transaction. Signing out deletes the user's cache and queue (after a warning). Everything
+  else (budget screen, editing) needs the server.
 - **Configuration**: environment only for infrastructure (`APP_URL`, `DATABASE_URL`,
   `APP_SECRET`, …, see `.env.example`). Everything else — bank credentials, connections,
   schedules, Healthchecks URLs — is stored in the database and edited in the UI.

@@ -74,6 +74,15 @@ Homebrew's `postgresql@18` bottle may expect its files under `share/postgresql@1
 
 For agents and the Orca review loop, see [agents/ui-review.md](agents/ui-review.md).
 
+## Trying the offline entry
+
+The queue and the read cache work in `pnpm dev` and `pnpm demo` too: open the register, switch
+DevTools → Network to _Offline_ and enter a transaction (it shows as "Ausstehend"), then go back
+online and watch it sync. The service worker (installability, starting the app without a
+connection) only exists in a production build, which `pnpm build` produces and the server serves
+when `WEB_DIST=apps/web/dist` is set (DevTools → Application shows the manifest and the worker).
+See [ADR 0030](adr/0030-offline-entry-and-pwa.md).
+
 CI runs `check` (with the migration check), `typecheck`, `test`, `build`, and two end-to-end
 tests on every push and PR, as parallel jobs. [`.github/e2e/app.sh`](../.github/e2e/app.sh) starts
 server and updater from the sources (no image; run it locally with `pnpm db:up`) and checks the

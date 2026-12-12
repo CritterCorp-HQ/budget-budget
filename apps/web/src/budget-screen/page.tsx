@@ -51,6 +51,8 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../dnd.tsx";
 import { useFormat } from "../i18n/format.ts";
+import { useOnline } from "../offline/network.ts";
+import { OfflineNotice } from "../offline/status.tsx";
 import { toReviewCountQuery } from "../routes/accounts/queries.ts";
 import { BankAttentionBanner } from "../routes/bank/attention-banner.tsx";
 import { useBudgetId, useCurrentBudget } from "../routes/budgets.tsx";
@@ -155,6 +157,7 @@ export function BudgetOverviewPage() {
       replace: filter !== filterParam,
     });
 
+  const online = useOnline();
   const categories = useQuery(categoriesQuery(budgetId));
   const data = useQuery({ ...monthQuery(budgetId, month), placeholderData: (prev) => prev });
   const reviewCount = useQuery(toReviewCountQuery(budgetId)).data?.count ?? 0;
@@ -185,6 +188,7 @@ export function BudgetOverviewPage() {
   const list = categories.data;
   const summary = data.data;
 
+  if (!online && (!list || !summary)) return <OfflineNotice kind="cannotLoad" />;
   if (categories.isError || data.isError) {
     return <Alert color="red">{t("budgetScreen.loadFailed")}</Alert>;
   }
