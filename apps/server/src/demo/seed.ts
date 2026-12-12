@@ -302,6 +302,17 @@ async function seedBudget(
     });
   }
 
+  for (const account of budget.accounts.filter((a) => a.loan)) {
+    await call(api, "PUT", `${base}/accounts/${accountId(account.key)}/loan`, {
+      interestRate: account.loan?.interestRate,
+      ratePeriod: "year",
+      bookingFrequency: "monthly",
+      bookingDay: 1,
+      paymentMode: "schedules",
+      paymentDay: 1,
+    });
+  }
+
   // Reconcile up to now, then the imports arrive (booked, so cleared, but not yet reviewed).
   const { accounts: listed } = await call<{
     accounts: { id: string; clearedBalance: number }[];

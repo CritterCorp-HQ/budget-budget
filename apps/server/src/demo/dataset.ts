@@ -26,6 +26,8 @@ export interface DemoAccount {
   paymentCategory?: boolean;
   /** Closed after the history has been entered (its balance must be 0 by then). */
   closed?: boolean;
+  /** Loan terms (ADR 0029), stored once the schedules exist: repaid from the scheduled payments. */
+  loan?: { interestRate: number };
 }
 
 export type DemoTarget =
@@ -216,7 +218,14 @@ const HOUSEHOLD_ACCOUNTS: DemoAccount[] = [
     closed: true,
   },
   { key: "depot", name: "ETF-Depot", type: "investment", startingBalance: 420_000 },
-  { key: "loan", name: "Autokredit", type: "loan", startingBalance: -1_480_000 },
+  {
+    key: "loan",
+    name: "Autokredit",
+    type: "loan",
+    startingBalance: -1_480_000,
+    // 4.9 % p.a., like the interest in the history below.
+    loan: { interestRate: 4_900_000 },
+  },
 ];
 
 const GROCERS = ["REWE", "EDEKA", "ALDI SÜD", "Lidl", "Kaufland", "denn's Biomarkt"];

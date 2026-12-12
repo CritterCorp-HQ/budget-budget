@@ -80,8 +80,19 @@ describe("seedDemo", () => {
 
     const { accounts } = (await (
       await owner.get(`/budgets/${household.id}/accounts?includeClosed=true`)
-    ).json()) as { accounts: { name: string; closedAt: string | null }[] };
+    ).json()) as { accounts: { id: string; name: string; closedAt: string | null }[] };
     expect(accounts.find((a) => a.name === "Altes Sparbuch")?.closedAt).not.toBeNull();
+
+    // The car loan has its terms, paid off from the monthly schedule into it.
+    const loan = accounts.find((a) => a.name === "Autokredit");
+    const view = (await (
+      await owner.get(`/budgets/${household.id}/accounts/${loan?.id}/loan`)
+    ).json()) as {
+      terms: { interestRate: number; paymentMode: string };
+      schedules: { total: number };
+    };
+    expect(view.terms).toMatchObject({ interestRate: 4_900_000, paymentMode: "schedules" });
+    expect(view.schedules.total).toBe(28_900);
 
     const members = (await (
       await owner.get(`/budgets/${household.id}/members`)

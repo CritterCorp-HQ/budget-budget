@@ -559,15 +559,13 @@ describe("interest booking", () => {
       .delete(transactions)
       .where(and(eq(transactions.accountId, s.loan), eq(transactions.startingBalance, false)));
     await database.db.delete(loanInterestBookings);
-    await database.db
-      .update(loanTerms)
-      .set({
-        bookingFrequency: "yearly",
-        bookingDay: 1,
-        ratePeriod: "month",
-        interestRate: 250_000,
-        accrualStart: "2026-01-01",
-      });
+    await database.db.update(loanTerms).set({
+      bookingFrequency: "yearly",
+      bookingDay: 1,
+      ratePeriod: "month",
+      interestRate: 250_000,
+      accrualStart: "2026-01-01",
+    });
     now = "2027-01-02";
     expect(await book(w)).toBe(1);
     const [yearly] = await interestRows(s);
