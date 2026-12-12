@@ -148,7 +148,7 @@ export function loanRoutes({
     const now = today();
     const [terms] = await db.select().from(loanTerms).where(eq(loanTerms.accountId, account.id));
     const [balance] = await db
-      .select({ sum: sql<number>`coalesce(sum(${transactions.amount}), 0)::float8` })
+      .select({ sum: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
       .from(transactions)
       .where(and(eq(transactions.accountId, account.id), sql`${transactions.date} <= ${now}`));
     const [bank] = await db

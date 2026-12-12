@@ -112,7 +112,7 @@ async function bookAccount(tx: Tx, accountId: string, today: string): Promise<nu
     if (!claimed) continue;
     // The balance at the end of the day before the booking date, earlier bookings included.
     const [sum] = await tx
-      .select({ balance: sql<number>`coalesce(sum(${transactions.amount}), 0)::float8` })
+      .select({ balance: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
       .from(transactions)
       .where(
         and(eq(transactions.accountId, accountId), sql`${transactions.date} < ${booking.date}`),
