@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { bankConnections, type syncSchedule } from "../db/schema.ts";
 import { localToday } from "../lib/clock.ts";
+import { bookInterestAll } from "../loans/booking.ts";
 import { materializeDue } from "../scheduled/materialize.ts";
 import type { Importer } from "./importer.ts";
 import { type SyncDeps, type SyncOptions, syncConnection } from "./sync.ts";
@@ -112,7 +113,9 @@ export function createScheduler(
         retryDelayMax: 3600,
       });
       await boss.work(SCHEDULED_QUEUE, { localConcurrency: 1 }, async () => {
-        await materializeDue(deps.db, { today: (deps.today ?? localToday)(), log: deps.log });
+        const today = deps.today ?? localToday;
+        await materializeDue(deps.db, { today: today(), log: deps.log });
+        await bookInterestAll(deps.db, today, deps.log);
       });
       await boss.schedule(SCHEDULED_QUEUE, SCHEDULED_CRON, {}, { tz: timeZone });
 

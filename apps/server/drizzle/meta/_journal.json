@@ -162,6 +162,13 @@
       "when": 1797026536006,
       "tag": "0022_api_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797107493283,
+      "tag": "0023_loan_terms",
+      "breakpoints": true
     }
   ]
 }

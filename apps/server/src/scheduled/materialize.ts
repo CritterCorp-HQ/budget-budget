@@ -20,6 +20,7 @@ import { z } from "zod";
 import type { Database } from "../db/client.ts";
 import { accounts, scheduledTransactions, transactions } from "../db/schema.ts";
 import type { Today } from "../lib/clock.ts";
+import { bookInterestAll } from "../loans/booking.ts";
 import type { Tx } from "../transactions/payees.ts";
 import { createTransfer, TransferRejection } from "../transactions/transfers.ts";
 
@@ -211,7 +212,10 @@ export async function materializeDue(
   return entered;
 }
 
-/** {@link materializeDue} for the in-process timer and the cron job; never throws. */
+/**
+ * {@link materializeDue} for the in-process timer and the cron job; never throws. Books the
+ * interest of loan accounts that is due as well (ADR 0029), after the scheduled payments.
+ */
 export async function materializeAll(
   db: Database,
   today: Today,
@@ -222,6 +226,7 @@ export async function materializeAll(
   } catch (error) {
     log?.error({ error }, "entering scheduled transactions failed");
   }
+  await bookInterestAll(db, today, log);
 }
 
 /**

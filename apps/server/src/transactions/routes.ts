@@ -15,6 +15,7 @@ import type { Database } from "../db/client.ts";
 import {
   accounts,
   categories,
+  loanInterestBookings,
   payees,
   tags,
   transactionSplits,
@@ -187,6 +188,8 @@ export function transactionRoutes({
     approved: transactions.approved,
     fromSchedule: transactions.fromSchedule,
     imported: sql<boolean>`${transactions.importId} is not null`,
+    /** An automatic interest booking of a loan account (ADR 0029). */
+    interest: sql<boolean>`exists (select 1 from ${loanInterestBookings} where ${loanInterestBookings.transactionId} = ${transactions.id})`,
   };
   const present = <T extends { memo: string | null }>({ memo, ...row }: T) => ({
     ...row,
