@@ -129,6 +129,13 @@ Behaviour (`/api/budgets/:budgetId/accounts`, viewers read, editors write):
   `has_transactions`); otherwise close it. The starting balance is deleted with the account, so a
   mistyped new account can simply be removed. Flipping `onBudget` is refused as soon as there is
   any transaction (starting balance included), since categorized history would change meaning.
+- **Loan terms**: an account of type `loan` may have a row in `loan_terms` (1:1, cascade) with
+  the interest rate (millionths of a percent), booking frequency and day, the automatic booking
+  toggle and the payment mode, and a table `loan_interest_bookings` (`account_id`,
+  `booking_date`, `transaction_id` set null on delete) that remembers which booking dates were
+  dealt with. The interest bookings are ordinary uncategorized transactions with the payee
+  "Zinsen"; the transaction list marks them with `interest: true`. See
+  [loans.md](loans.md) and [ADR 0029](../adr/0029-loan-terms-and-interest-booking.md).
 - **Reorder**: `POST …/accounts/reorder` with the ids in the new order (`sort_order`). The ids may
   be a subset (the UI sends one section, without closed accounts): the listed accounts take over
   each other's places in the budget-wide order, all others keep theirs.
