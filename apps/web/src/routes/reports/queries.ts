@@ -12,6 +12,7 @@ export type IncomeExpenseReport = InferResponseType<
   200
 >;
 export type NetWorthReport = InferResponseType<(typeof reportsApi)["net-worth"]["$get"], 200>;
+export type RunwayReport = InferResponseType<(typeof reportsApi)["runway"]["$get"], 200>;
 
 export interface Range {
   from: MonthKey;
@@ -67,6 +68,20 @@ export const netWorthQuery = (budgetId: string, range: Range) =>
     queryFn: async () =>
       body<NetWorthReport>(
         await reportsApi["net-worth"].$get({ param: { budgetId }, query: { ...range } }),
+      ),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+
+export const runwayQuery = (budgetId: string, range: Range, accountIds: readonly string[]) =>
+  queryOptions({
+    queryKey: key(budgetId, "runway", range, accountIds),
+    queryFn: async () =>
+      body<RunwayReport>(
+        await reportsApi.runway.$get({
+          param: { budgetId },
+          query: { ...range, accountIds: csv(accountIds) },
+        }),
       ),
     placeholderData: keepPreviousData,
     staleTime: 30_000,

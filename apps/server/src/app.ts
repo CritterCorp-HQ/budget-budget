@@ -236,7 +236,7 @@ export function createApi({
       .route("/budgets", categoryRoutes({ db, mw }))
       .route("/budgets", budgetMonthRoutes({ db, mw }))
       .route("/budgets", targetRoutes({ db, mw }))
-      .route("/budgets", reportRoutes({ db, mw }))
+      .route("/budgets", reportRoutes({ db, mw, today }))
       .route("/budgets", accountRoutes({ db, mw }))
       .route("/budgets", transactionRoutes({ db, mw }))
       .route("/budgets", tagRoutes({ db, mw }))

@@ -23,8 +23,11 @@ export interface CategoryList {
   }[];
 }
 
-export async function budgetWorld(database: Awaited<ReturnType<typeof createTestDatabase>>) {
-  const { client } = createTestApp(database.db);
+export async function budgetWorld(
+  database: Awaited<ReturnType<typeof createTestDatabase>>,
+  { today }: { today?: (() => string) | undefined } = {},
+) {
+  const { client } = createTestApp(database.db, { today });
   const owner = client();
   await owner.signUp("owner@example.com", "Olga");
   const createBudget = async (name: string) =>

@@ -15,6 +15,7 @@ const MONEY_KEYS = new Set([
   "assigned",
   "activity",
   "available",
+  "averageSpending",
   "income",
   "expense",
   "net",

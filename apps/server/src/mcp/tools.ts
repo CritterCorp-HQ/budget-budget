@@ -251,4 +251,31 @@ export const tools: ToolDefinition[] = [
       return withFormattedMoney(data, await currencyOf(api, id));
     },
   },
+  {
+    name: "runway_report",
+    title: "Runway (Puffer)",
+    description: `How many days the available money would last at the usual spending, without any income and without touching savings: per month end in a range of months and \`current\` as of today. Available money is the balance of the on-budget accounts (by default without savings, investment and loan accounts; pass accountIds to choose others), the usual spending is the average of the last 12 full months over all on-budget accounts. \`days\` is null when nothing was spent in that window, 0 when the available money is not positive. ${monthNote}`,
+    input: {
+      budgetId,
+      from: month.describe("First month, YYYY-MM"),
+      to: month.describe("Last month, YYYY-MM"),
+      accountIds: ids
+        .optional()
+        .describe(
+          "Accounts that count as available money; default: all but savings/investment/loan",
+        ),
+    },
+    run: async (input, api) => {
+      const id = input.budgetId as string;
+      const data = await get(
+        api,
+        `/budgets/${id}/reports/runway${qs({
+          from: input.from as string,
+          to: input.to as string,
+          accountIds: input.accountIds as string[] | undefined,
+        })}`,
+      );
+      return withFormattedMoney(data, await currencyOf(api, id));
+    },
+  },
 ];

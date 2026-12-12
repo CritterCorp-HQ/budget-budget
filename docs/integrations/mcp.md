@@ -20,6 +20,7 @@ assigning money) will come later, deliberately as proposals you approve.
 | `spending_by_category` | spending per category over a range of months               |
 | `income_vs_expense`    | income, expenses and difference per month                  |
 | `net_worth`            | assets, debts and net worth at the end of each month       |
+| `runway_report`        | how many days the available money lasts at usual spending  |
 
 Amounts arrive as integer minor units (`amount: -4250`) plus a formatted string
 (`amountFormatted: "-€42.50"`).
