@@ -687,7 +687,12 @@ export const de = {
     title: "Berichte",
     intro:
       "Ausgaben, Einnahmen und Vermögen im Zeitverlauf. Ausgaben zählen nur Konten im Budget; geplante Buchungen zählen erst, wenn sie eingetragen sind.",
-    tabs: { spending: "Ausgaben", incomeExpense: "Einnahmen & Ausgaben", netWorth: "Vermögen" },
+    tabs: {
+      spending: "Ausgaben",
+      incomeExpense: "Einnahmen & Ausgaben",
+      netWorth: "Vermögen",
+      runway: "Puffer",
+    },
     range: "Zeitraum",
     from: "Von",
     to: "Bis",
@@ -732,6 +737,18 @@ export const de = {
     monthEnd: "Monatsende",
     netWorthNote:
       "Summe aller Konten, auch Depots und geschlossene Konten, zum jeweiligen Monatsende. Konten mit Minus zählen als Schulden.",
+    runway: {
+      explanation:
+        "So viele Tage reicht dein verfügbares Geld bei deinen üblichen Ausgaben – ohne Einkommen und ohne Sparkonten.",
+      today: "Puffer heute",
+      available: "Verfügbares Geld",
+      averageSpending: "Ø Ausgaben pro Monat",
+      runway: "Puffer",
+      accountsPlaceholder: "Alle außer Spar-, Anlage- und Kreditkonten",
+      days_one: "{{count}} Tag",
+      days_other: "{{count}} Tage",
+      note: "Verfügbares Geld ist die Summe der gewählten Budgetkonten zum Monatsende; Ausgaben zählen immer alle Budgetkonten (Ø der letzten 12 vollen Monate, bei jüngeren Budgets weniger). Ohne Ausgaben gibt es keinen Wert („–“); bei Minus sind es 0 Tage.",
+    },
   },
   budgetScreen: {
     filter: {

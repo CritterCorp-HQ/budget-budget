@@ -128,6 +128,7 @@ describe("tools", () => {
       "list_categories",
       "net_worth",
       "query_transactions",
+      "runway_report",
       "spending_by_category",
     ]);
     for (const tool of result.tools) {
@@ -223,6 +224,20 @@ describe("tools", () => {
       to: "2026-12",
     });
     expect(worth.data.current.net).toBe(-7049);
+
+    // Only spending, so the available money is negative: 0 days.
+    const runway = await callTool(bearer, "runway_report", {
+      budgetId: budget,
+      from: "2026-11",
+      to: "2026-12",
+    });
+    expect(runway.data.points.map((p: { days: number | null }) => p.days)).toEqual([0, 0]);
+    expect(runway.data.current).toMatchObject({
+      date: "2026-12-11",
+      available: -7049,
+      availableFormatted: expect.stringContaining("€"),
+    });
+    expect(runway.data.current.averageSpendingFormatted).toContain("€");
   });
 
   it("rejects invalid input instead of guessing", async () => {

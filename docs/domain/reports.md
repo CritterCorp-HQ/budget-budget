@@ -1,6 +1,6 @@
 # Reports
 
-Three read-only reports under `/budgets/:id/reports` (tab "Berichte"). All routes are under
+Four read-only reports under `/budgets/:id/reports` (tab "Berichte"). All routes are under
 `/api/budgets/:budgetId/reports`, viewer role, with `from` and `to` as months (`YYYY-MM`,
 inclusive, `from ≤ to`, at most 120 months; otherwise 400 `invalid_range`). Account and category
 ids are looked up within the budget (400 `invalid_reference`); ids are comma-separated lists.
@@ -44,6 +44,53 @@ dated after today but inside the last month are included in that month's end bal
 
 Scheduled transactions are not transactions ([ADR 0013](../adr/0013-scheduled-transactions.md))
 and never show up in reports.
+
+## Runway ("Puffer") — `GET reports/runway?from&to&accountIds`
+
+How many days the available money would last at the usual spending, **without any income and
+without touching savings**: a forward-looking measure of stability. Tab "Puffer" (code and English
+UI: runway), shown nowhere else.
+
+- **Available money**: the sum of the balances of the selected **on-budget** accounts at the end of
+  each month, from all their transactions (like net worth, so history is correct and closed
+  accounts count while they hold a balance). Negative balances (credit cards) reduce it. Tracking
+  accounts never count, not even if passed in `accountIds` (they are ignored, as for spending).
+- **Account filter**: `accountIds` selects the accounts that make up the available money. Default
+  (empty): all on-budget accounts **except** the types `savings`, `investment` and `loan`. An
+  on-budget loan's negative balance is not due tomorrow and would drive the runway to 0, and an
+  investment account is "savings" in the sense of this report. They can still be selected
+  explicitly.
+- **Spending**: the [spending definition](#spending--get-reportsspendingfromtoaccountidscategoryids)
+  over **all** on-budget accounts; the account filter does not narrow it, because every expense has
+  to be covered. Transfers to a tracking account with a category (a loan payment) count, transfers
+  between on-budget accounts (e.g. to the savings account) don't. Uncategorized outflows count
+  (so do uncategorized inflows, with the sign flipped, as in the spending report). Interest
+  bookings of a tracking loan account never show up as spending; in an on-budget loan account
+  they are uncategorized outflows and count until they are categorized.
+- **Usual spending** per point: the average per month of the **last 12 full months** up to that
+  point, fewer if the budget is younger (counted from the month of the budget's first transaction;
+  earlier months are not zero-spending months). The current, incomplete month never counts: for
+  the current and any later month the window ends with the last full month.
+- **Runway** = `available ÷ (average monthly spending ÷ 30.44)`, whole days. Integer math only:
+  `days = round(available × 3044 × n ÷ (spending of the n months × 100))`; 30.44 days per month is
+  a deliberate simplification.
+- **Points**: one per month end of the range. The value for the current month is as of **today**
+  (balance including everything up to today, not the end of the month), so the chart ends where
+  `current` starts; `current` is always returned, whatever the range. Months after the current one
+  use their month-end balance, including future-dated transactions.
+- **Edge cases**: available money ≤ 0 → 0 days; no spending in the window (nothing spent, no full
+  month yet, or refunds exceeding spending) → no value (`days: null`, "–"), not infinity. "No
+  spending" wins over "no money".
+- Response: `from`, `to`, `points[]` (`month`, `available`, `averageSpending`, `days`) and
+  `current` (`date`, `available`, `averageSpending`, `days`).
+- Web: stats (runway today, available money, average spending per month), a line chart of the
+  days per month end and a table, newest first; presets as for net worth, plus the account filter.
+
+**Difference to YNAB's "Age of Money"**: YNAB looks backwards (FIFO: the average age of the money
+spent in the last 10 outflows, savings included). The runway answers "how long could I go on
+without income, without cutting spending or touching my savings?". In a steady state both are
+similar; with savings, irregular expenses or irregular income they diverge. A YNAB-compatible Age
+of Money is out of scope.
 
 ## Range presets
 

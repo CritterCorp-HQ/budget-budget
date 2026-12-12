@@ -1,3 +1,4 @@
+import { roundDiv } from "@budget-budget/core";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { accounts, transactionSplits, transactions } from "../db/schema.ts";
@@ -27,8 +28,8 @@ interface Spending {
   total: Series;
 }
 
-async function setup() {
-  const world = await budgetWorld(database);
+async function setup(today?: () => string) {
+  const world = await budgetWorld(database, { today });
   const ids = await world.seed(world.budget.id, { Fix: ["Miete"], Alltag: ["Essen", "Tanken"] });
   const [giro, spar, depot, card] = await database.db
     .insert(accounts)
@@ -283,5 +284,159 @@ describe("net worth", () => {
   it("rejects an invalid range", async () => {
     const { owner, base } = await setup();
     expect((await owner.get(`${base}/net-worth?from=2026-11&to=2026-10`)).status).toBe(400);
+  });
+});
+
+describe("runway", () => {
+  interface Value {
+    available: number;
+    averageSpending: number;
+    days: number | null;
+  }
+  interface Runway {
+    points: (Value & { month: string })[];
+    current: Value & { date: string };
+  }
+
+  /** Budget started in September; today is in December. */
+  async function runwaySetup() {
+    const s = await setup(() => "2026-12-15");
+    const { tx, transfer, giro, spar, depot, card, ids } = s;
+    await tx(giro, "2026-09-01", 200000, ids.income);
+    await tx(spar, "2026-09-01", 500000, ids.income); // savings are not part of the available money
+    await tx(giro, "2026-09-10", -30000, ids.Essen);
+    await tx(giro, "2026-10-10", -60000, ids.Essen);
+    await transfer(giro, spar, "2026-10-05", 20000); // not spending
+    await tx(giro, "2026-11-03", -30000, ids.Miete);
+    await transfer(giro, depot, "2026-11-02", 10000, ids.Miete); // loan-like transfer: spending
+    await tx(card, "2026-11-20", -5000, ids.Essen);
+    await tx(giro, "2026-12-10", -15000); // current month: incomplete, never averaged
+    await tx(giro, "2026-12-20", 99999); // after today
+    const runway = async (query: string) =>
+      json<Runway>(await s.owner.get(`${s.base}/runway?${query}`));
+    return { ...s, runway };
+  }
+
+  it("runs the available money and the spending average per month end", async () => {
+    const { runway } = await runwaySetup();
+    const r = await runway("from=2026-08&to=2026-12");
+    expect(r.points).toEqual([
+      { month: "2026-08", available: 0, averageSpending: 0, days: null },
+      { month: "2026-09", available: 170000, averageSpending: 30000, days: 172 },
+      { month: "2026-10", available: 90000, averageSpending: 45000, days: 61 },
+      { month: "2026-11", available: 45000, averageSpending: 45000, days: 30 },
+      // December is today: the booking after today is not part of it
+      { month: "2026-12", available: 30000, averageSpending: 45000, days: 20 },
+    ]);
+    expect(r.current).toEqual({
+      date: "2026-12-15",
+      available: 30000,
+      averageSpending: 45000,
+      days: 20,
+    });
+  });
+
+  it("keeps spending over all accounts when the account filter changes the available money", async () => {
+    const { runway, spar, giro, card } = await runwaySetup();
+    // Only the savings account: 500 000 + the 200 transferred in, spending is still everything.
+    const savings = await runway(`from=2026-11&to=2026-11&accountIds=${spar}`);
+    expect(savings.points).toEqual([
+      { month: "2026-11", available: 520000, averageSpending: 45000, days: 352 },
+    ]);
+    const giroOnly = await runway(`from=2026-11&to=2026-11&accountIds=${giro}`);
+    expect(giroOnly.points[0]).toMatchObject({ available: 50000, averageSpending: 45000 });
+    const both = await runway(`from=2026-11&to=2026-11&accountIds=${giro},${card}`);
+    expect(both.points[0]?.available).toBe(45000);
+  });
+
+  it("excludes savings, investment and loan accounts by default, tracking accounts always", async () => {
+    const { runway, depot, tx, giro, budget, ids } = await runwaySetup();
+    await tx(depot, "2026-11-04", 777000, ids.income);
+    // Default: giro + card only. The tracking account never counts, even if asked for.
+    expect((await runway("from=2026-11&to=2026-11")).points[0]?.available).toBe(45000);
+    expect((await runway(`from=2026-11&to=2026-11&accountIds=${depot}`)).points[0]).toMatchObject({
+      available: 0,
+      days: 0,
+    });
+    expect(
+      (await runway(`from=2026-11&to=2026-11&accountIds=${depot},${giro}`)).points[0]?.available,
+    ).toBe(50000);
+    // On-budget investment and loan accounts are left out of the default as well.
+    const [invest, loan] = await database.db
+      .insert(accounts)
+      .values([
+        { budgetId: budget.id, name: "ETF", type: "investment", currency: "EUR" },
+        { budgetId: budget.id, name: "Kredit", type: "loan", currency: "EUR" },
+      ])
+      .returning({ id: accounts.id });
+    await tx(invest?.id ?? "", "2026-11-05", 100000, ids.income);
+    await tx(loan?.id ?? "", "2026-11-06", -900000);
+    expect((await runway("from=2026-11&to=2026-11")).points[0]?.available).toBe(45000);
+    expect(
+      (await runway(`from=2026-11&to=2026-11&accountIds=${loan?.id}`)).points[0]?.available,
+    ).toBe(-900000);
+  });
+
+  it("counts closed accounts while they hold a balance", async () => {
+    const { runway, card } = await runwaySetup();
+    await database.db.update(accounts).set({ closedAt: new Date() }).where(eq(accounts.id, card));
+    expect((await runway("from=2026-11&to=2026-11")).points[0]?.available).toBe(45000);
+  });
+
+  it("has no value without spending and 0 days without money", async () => {
+    const { owner, base, tx, giro, ids } = await setup(() => "2026-12-15");
+    const get = async (q: string) => json<Runway>(await owner.get(`${base}/runway?${q}`));
+    expect((await get("from=2026-12&to=2026-12")).current).toEqual({
+      date: "2026-12-15",
+      available: 0,
+      averageSpending: 0,
+      days: null,
+    });
+    await tx(giro, "2026-10-01", 10000, ids.income);
+    const r = await get("from=2026-10&to=2026-10");
+    expect(r.points[0]).toMatchObject({ available: 10000, days: null });
+    await tx(giro, "2026-10-02", -25000);
+    expect((await get("from=2026-10&to=2026-10")).points[0]).toMatchObject({
+      available: -15000,
+      averageSpending: 25000,
+      days: 0,
+    });
+  });
+
+  it("averages fewer than 12 months for a young budget and at most 12 for an old one", async () => {
+    const { owner, base, tx, giro } = await setup(() => "2026-12-15");
+    const runway = async (q: string) => json<Runway>(await owner.get(`${base}/runway?${q}`));
+    await tx(giro, "2025-01-01", 1000000);
+    await tx(giro, "2025-10-05", -120000); // older than the window
+    for (let month = 1; month <= 11; month++)
+      await tx(giro, `2026-${String(month).padStart(2, "0")}-05`, -10000);
+    const r = await runway("from=2026-11&to=2026-11");
+    // window 2025-12 .. 2026-11: 11 * 100 over 12 months (December 2025 had nothing)
+    expect(r.points[0]?.averageSpending).toBe(roundDiv(110000, 12));
+    expect(r.current.averageSpending).toBe(roundDiv(110000, 12));
+  });
+
+  it("rejects bad ranges and ids", async () => {
+    const { owner, base, createBudget } = await setup();
+    const get = (query: string) => owner.get(`${base}/runway?${query}`);
+    expect((await get("from=2026-11&to=2026-09")).status).toBe(400);
+    expect((await get("from=2010-01&to=2026-09")).status).toBe(400);
+    expect((await get("to=2026-09")).status).toBe(400);
+    expect((await get("from=2026-09&to=2026-09&accountIds=nope")).status).toBe(400);
+    const other = await createBudget("Other");
+    const [account] = await database.db
+      .insert(accounts)
+      .values({ budgetId: other.id, name: "X", type: "checking", currency: "EUR" })
+      .returning({ id: accounts.id });
+    const foreign = await get(`from=2026-09&to=2026-09&accountIds=${account?.id}`);
+    expect(foreign.status).toBe(400);
+    expect(await json(foreign)).toEqual({ error: "invalid_reference" });
+  });
+
+  it("is readable for viewers and needs a login", async () => {
+    const { join, client, base, range } = await setup();
+    const viewer = await join("viewer", "viewer@example.com");
+    expect((await viewer.get(`${base}/runway?${range}`)).status).toBe(200);
+    expect((await client().get(`${base}/runway?${range}`)).status).toBe(401);
   });
 });

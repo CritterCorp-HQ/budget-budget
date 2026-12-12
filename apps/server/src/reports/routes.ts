@@ -1,8 +1,9 @@
 /**
- * `/api/budgets/:budgetId/reports/*`: spending, income vs. expense and net worth over a month
- * range (docs/domain/reports.md). Read-only: viewer.
+ * `/api/budgets/:budgetId/reports/*`: spending, income vs. expense, net worth and runway over a
+ * month range (docs/domain/reports.md). Read-only: viewer.
  */
 import {
+  addMonths,
   incomeExpenseReport,
   isMonthKey,
   MAX_REPORT_MONTHS,
@@ -10,6 +11,7 @@ import {
   monthCount,
   monthRange,
   netWorthSeries,
+  runwayReport,
   spendingReport,
 } from "@budget-budget/core";
 import { and, eq, inArray } from "drizzle-orm";
@@ -18,9 +20,15 @@ import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { accounts, categories, categoryGroups } from "../db/schema.ts";
+import { localToday, type Today } from "../lib/clock.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { queryParams } from "../lib/validate.ts";
-import { accountMonthTotals, categoryActivity } from "./aggregate.ts";
+import {
+  accountMonthTotals,
+  availableMoney,
+  categoryActivity,
+  firstTransactionMonth,
+} from "./aggregate.ts";
 
 const month = z.string().refine(isMonthKey, "not a month (YYYY-MM)");
 /** `a,b,c`; empty or absent = no filter. */
@@ -33,6 +41,7 @@ const idList = z
 const spendingQuery = z.object({ from: month, to: month, accountIds: idList, categoryIds: idList });
 const incomeExpenseQuery = z.object({ from: month, to: month, accountIds: idList });
 const netWorthQuery = z.object({ from: month, to: month });
+const runwayQuery = z.object({ from: month, to: month, accountIds: idList });
 
 /** From ≤ to and at most ten years. */
 const validRange = (q: { from: string; to: string }) =>
@@ -41,9 +50,11 @@ const validRange = (q: { from: string; to: string }) =>
 export function reportRoutes({
   db,
   mw: { requireAccess, requireBudgetRole },
+  today = localToday,
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
+  today?: Today | undefined;
 }) {
   const invalidRange = { error: "invalid_range" as const };
   const invalidReference = { error: "invalid_reference" as const };
@@ -177,6 +188,48 @@ export function reportRoutes({
         const rows = await accountMonthTotals(db, c.get("budget").id, to);
         const points = netWorthSeries(monthRange(from, to), rows);
         return c.json({ from, to, points, current: points.at(-1) ?? null });
+      },
+    )
+    .get(
+      "/:budgetId/reports/runway",
+      requireBudgetRole("viewer"),
+      queryParams(runwayQuery),
+      async (c) => {
+        const budgetId = c.get("budget").id;
+        const q = c.req.valid("query");
+        if (!validRange(q)) return c.json(invalidRange, 400);
+        if (!(await owns("accounts", budgetId, q.accountIds))) return c.json(invalidReference, 400);
+        const from = q.from as MonthKey;
+        const to = q.to as MonthKey;
+        const now = today();
+        const currentMonth = now.slice(0, 7) as MonthKey;
+
+        // The averages look back 12 months from the first point and reach up to today.
+        const spendingFrom = addMonths([from, currentMonth].sort()[0] ?? from, -11);
+        const spendingTo = [to, currentMonth].sort().at(-1) ?? to;
+        const [available, activity, startMonth, incomeRows] = await Promise.all([
+          availableMoney(db, budgetId, { to, today: now, accountIds: q.accountIds }),
+          // Spending counts over all on-budget accounts: every expense has to be covered.
+          categoryActivity(db, budgetId, { from: spendingFrom, to: spendingTo }),
+          firstTransactionMonth(db, budgetId),
+          db
+            .select({ id: categories.id })
+            .from(categories)
+            .where(and(eq(categories.budgetId, budgetId), eq(categories.kind, "income"))),
+        ]);
+        const incomeIds = new Set(incomeRows.map((row) => row.id));
+        const spending = activity.filter(
+          (row) => row.categoryId === null || !incomeIds.has(row.categoryId),
+        );
+        const report = runwayReport({
+          months: monthRange(from, to),
+          balances: available.months,
+          availableToday: available.today,
+          spending,
+          currentMonth,
+          startMonth,
+        });
+        return c.json({ from, to, ...report, current: { date: now, ...report.current } });
       },
     );
 }

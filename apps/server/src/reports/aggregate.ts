@@ -6,9 +6,10 @@ import {
   type AccountMonthAmount,
   addMonths,
   type MonthKey,
+  type MonthlyAmount,
   type SpendingRow,
 } from "@budget-budget/core";
-import { and, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/client.ts";
 import { accounts, transactionSplits, transactions } from "../db/schema.ts";
@@ -96,4 +97,58 @@ export async function accountMonthTotals(
     .innerJoin(accounts, eq(accounts.id, transactions.accountId))
     .where(and(eq(accounts.budgetId, budgetId), lt(transactions.date, endOf(to))))
     .groupBy(transactions.accountId, month);
+}
+
+/**
+ * Account types left out of the runway unless selected explicitly: money that isn't meant for
+ * living costs (docs/domain/reports.md#runway-puffer).
+ */
+const RUNWAY_EXCLUDED_TYPES = ["savings", "investment", "loan"] as const;
+
+/**
+ * Balance changes of the accounts that make up the available money of the runway: per month up to
+ * the end of `to`, and the balance as of `today`. The accounts are the selected on-budget ones
+ * (tracking accounts never count), by default all except savings, investment and loan accounts.
+ * Closed accounts count as long as they hold a balance, which a plain sum gives.
+ */
+export async function availableMoney(
+  db: Reader,
+  budgetId: string,
+  { to, today, accountIds }: { to: MonthKey; today: string; accountIds: readonly string[] },
+): Promise<{ months: MonthlyAmount[]; today: number }> {
+  const scope = and(
+    eq(accounts.budgetId, budgetId),
+    eq(accounts.onBudget, true),
+    accountIds.length
+      ? inArray(accounts.id, [...accountIds])
+      : notInArray(accounts.type, [...RUNWAY_EXCLUDED_TYPES]),
+  );
+  const month = monthOf(transactions.date);
+  const [months, [todayRow]] = await Promise.all([
+    db
+      .select({ month, amount: sql<number>`sum(${transactions.amount})`.mapWith(Number) })
+      .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .where(and(scope, lt(transactions.date, endOf(to))))
+      .groupBy(month),
+    db
+      .select({ amount: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
+      .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .where(and(scope, lte(transactions.date, today))),
+  ]);
+  return { months, today: todayRow?.amount ?? 0 };
+}
+
+/** The month of the budget's first transaction in any account; null while there is none. */
+export async function firstTransactionMonth(
+  db: Reader,
+  budgetId: string,
+): Promise<MonthKey | null> {
+  const [row] = await db
+    .select({ month: sql<MonthKey | null>`to_char(min(${transactions.date}), 'YYYY-MM')` })
+    .from(transactions)
+    .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+    .where(eq(accounts.budgetId, budgetId));
+  return row?.month ?? null;
 }

@@ -683,7 +683,12 @@ export const en: Translation = {
     title: "Reports",
     intro:
       "Spending, income and net worth over time. Spending only counts on-budget accounts; scheduled transactions count once they have been entered.",
-    tabs: { spending: "Spending", incomeExpense: "Income & expense", netWorth: "Net worth" },
+    tabs: {
+      spending: "Spending",
+      incomeExpense: "Income & expense",
+      netWorth: "Net worth",
+      runway: "Runway",
+    },
     range: "Period",
     from: "From",
     to: "To",
@@ -728,6 +733,18 @@ export const en: Translation = {
     monthEnd: "Month end",
     netWorthNote:
       "Sum of all accounts, including investment and closed accounts, at the end of each month. Accounts in the red count as debts.",
+    runway: {
+      explanation:
+        "How many days your available money lasts at your usual spending, without any income and without savings accounts.",
+      today: "Runway today",
+      available: "Available money",
+      averageSpending: "Average spending per month",
+      runway: "Runway",
+      accountsPlaceholder: "All except savings, investment and loan accounts",
+      days_one: "{{count}} day",
+      days_other: "{{count}} days",
+      note: 'Available money is the sum of the selected on-budget accounts at each month end; spending always counts all on-budget accounts (average of the last 12 full months, fewer for a younger budget). Without any spending there is no value ("–"); with negative money it is 0 days.',
+    },
   },
   budgetScreen: {
     filter: {

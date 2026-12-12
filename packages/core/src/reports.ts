@@ -192,3 +192,104 @@ export function netWorthSeries(
     return { month, assets, debts, net: assets + debts };
   });
 }
+
+/** The runway averages the spending of this many full months (fewer if the budget is younger). */
+export const RUNWAY_WINDOW_MONTHS = 12;
+
+/** Days per month of the runway, in hundredths: 30.44 (a deliberate simplification). */
+const RUNWAY_DAYS_PER_MONTH_CENTI = 3044;
+
+/**
+ * Whole days the `available` money lasts at the spending of `months` full months that added up to
+ * `spendingTotal`: `available ÷ (spendingTotal ÷ months ÷ 30.44)`, integer math, rounded.
+ * Null if nothing was spent (no value, not infinity); 0 if there is no money (≤ 0).
+ */
+export function runwayDays(
+  available: MinorUnits,
+  spendingTotal: MinorUnits,
+  months: number,
+): number | null {
+  if (spendingTotal <= 0 || months <= 0) return null;
+  if (available <= 0) return 0;
+  return roundDiv(available * RUNWAY_DAYS_PER_MONTH_CENTI * months, spendingTotal * 100);
+}
+
+export interface RunwayValue {
+  /** Available money in minor units (can be negative). */
+  available: MinorUnits;
+  /** Average spending per month of the window, 0 if there is none. */
+  averageSpending: MinorUnits;
+  /** Whole days; null = no spending in the window, no value. */
+  days: number | null;
+}
+
+export interface RunwayPoint extends RunwayValue {
+  month: MonthKey;
+}
+
+export interface Runway {
+  points: RunwayPoint[];
+  /** As of today. */
+  current: RunwayValue;
+}
+
+export interface RunwayInput {
+  /** The month ends to compute. */
+  months: readonly MonthKey[];
+  /**
+   * Monthly sums of all transactions of the selected accounts up to the last of `months`; rows
+   * before the first month form the opening balance.
+   */
+  balances: readonly MonthlyAmount[];
+  /** Balance of the selected accounts as of today. */
+  availableToday: MinorUnits;
+  /**
+   * Spending of all on-budget accounts per month, signed like the transactions (outflows
+   * negative), covering the 12 months before the first month and the months up to the current one.
+   */
+  spending: readonly MonthlyAmount[];
+  /** The month of today: it is incomplete, so it never counts as spending. */
+  currentMonth: MonthKey;
+  /** The month of the budget's first transaction; earlier months don't count. Null = none yet. */
+  startMonth: MonthKey | null;
+}
+
+/**
+ * The runway (docs/domain/reports.md#runway-puffer): how many days the available money lasts at
+ * the usual spending, per month end and as of today. The usual spending is the average of the last
+ * 12 full months up to the point (up to the last full month for the current and later months),
+ * counting only months since the budget started.
+ */
+export function runwayReport(input: RunwayInput): Runway {
+  const { months, spending, currentMonth, startMonth } = input;
+  const spent = new Map<MonthKey, MinorUnits>();
+  for (const row of spending) spent.set(row.month, (spent.get(row.month) ?? 0) - row.amount);
+
+  const lastFullMonth = addMonths(currentMonth, -1);
+  const valueAt = (month: MonthKey, available: MinorUnits): RunwayValue => {
+    const last = month < currentMonth ? month : lastFullMonth;
+    const windowStart = addMonths(last, 1 - RUNWAY_WINDOW_MONTHS);
+    const first = startMonth !== null && startMonth > windowStart ? startMonth : windowStart;
+    const window = startMonth === null ? [] : monthRange(first, last);
+    const total = window.reduce((sum, m) => sum + (spent.get(m) ?? 0), 0);
+    return {
+      available,
+      averageSpending: window.length === 0 ? 0 : averagePerMonth(total, window.length),
+      days: runwayDays(available, total, window.length),
+    };
+  };
+
+  const firstMonth = months[0];
+  let balance = 0;
+  const upcoming = new Map<MonthKey, MinorUnits>();
+  for (const row of input.balances) {
+    if (firstMonth === undefined || row.month < firstMonth) balance += row.amount;
+    else upcoming.set(row.month, (upcoming.get(row.month) ?? 0) + row.amount);
+  }
+  const points = months.map((month): RunwayPoint => {
+    balance += upcoming.get(month) ?? 0;
+    // The current month's point is today's value, so the chart ends where "today" starts.
+    return { month, ...valueAt(month, month === currentMonth ? input.availableToday : balance) };
+  });
+  return { points, current: valueAt(currentMonth, input.availableToday) };
+}
