@@ -32,6 +32,7 @@ export function entryToRow(entry: QueuedEntry, accounts: readonly Account[]): Tr
     approved: true,
     fromSchedule: false,
     imported: false,
+    interest: false,
   };
 }
 
