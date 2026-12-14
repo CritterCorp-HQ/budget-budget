@@ -225,6 +225,9 @@ export const de = {
     repeatNever: "Nie",
     repeatCustom: "Benutzerdefiniert …",
     fromSchedule: "Aus einer wiederkehrenden Buchung",
+    pending: "Vorgemerkt",
+    pendingHint:
+      "Vorgemerkt: Die Bank hat die Zahlung reserviert, aber noch nicht gebucht. Sie zählt schon im Budget und wird zur normalen Buchung, sobald die Bank sie bucht.",
     futureHint:
       "Das Datum liegt in der Zukunft: Die Buchung wird geplant und erst am {{date}} eingetragen.",
     errors: {

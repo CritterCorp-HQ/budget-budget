@@ -604,6 +604,13 @@ export const transactions = pgTable(
      * bank import matches it. A flag, not a foreign key: it must survive the schedule's end.
      */
     fromSchedule: boolean().notNull().default(false),
+    /**
+     * Imported while the bank has only reserved it (`PDNG`), not booked yet. The next sync turns
+     * it into a normal imported transaction once the bank books it, or deletes it when the bank
+     * drops it. Counts towards balances and activity like any other transaction, but stays
+     * uncleared.
+     */
+    pending: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

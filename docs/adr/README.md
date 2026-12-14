@@ -36,3 +36,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0029](0029-loan-terms-and-interest-booking.md)           | Loan terms and automatic interest booking (30/360, booked periods)    | Accepted |
 | [0030](0030-offline-entry-and-pwa.md)                     | Offline entry and PWA: IndexedDB queue, idempotent create by id       | Proposed |
 | [0031](0031-investment-return-model.md)                   | Investment accounts: effective return, contribution vs. gain, booking | Accepted |
+| [0032](0032-pending-bank-transactions.md)                 | Pending bank transactions: imported, reconciled with the booking      | Proposed |

@@ -21,11 +21,12 @@ import {
   importRuns,
   payeeRules,
   payees,
+  transactionSplits,
   transactions,
 } from "../db/schema.ts";
 import type { EnableBankingClient } from "../integrations/enable-banking/client.ts";
 import { EnableBankingError } from "../integrations/enable-banking/client.ts";
-import type { PsuContext } from "../integrations/enable-banking/types.ts";
+import type { PsuContext, Transaction } from "../integrations/enable-banking/types.ts";
 import { HealthcheckPinger } from "../integrations/healthchecks/healthchecks.ts";
 import { localToday, type Today } from "../lib/clock.ts";
 import {
@@ -40,7 +41,7 @@ import { loadDebtLinks } from "../transactions/debt.ts";
 import { payeeByName, type Tx } from "../transactions/payees.ts";
 import { linkTransfer, ruleTransferTarget } from "../transactions/transfers.ts";
 import { type BankDeps, loadEnableBankingClient } from "./credentials.ts";
-import { chooseBalance, mapTransactions, ruleSubject } from "./mapping.ts";
+import { chooseBalance, type MappedTransaction, mapTransactions, ruleSubject } from "./mapping.ts";
 
 /**
  * How far before the last imported booking date each sync starts fetching. Banks book late and
@@ -86,7 +87,7 @@ export interface AccountStats {
   imported: number;
   /** Hand-entered transactions that took over an import id. */
   matched: number;
-  /** Not booked, before the import start, already known or deleted by the user. */
+  /** Cancelled, before the import start, already known or deleted by the user. */
   skipped: number;
   error?: string;
 }
@@ -291,10 +292,15 @@ async function syncAccount(
   // ISO dates sort as strings: the later start wins.
   const dateFrom = starts.sort().at(-1);
 
-  const feed = [];
+  const feed: Transaction[] = [];
   for await (const tx of client.getTransactions(bankAccount.remoteUid, { dateFrom, psu })) {
     feed.push(tx);
   }
+  // Whether the bank returns pending entries without being asked is not the same everywhere, so
+  // they are requested explicitly and merged in. `null` = the bank can't say (the request
+  // failed): nothing pending may be deleted then.
+  const pendingFeed = await fetchPending(client, bankAccount.remoteUid, dateFrom, psu);
+  if (pendingFeed) feed.push(...withoutDuplicates(feed, pendingFeed));
   stats.fetched = feed.length;
 
   const { mapped, skipped } = mapTransactions(feed);
@@ -307,9 +313,15 @@ async function syncAccount(
     })
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
-  if (fresh.length > 0) {
+  if (fresh.length > 0 || pendingFeed) {
     await db.transaction(async (tx) => {
-      await importTransactions(tx, budgetId, account, fresh, stats, today());
+      const handled = await reconcilePending(tx, account, fresh, stats);
+      const rest = fresh.filter((t) => !handled.has(t.importId));
+      if (rest.length > 0) await importTransactions(tx, budgetId, account, rest, stats, today());
+      if (pendingFeed) {
+        const stillPending = new Set(mapped.filter((t) => t.pending).map((t) => t.importId));
+        await dropVanishedPending(tx, account, stillPending, dateFrom);
+      }
     });
   }
 
@@ -320,6 +332,173 @@ async function syncAccount(
       .set({ bankBalance: balance.amount, bankBalanceAt: new Date() })
       .where(eq(bankAccounts.id, bankAccount.id));
   }
+}
+
+/** The bank's pending entries, or null if it refuses to list them (then nothing is known). */
+async function fetchPending(
+  client: EnableBankingClient,
+  remoteUid: string,
+  dateFrom: string | undefined,
+  psu: PsuContext | undefined,
+): Promise<Transaction[] | null> {
+  const pending: Transaction[] = [];
+  try {
+    for await (const tx of client.getTransactions(remoteUid, { dateFrom, status: "PDNG", psu })) {
+      pending.push(tx);
+    }
+  } catch (error) {
+    if (error instanceof EnableBankingError && error.requiresReauthorization) throw error;
+    return null;
+  }
+  return pending;
+}
+
+/** The entries of `extra` that are not already in `feed` (compared as received, one for one). */
+function withoutDuplicates(feed: readonly Transaction[], extra: readonly Transaction[]) {
+  const present = new Map<string, number>();
+  for (const tx of feed) {
+    const key = JSON.stringify(tx);
+    present.set(key, (present.get(key) ?? 0) + 1);
+  }
+  return extra.filter((tx) => {
+    const key = JSON.stringify(tx);
+    const count = present.get(key) ?? 0;
+    if (count === 0) return true;
+    present.set(key, count - 1);
+    return false;
+  });
+}
+
+/** Changing the amount of a split transaction would leave its lines not adding up. */
+const notSplit = sql`not exists (select 1 from ${transactionSplits} where ${transactionSplits.transactionId} = ${transactions.id})`;
+
+/**
+ * Pending transactions already imported meet the feed again (docs/integrations/enable-banking.md):
+ * the same import id → still pending (date and amount follow the bank) or now booked; a booked
+ * entry with a new id and exactly one pending row of the same amount within the matching window
+ * → that row is the booking. Either way the row is kept (category, payee and memo stay) and
+ * becomes a normal imported transaction. Returns the import ids dealt with here.
+ */
+async function reconcilePending(
+  tx: Tx,
+  account: typeof accounts.$inferSelect,
+  fresh: readonly MappedTransaction[],
+  stats: AccountStats,
+): Promise<Set<string>> {
+  const handled = new Set<string>();
+  const rows = await tx
+    .select({
+      id: transactions.id,
+      importId: transactions.importId,
+      date: transactions.date,
+      amount: transactions.amount,
+    })
+    .from(transactions)
+    .where(and(eq(transactions.accountId, account.id), eq(transactions.pending, true)));
+  if (rows.length === 0) return handled;
+
+  const booking = (item: MappedTransaction) => ({
+    pending: false,
+    importId: item.importId,
+    importData: item.raw,
+    date: item.date,
+    amount: sql`case when ${notSplit} then ${item.amount} else ${transactions.amount} end`,
+    cleared: sql`case when ${transactions.cleared} = 'uncleared' then 'cleared'::cleared_state else ${transactions.cleared} end`,
+    updatedAt: new Date(),
+  });
+
+  const open = new Map(rows.map((row) => [row.id, row]));
+  const byImportId = new Map(rows.map((row) => [row.importId, row]));
+  for (const item of fresh) {
+    const row = byImportId.get(item.importId);
+    if (!row) continue;
+    handled.add(item.importId);
+    open.delete(row.id);
+    if (item.pending) {
+      await tx
+        .update(transactions)
+        .set({
+          importData: item.raw,
+          date: item.date,
+          amount: sql`case when ${notSplit} then ${item.amount} else ${transactions.amount} end`,
+          updatedAt: new Date(),
+        })
+        .where(eq(transactions.id, row.id));
+      stats.skipped++;
+    } else {
+      await tx.update(transactions).set(booking(item)).where(eq(transactions.id, row.id));
+      stats.matched++;
+    }
+  }
+
+  // Booked entries the account has not seen yet (overlap: known ones must not take a pending row).
+  const booked = fresh.filter((item) => !item.pending && !handled.has(item.importId));
+  if (booked.length === 0 || open.size === 0) return handled;
+  const known = new Set(
+    (
+      await tx
+        .select({ importId: transactions.importId })
+        .from(transactions)
+        .where(
+          and(
+            eq(transactions.accountId, account.id),
+            inArray(
+              transactions.importId,
+              booked.map((item) => item.importId),
+            ),
+          ),
+        )
+    ).map((r) => r.importId),
+  );
+  const candidates: MatchCandidate<string>[] = [...open.values()].map(({ id, date, amount }) => ({
+    id,
+    date,
+    amount,
+  }));
+  for (const item of booked) {
+    if (known.has(item.importId)) continue;
+    const match = findMatch(item, candidates);
+    if (match === null) continue;
+    candidates.splice(
+      candidates.findIndex((c) => c.id === match),
+      1,
+    );
+    await tx.update(transactions).set(booking(item)).where(eq(transactions.id, match));
+    handled.add(item.importId);
+    stats.matched++;
+  }
+  return handled;
+}
+
+/**
+ * Deletes pending transactions the bank no longer lists (cancelled, expired, or booked in a way
+ * that could not be matched; the booking then comes in as a new transaction). Only rows inside the
+ * fetched date range are judged, and the other half of a transfer goes with them.
+ */
+async function dropVanishedPending(
+  tx: Tx,
+  account: typeof accounts.$inferSelect,
+  stillPending: ReadonlySet<string>,
+  dateFrom: string | undefined,
+) {
+  const rows = await tx
+    .select({
+      id: transactions.id,
+      importId: transactions.importId,
+      transferTransactionId: transactions.transferTransactionId,
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.accountId, account.id),
+        eq(transactions.pending, true),
+        ...(dateFrom ? [sql`${transactions.date} >= ${dateFrom}`] : []),
+      ),
+    );
+  const ids = rows
+    .filter((row) => !row.importId || !stillPending.has(row.importId))
+    .flatMap((row) => (row.transferTransactionId ? [row.id, row.transferTransactionId] : [row.id]));
+  if (ids.length > 0) await tx.delete(transactions).where(inArray(transactions.id, ids));
 }
 
 async function importTransactions(
@@ -431,6 +610,12 @@ async function importTransactions(
 
   for (const item of todo) {
     const match = findMatch(item, candidates);
+    // Pending entries never take over anything: the user's own row stays, and the booking will
+    // match it like before. Showing the pending entry as well would count the payment twice.
+    if (item.pending && match !== null) {
+      stats.skipped++;
+      continue;
+    }
     if (match !== null) {
       candidates.splice(
         candidates.findIndex((c) => c.id === match),
@@ -476,11 +661,12 @@ async function importTransactions(
     const outcome = applyRules(rules, ruleSubject(item.raw, item.amount));
     // A rule's transfer action replaces the payee; an unusable target (closed, own account)
     // counts as no action, so the bank's payee is kept.
+    // Pending entries are never linked as transfers: they may vanish again.
     const ruleTransfer = await ruleTransferTarget(
       tx,
       budgetId,
       account.id,
-      outcome.transferAccountId,
+      item.pending ? null : outcome.transferAccountId,
     );
     const payeeId = ruleTransfer
       ? null
@@ -492,13 +678,15 @@ async function importTransactions(
       : null;
     let debt = categoryId ? debtLinks.find((l) => l.categoryId === categoryId) : undefined;
     // Nothing can be transferred to a closed account: the import waits in the review instead.
-    if (debt?.closed) categoryId = null;
+    // The same goes for a pending one, which is not linked yet.
+    if (debt?.closed || (debt && item.pending)) categoryId = null;
     // A transfer rule decides the target; a debt category of another account can't stay.
     if (ruleTransfer) {
       if (debt && debt.accountId !== ruleTransfer) categoryId = null;
       debt = undefined;
     }
-    const transferTo = ruleTransfer ?? (debt && !debt.closed ? debt.accountId : null);
+    const transferTo =
+      ruleTransfer ?? (debt && !debt.closed && !item.pending ? debt.accountId : null);
     const inserted = await tx
       .insert(transactions)
       .values({
@@ -508,8 +696,9 @@ async function importTransactions(
         payeeId,
         categoryId,
         memo: item.memo,
-        cleared: "cleared",
+        cleared: item.pending ? "uncleared" : "cleared",
         approved: false,
+        pending: item.pending,
         importId: item.importId,
         importData: item.raw,
       })

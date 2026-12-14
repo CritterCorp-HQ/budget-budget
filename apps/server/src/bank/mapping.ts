@@ -19,13 +19,15 @@ export interface MappedTransaction {
   memo: string | null;
   /** The full remittance text as the bank sent it (what the memo used to be): rules match this. */
   remittance: string | null;
+  /** The bank has reserved it (`PDNG`) but not booked it yet. */
+  pending: boolean;
   /** The transaction exactly as received, stored as `import_data`. */
   raw: Transaction;
 }
 
 export interface MappingResult {
   mapped: MappedTransaction[];
-  /** Entries that are not booked (pending, cancelled, …) or carry no usable date. */
+  /** Entries that are neither booked nor pending (cancelled, …) or carry no usable date. */
   skipped: number;
 }
 
@@ -105,8 +107,9 @@ function importIdOf(
 }
 
 /**
- * Maps a feed (in the order the bank delivered it). Only booked (`BOOK`) transactions are
- * imported; pending ones change their id when booked and would duplicate.
+ * Maps a feed (in the order the bank delivered it). Booked (`BOOK`) and pending (`PDNG`)
+ * transactions are imported; pending ones usually change their id when booked, so the sync
+ * matches them to the booked entry instead of de-duplicating by id (see `reconcilePending`).
  */
 export function mapTransactions(feed: readonly Transaction[]): MappingResult {
   const mapped: MappedTransaction[] = [];
@@ -114,7 +117,7 @@ export function mapTransactions(feed: readonly Transaction[]): MappingResult {
   let skipped = 0;
   for (const tx of feed) {
     const date = transactionDate(tx);
-    if (tx.status !== "BOOK" || date === null) {
+    if ((tx.status !== "BOOK" && tx.status !== "PDNG") || date === null) {
       skipped++;
       continue;
     }
@@ -133,6 +136,7 @@ export function mapTransactions(feed: readonly Transaction[]): MappingResult {
       payee,
       memo: readableMemo(tx),
       remittance,
+      pending: tx.status === "PDNG",
       raw: tx,
     });
   }
