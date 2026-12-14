@@ -12,18 +12,13 @@ import {
   PAYMENT_MODES,
   RATE_PERIODS,
 } from "@budget-budget/core";
-import { and, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { incomingSchedules } from "../accounts/transfer-schedules.ts";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import {
-  accounts,
-  bankAccounts,
-  loanTerms,
-  scheduledTransactions,
-  transactions,
-} from "../db/schema.ts";
+import { accounts, bankAccounts, loanTerms, transactions } from "../db/schema.ts";
 import { localToday, type Today } from "../lib/clock.ts";
 import { minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
@@ -80,54 +75,8 @@ export function loanRoutes({
     return row;
   }
 
-  /**
-   * The schedules that pay into the loan, as the monthly payment of mode "from scheduled
-   * payments": all must be monthly (every month) for the mode to be available.
-   */
-  async function paymentSchedules(budgetId: string, accountId: string) {
-    const rows = await db
-      .select({
-        id: scheduledTransactions.id,
-        nextDate: scheduledTransactions.nextDate,
-        anchorDate: scheduledTransactions.anchorDate,
-        unit: scheduledTransactions.frequencyUnit,
-        interval: scheduledTransactions.frequencyInterval,
-        amount: scheduledTransactions.amount,
-      })
-      .from(scheduledTransactions)
-      .where(
-        and(
-          eq(scheduledTransactions.budgetId, budgetId),
-          isNotNull(scheduledTransactions.transferAccountId),
-          // Money flowing into the loan: from another account (outflow there) or entered in the
-          // loan's own register (inflow here).
-          or(
-            and(
-              eq(scheduledTransactions.transferAccountId, accountId),
-              sql`${scheduledTransactions.amount} < 0`,
-            ),
-            and(
-              eq(scheduledTransactions.accountId, accountId),
-              sql`${scheduledTransactions.amount} > 0`,
-            ),
-          ),
-        ),
-      );
-    const monthly = rows.filter((r) => r.unit === "month" && r.interval === 1);
-    const first = [...monthly].sort((a, b) => a.nextDate.localeCompare(b.nextDate))[0];
-    return {
-      monthly: monthly.map((r) => ({
-        id: r.id,
-        amount: Math.abs(r.amount),
-        nextDate: r.nextDate,
-      })),
-      /** Total per month, and the day of the one that comes first. */
-      total: monthly.reduce((sum, r) => sum + Math.abs(r.amount), 0),
-      day: first ? Number(first.anchorDate.slice(8, 10)) : null,
-      /** Schedules that are not monthly: they make the mode unavailable. */
-      otherCount: rows.length - monthly.length,
-    };
-  }
+  const paymentSchedules = (budgetId: string, accountId: string) =>
+    incomingSchedules(db, budgetId, accountId);
 
   const view = (row: typeof loanTerms.$inferSelect) => ({
     interestRate: row.interestRate,

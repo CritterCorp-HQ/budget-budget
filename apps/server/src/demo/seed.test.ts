@@ -94,6 +94,13 @@ describe("seedDemo", () => {
     expect(view.terms).toMatchObject({ interestRate: 4_900_000, paymentMode: "schedules" });
     expect(view.schedules.total).toBe(28_900);
 
+    // The ETF depot has an expected return and a plan target.
+    const depot = accounts.find((a) => a.name === "ETF-Depot");
+    const investment = (await (
+      await owner.get(`/budgets/${household.id}/accounts/${depot?.id}/investment`)
+    ).json()) as { terms: { expectedReturn: number; targetKind: string } };
+    expect(investment.terms).toMatchObject({ expectedReturn: 6_000_000, targetKind: "amount" });
+
     const members = (await (
       await owner.get(`/budgets/${household.id}/members`)
     ).json()) as unknown[];

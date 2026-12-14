@@ -367,6 +367,65 @@ export const loanTerms = pgTable(
   ],
 );
 
+export const investmentBookingFrequency = pgEnum("investment_booking_frequency", [
+  "monthly",
+  "quarterly",
+  "yearly",
+]);
+export const investmentSavingsMode = pgEnum("investment_savings_mode", ["schedules", "fixed"]);
+export const investmentTargetKind = pgEnum("investment_target_kind", ["default", "amount", "date"]);
+
+/**
+ * Terms of an investment or savings account (ADR 0031), 1:1 to the account; only accounts of
+ * type `investment` or `savings` use them, but the row stays when the type changes.
+ */
+export const investmentTerms = pgTable(
+  "investment_terms",
+  {
+    accountId: uuid()
+      .primaryKey()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    /** Expected effective return per year in millionths of a percent (5 % = 5000000), optional. */
+    expectedReturn: bigint({ mode: "number" }),
+    bookingFrequency: investmentBookingFrequency().notNull().default("monthly"),
+    /** 1-31, clamped to the length of the month. */
+    bookingDay: integer().notNull().default(1),
+    /** Book the expected return as transactions; off for bank-linked accounts by default. */
+    autoBooking: boolean().notNull(),
+    savingsMode: investmentSavingsMode().notNull(),
+    /** Mode `fixed`: the monthly savings, minor units, 0 allowed. */
+    savingsAmount: money(),
+    savingsDay: integer().notNull().default(1),
+    targetKind: investmentTargetKind().notNull().default("default"),
+    targetAmount: money(),
+    targetDate: date(),
+    /**
+     * The return counts from here, if nothing was booked yet: the day the expected return was
+     * stored, moved forward when booking is switched on or the account becomes an investment
+     * account again / is reopened, so that no return is booked retroactively.
+     */
+    accrualStart: date().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      "investment_terms_return_range",
+      sql`${t.expectedReturn} is null or ${t.expectedReturn} between 0 and 100000000`,
+    ),
+    check("investment_terms_booking_day", sql`${t.bookingDay} between 1 and 31`),
+    check("investment_terms_savings_day", sql`${t.savingsDay} between 1 and 31`),
+    check(
+      "investment_terms_savings_amount",
+      sql`(${t.savingsMode} = 'schedules' and ${t.savingsAmount} is null) or (${t.savingsMode} = 'fixed' and ${t.savingsAmount} >= 0)`,
+    ),
+    check(
+      "investment_terms_target",
+      sql`(${t.targetKind} = 'default' and ${t.targetAmount} is null and ${t.targetDate} is null) or (${t.targetKind} = 'amount' and ${t.targetAmount} > 0 and ${t.targetDate} is null) or (${t.targetKind} = 'date' and ${t.targetAmount} is null and ${t.targetDate} is not null)`,
+    ),
+  ],
+);
+
 // --- Categories & monthly assignments ---------------------------------------
 
 export const categoryGroups = pgTable("category_groups", {
@@ -563,6 +622,24 @@ export const transactions = pgTable(
  */
 export const loanInterestBookings = pgTable(
   "loan_interest_bookings",
+  {
+    id: id(),
+    accountId: uuid()
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    bookingDate: date().notNull(),
+    transactionId: uuid().references(() => transactions.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex().on(t.accountId, t.bookingDate), index().on(t.transactionId)],
+);
+
+/**
+ * The return bookings of an investment or savings account (ADR 0031): one row per booking date
+ * that has been dealt with, like `loan_interest_bookings`.
+ */
+export const investmentReturnBookings = pgTable(
+  "investment_return_bookings",
   {
     id: id(),
     accountId: uuid()

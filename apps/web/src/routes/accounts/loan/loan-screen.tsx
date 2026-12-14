@@ -136,6 +136,7 @@ export function LoanSections({
             scenario={scenarioProjection}
           />
           <Planner
+            budgetId={budgetId}
             input={input}
             current={current}
             scenarioProjection={scenarioProjection}

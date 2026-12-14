@@ -1,0 +1,63 @@
+/** Data access for the investment screen: the terms of an investment or savings account and its history. */
+import type { BookingFrequency, SavingsMode, TargetKind } from "@budget-budget/core";
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { InferResponseType } from "hono/client";
+import { api } from "../../../api.ts";
+
+const investmentApi = api.budgets[":budgetId"].accounts[":accountId"].investment;
+
+export type InvestmentView = InferResponseType<(typeof investmentApi)["$get"], 200>;
+export type InvestmentTerms = NonNullable<InvestmentView["terms"]>;
+
+/** What is stored in the investment terms (the request of `PUT .../investment`). */
+export interface InvestmentTermsInput {
+  expectedReturn: number | null;
+  bookingFrequency: BookingFrequency;
+  bookingDay: number;
+  autoBooking?: boolean | undefined;
+  savingsMode: SavingsMode;
+  savingsAmount?: number | null | undefined;
+  savingsDay: number;
+  targetKind: TargetKind;
+  targetAmount?: number | null | undefined;
+  targetDate?: string | null | undefined;
+}
+
+export class InvestmentApiError extends Error {
+  readonly code: string | undefined;
+  constructor(status: number, code?: string) {
+    super(code ?? `HTTP ${status}`);
+    this.code = code;
+  }
+}
+
+/** Marked with the budget so that every change of the budget's data refreshes it. */
+const investmentKey = (budgetId: string, accountId: string) =>
+  ["budgets", budgetId, "investment", accountId] as const;
+
+export const investmentQuery = (budgetId: string, accountId: string) =>
+  queryOptions({
+    queryKey: investmentKey(budgetId, accountId),
+    queryFn: async () => {
+      const res = await investmentApi.$get({ param: { budgetId, accountId } });
+      if (!res.ok) throw new InvestmentApiError(res.status);
+      return res.json();
+    },
+    staleTime: 15_000,
+  });
+
+export function useSaveInvestmentTerms(budgetId: string, accountId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (terms: InvestmentTermsInput) => {
+      const res = await investmentApi.$put({ param: { budgetId, accountId }, json: terms });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new InvestmentApiError(res.status, body.error);
+      }
+      return res.json();
+    },
+    onSuccess: (view) => client.setQueryData(investmentKey(budgetId, accountId), view),
+    onSettled: () => client.invalidateQueries({ queryKey: investmentKey(budgetId, accountId) }),
+  });
+}

@@ -21,6 +21,7 @@ import { categoryRoutes } from "./categories/routes.ts";
 import type { Database } from "./db/client.ts";
 import { budgetMembers, budgets, users } from "./db/schema.ts";
 import type { HealthchecksDeps } from "./integrations/healthchecks/healthchecks.ts";
+import { investmentRoutes } from "./investments/routes.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
 import { localToday, type Today } from "./lib/clock.ts";
 import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
@@ -240,6 +241,7 @@ export function createApi({
       .route("/budgets", reportRoutes({ db, mw, today }))
       .route("/budgets", accountRoutes({ db, mw, today }))
       .route("/budgets", loanRoutes({ db, mw, today }))
+      .route("/budgets", investmentRoutes({ db, mw, today }))
       .route("/budgets", transactionRoutes({ db, mw }))
       .route("/budgets", tagRoutes({ db, mw }))
       .route("/budgets", scheduledTransactionRoutes({ db, mw, today }))

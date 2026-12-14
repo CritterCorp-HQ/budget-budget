@@ -313,6 +313,20 @@ async function seedBudget(
     });
   }
 
+  for (const account of budget.accounts.filter((a) => a.investment)) {
+    await call(api, "PUT", `${base}/accounts/${accountId(account.key)}/investment`, {
+      expectedReturn: account.investment?.expectedReturn,
+      bookingFrequency: "monthly",
+      bookingDay: 1,
+      // The monthly savings plan of the history above.
+      savingsMode: "fixed",
+      savingsAmount: 30_000,
+      savingsDay: 2,
+      targetKind: "amount",
+      targetAmount: account.investment?.targetAmount,
+    });
+  }
+
   // Reconcile up to now, then the imports arrive (booked, so cleared, but not yet reviewed).
   const { accounts: listed } = await call<{
     accounts: { id: string; clearedBalance: number }[];

@@ -136,6 +136,13 @@ Behaviour (`/api/budgets/:budgetId/accounts`, viewers read, editors write):
   dealt with. The interest bookings are ordinary uncategorized transactions with the payee
   "Zinsen"; the transaction list marks them with `interest: true`. See
   [loans.md](loans.md) and [ADR 0029](../adr/0029-loan-terms-and-interest-booking.md).
+- **Investment terms**: an account of type `investment` or `savings` may have a row in
+  `investment_terms` (1:1, cascade) with the expected return (millionths of a percent, effective
+  per year), the return booking (frequency, day, toggle), the savings rate and the plan target,
+  and a table `investment_return_bookings` (`account_id`, `booking_date`, `transaction_id` set null
+  on delete). The return bookings are ordinary transactions with the payee "Rendite"; the
+  transaction list marks them with `returnBooking: true`. See
+  [investments.md](investments.md) and [ADR 0031](../adr/0031-investment-return-model.md).
 - **Reorder**: `POST …/accounts/reorder` with the ids in the new order (`sort_order`). The ids may
   be a subset (the UI sends one section, without closed accounts): the listed accounts take over
   each other's places in the budget-wide order, all others keep theirs.

@@ -244,6 +244,8 @@ function useRefreshAfter(budgetId: string) {
       client.invalidateQueries({ queryKey: [...root(budgetId), "accounts"] }),
       // The balance of a loan account feeds its projection.
       client.invalidateQueries({ queryKey: [...root(budgetId), "loan"] }),
+      // The same for the balance and history of an investment or savings account.
+      client.invalidateQueries({ queryKey: [...root(budgetId), "investment"] }),
     ];
     // The tags' usage counts change with the links.
     if (touchedTags) {
@@ -354,6 +356,7 @@ export function useCreateTransaction(budgetId: string) {
         fromSchedule: false,
         imported: false,
         interest: false,
+        returnBooking: false,
       };
       return editCaches(client, budgetId, (pages, filters) => {
         if (filters.accountId && filters.accountId !== row.accountId) return pages;

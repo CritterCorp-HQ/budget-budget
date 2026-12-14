@@ -19,6 +19,7 @@ import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/client.ts";
 import { accounts, scheduledTransactions, transactions } from "../db/schema.ts";
+import { bookReturnsAll } from "../investments/booking.ts";
 import type { Today } from "../lib/clock.ts";
 import { bookInterestAll } from "../loans/booking.ts";
 import type { Tx } from "../transactions/payees.ts";
@@ -214,7 +215,8 @@ export async function materializeDue(
 
 /**
  * {@link materializeDue} for the in-process timer and the cron job; never throws. Books the
- * interest of loan accounts that is due as well (ADR 0029), after the scheduled payments.
+ * interest of loan accounts (ADR 0029) and the return of investment accounts (ADR 0031) that is
+ * due as well, after the scheduled payments.
  */
 export async function materializeAll(
   db: Database,
@@ -227,6 +229,7 @@ export async function materializeAll(
     log?.error({ error }, "entering scheduled transactions failed");
   }
   await bookInterestAll(db, today, log);
+  await bookReturnsAll(db, today, log);
 }
 
 /**

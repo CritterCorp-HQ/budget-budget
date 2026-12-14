@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { bankConnections, type syncSchedule } from "../db/schema.ts";
+import { bookReturnsAll } from "../investments/booking.ts";
 import { localToday } from "../lib/clock.ts";
 import { bookInterestAll } from "../loans/booking.ts";
 import { materializeDue } from "../scheduled/materialize.ts";
@@ -116,6 +117,7 @@ export function createScheduler(
         const today = deps.today ?? localToday;
         await materializeDue(deps.db, { today: today(), log: deps.log });
         await bookInterestAll(deps.db, today, deps.log);
+        await bookReturnsAll(deps.db, today, deps.log);
       });
       await boss.schedule(SCHEDULED_QUEUE, SCHEDULED_CRON, {}, { tz: timeZone });
 
