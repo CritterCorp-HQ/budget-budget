@@ -20,11 +20,13 @@ export interface DemoPerson {
 export interface DemoDataset {
   /** Owner of the instance and of both workspaces. */
   owner: DemoPerson;
-  /** Joins the main workspace as an editor. */
+  /** Joins the main workspace as an editor (not in single-person mode). */
   partner: DemoPerson;
-  /** An open invitation to the main workspace. */
+  /** An open invitation to the main workspace (not in single-person mode). */
   invitation: { email: string; role: "viewer" };
+  /** In single-person mode: the owner's only workspace. */
   main: DemoWorkspace;
+  /** Not in single-person mode. */
   second: DemoWorkspace;
 }
 

@@ -167,6 +167,7 @@ function AppLayout() {
   const user = me.data?.user;
   const workspaces = me.data?.workspaces ?? [];
   const isOwner = user?.instanceRole === "owner";
+  const singlePerson = me.data?.singlePerson ?? false;
   const available = useUpdateAvailable(isOwner);
   const currentWorkspace = workspaces.find((b) => b.id === workspaceId);
   // Phones: the navigation is a drawer behind the burger and closes with every navigation.
@@ -212,48 +213,52 @@ function AppLayout() {
                 </Menu.Target>
                 <Menu.Dropdown>
                   <Menu.Label>{t("shell.loggedInAs", { name: user.name })}</Menu.Label>
-                  <Menu.Sub>
-                    <Menu.Sub.Target>
-                      <Menu.Sub.Item
-                        leftSection={<IconBuildingCommunity size={14} />}
-                        rightSection={<IconChevronRight size={14} />}
-                      >
-                        {t("shell.workspace")}
-                      </Menu.Sub.Item>
-                    </Menu.Sub.Target>
-                    <Menu.Sub.Dropdown>
-                      {workspaces.map((b) => (
-                        <Menu.Item
-                          key={b.id}
-                          rightSection={b.id === workspaceId ? <IconCheck size={14} /> : null}
-                          onClick={() =>
-                            navigate({
-                              to: "/workspaces/$workspaceId",
-                              params: { workspaceId: b.id },
-                            })
-                          }
+                  {!singlePerson && (
+                    <Menu.Sub>
+                      <Menu.Sub.Target>
+                        <Menu.Sub.Item
+                          leftSection={<IconBuildingCommunity size={14} />}
+                          rightSection={<IconChevronRight size={14} />}
                         >
-                          {b.name}
+                          {t("shell.workspace")}
+                        </Menu.Sub.Item>
+                      </Menu.Sub.Target>
+                      <Menu.Sub.Dropdown>
+                        {workspaces.map((b) => (
+                          <Menu.Item
+                            key={b.id}
+                            rightSection={b.id === workspaceId ? <IconCheck size={14} /> : null}
+                            onClick={() =>
+                              navigate({
+                                to: "/workspaces/$workspaceId",
+                                params: { workspaceId: b.id },
+                              })
+                            }
+                          >
+                            {b.name}
+                          </Menu.Item>
+                        ))}
+                        {workspaces.length > 0 && <Menu.Divider />}
+                        <Menu.Item
+                          leftSection={<IconPlus size={14} />}
+                          onClick={() => navigate({ to: "/workspaces" })}
+                        >
+                          {t("shell.newWorkspace")}
                         </Menu.Item>
-                      ))}
-                      {workspaces.length > 0 && <Menu.Divider />}
-                      <Menu.Item
-                        leftSection={<IconPlus size={14} />}
-                        onClick={() => navigate({ to: "/workspaces" })}
-                      >
-                        {t("shell.newWorkspace")}
-                      </Menu.Item>
-                    </Menu.Sub.Dropdown>
-                  </Menu.Sub>
+                      </Menu.Sub.Dropdown>
+                    </Menu.Sub>
+                  )}
                   <LanguageSubMenu />
                   <Menu.Divider />
-                  <Menu.Item
-                    component={Link}
-                    to="/workspaces"
-                    leftSection={<IconLayoutList size={14} />}
-                  >
-                    {t("shell.allWorkspaces")}
-                  </Menu.Item>
+                  {!singlePerson && (
+                    <Menu.Item
+                      component={Link}
+                      to="/workspaces"
+                      leftSection={<IconLayoutList size={14} />}
+                    >
+                      {t("shell.allWorkspaces")}
+                    </Menu.Item>
+                  )}
                   <Menu.Item
                     component={Link}
                     to="/account"
@@ -261,7 +266,7 @@ function AppLayout() {
                   >
                     {t("shell.account")}
                   </Menu.Item>
-                  {isOwner && (
+                  {isOwner && !singlePerson && (
                     <Menu.Item
                       component={Link}
                       to="/admin/users"
@@ -333,20 +338,30 @@ const appRoute = createRoute({
   component: AppLayout,
 });
 
-/** `/` goes to the last used workspace, or the workspace list. */
+/**
+ * `/` goes to the last used workspace, or the workspace list. In single-person mode the account's
+ * only workspace always exists (the server creates it with the first `/me`).
+ */
 const indexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
   beforeLoad: ({ context: { me } }) => {
     const last = me.workspaces.find((b) => b.id === readLastWorkspace()) ?? me.workspaces[0];
     if (last) throw redirect({ to: "/workspaces/$workspaceId", params: { workspaceId: last.id } });
+    if (me.singlePerson) throw new Error("single-person mode: the account has no workspace");
     throw redirect({ to: "/workspaces" });
   },
 });
 
+/** Single-person mode: screens about sharing and choosing workspaces lead to the workspace. */
+const notInSinglePerson = ({ context: { me } }: { context: { me: { singlePerson: boolean } } }) => {
+  if (me.singlePerson) throw redirect({ to: "/" });
+};
+
 const workspacesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/workspaces",
+  beforeLoad: notInSinglePerson,
   component: WorkspacesPage,
 });
 
@@ -375,6 +390,7 @@ const workspaceSettingsRoute = createRoute({
 const membersRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/members",
+  beforeLoad: notInSinglePerson,
   component: MembersPage,
 });
 
@@ -399,9 +415,9 @@ const systemRoute = createRoute({
 const usersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/users",
-  // Instance owner only; the API enforces it as well.
+  // Instance owner only; the API enforces it as well. Single-person mode has no other users.
   beforeLoad: ({ context: { me } }) => {
-    if (me.user.instanceRole !== "owner") throw redirect({ to: "/" });
+    if (me.user.instanceRole !== "owner" || me.singlePerson) throw redirect({ to: "/" });
   },
   component: UsersPage,
 });

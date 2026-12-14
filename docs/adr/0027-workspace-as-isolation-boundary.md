@@ -49,7 +49,8 @@ The workspace is the boundary of all data, in every app built from the template.
   workspace id and checks it when it runs, not only when it is queued.
 
 **UI**: an app whose people never share can create a workspace on first sign-in and hide the
-switcher. The workspace stays in the data model either way.
+switcher. The workspace stays in the data model either way. The template implements this as
+single-person mode, switched on per app ([platform.md](../platform.md#single-person-mode)).
 
 ## Consequences
 

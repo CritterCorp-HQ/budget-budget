@@ -123,6 +123,7 @@ export function createTestApp(
     proxies,
     breachCheck,
     log,
+    singlePerson = false,
   }: {
     updater?: UpdaterClient | undefined;
     version?: string;
@@ -139,6 +140,11 @@ export function createTestApp(
     breachCheck?: AuthOptions["breachCheck"];
     /** Receives the warnings about rejected cross-origin requests. */
     log?: CsrfLog;
+    /**
+     * Single-person mode. Off by default whatever the app sets, so the platform's tests (and
+     * isolation tests with several workspaces) run unchanged; tests of the mode switch it on.
+     */
+    singlePerson?: boolean;
   } = {},
 ) {
   const auth = createAuth({
@@ -162,6 +168,7 @@ export function createTestApp(
     today,
     proxies: proxies && trustedProxies(proxies),
     log,
+    singlePerson,
   });
   return { app, secrets, client: (options?: ClientOptions) => new TestClient(app, options) };
 }

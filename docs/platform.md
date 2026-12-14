@@ -70,8 +70,30 @@ and tables may keep `workspace` so template updates still merge (see [template.m
 
 Every workspace keeps at least one `owner` (changing a role or removing a member that would remove
 the last one is rejected with 409). Creating a workspace makes the creator its `owner` in the same
-transaction; an app that needs starter data per workspace adds it to that transaction. Members may
+transaction (`workspaces/create.ts`, the only place that creates one); an app that needs starter
+data per workspace adds it there. Members may
 leave a workspace themselves. A user can be a member of several workspaces.
+
+## Single-person mode
+
+For apps where nobody shares ([ADR 0027](adr/0027-workspace-as-isolation-boundary.md) allows it).
+The app switches it on once, in code: `SINGLE_PERSON_MODE` in `packages/core/src/app.ts` (not an
+environment variable: it is a property of the app, not of an installation).
+
+- **One workspace per account**, named `SINGLE_PERSON_WORKSPACE_NAME` and renamable. The server
+  creates it the first time the account asks for `/api/me` (right after sign-up), under a lock on
+  the user's row, so there is never a second one.
+- **Refused by the API** (403 `single_person`): creating or deleting a workspace, creating an
+  invitation. Invitation links left from before answer like unknown ones, so nobody joins; since
+  invitations are the only way to an account after the first, the instance has one account.
+- **Hidden in the web app** (`useSinglePerson()`, `me.singlePerson`): the workspace switcher and
+  "new workspace" in the user menu, the workspace list, members and invitations, deleting the
+  workspace, and the user administration. Their routes lead to the workspace instead.
+- **Unchanged:** the data model, the routes under `/workspaces/:workspaceId/…`, roles, the
+  account's own security settings and the System page.
+- **Tests** run with the mode off unless a test switches it on (`createTestApp(db, { singlePerson:
+  true })`), so the platform's tests and isolation tests with several workspaces stay valid. The
+  demo seeds only the owner and one workspace; `.github/e2e/app.sh` checks the mode the app has.
 
 ## Invitations
 

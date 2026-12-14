@@ -1,3 +1,4 @@
+import { SINGLE_PERSON_MODE } from "@app-template/core";
 import { CHANNELS, type UpdaterStatus } from "@app-template/updater";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { APIError } from "better-auth/api";
@@ -16,6 +17,7 @@ import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
+import { ensureOwnWorkspace } from "./workspaces/create.ts";
 import { workspaceRoutes } from "./workspaces/routes.ts";
 
 export interface AppDeps {
@@ -36,6 +38,11 @@ export interface AppDeps {
   proxies?: TrustedProxies | undefined;
   /** Where rejected cross-origin requests are reported (once per distinct origin). */
   log?: CsrfLog | undefined;
+  /**
+   * Single-person mode (docs/platform.md#single-person-mode); default `SINGLE_PERSON_MODE` from
+   * `@app-template/core`. Tests choose it per app.
+   */
+  singlePerson?: boolean | undefined;
 }
 
 const signUpViaInvitation = z.object({
@@ -51,6 +58,7 @@ export function createApi({
   version,
   updater,
   proxies = trustedProxies([]),
+  singlePerson = SINGLE_PERSON_MODE,
 }: AppDeps) {
   const mw = authMiddleware({ auth, db });
   const { requireSession, requireInstanceOwner } = mw;
@@ -105,7 +113,9 @@ export function createApi({
         return c.json({ needed: (row?.n ?? 0) === 0 });
       })
       // Public: what an invitation link is for, so the page can greet before anyone logs in.
+      // In single-person mode nobody joins: links left from before answer like unknown ones.
       .get("/invitations/:token", async (c) => {
+        if (singlePerson) return c.json({ error: "not_found" as const }, 404);
         const open = await findOpenInvitation(db, c.req.param("token"));
         if (!open) return c.json({ error: "not_found" as const }, 404);
         return c.json({
@@ -120,7 +130,7 @@ export function createApi({
       .post("/invitations/:token/sign-up", jsonBody(signUpViaInvitation), async (c) => {
         const token = c.req.param("token");
         const body = c.req.valid("json");
-        if (!(await findOpenInvitation(db, token)))
+        if (singlePerson || !(await findOpenInvitation(db, token)))
           return c.json({ error: "not_found" as const }, 404);
         try {
           const { headers, response } = await withInvitation(token, () =>
@@ -145,6 +155,7 @@ export function createApi({
       })
       // Logged-in users join a workspace through an invitation.
       .post("/invitations/:token/accept", requireSession, async (c) => {
+        if (singlePerson) return c.json({ error: "invalid" as const }, 404);
         const result = await acceptInvitation(db, c.get("user"), c.req.param("token"));
         if (!result.ok) {
           return c.json({ error: result.reason }, result.reason === "invalid" ? 404 : 403);
@@ -153,6 +164,8 @@ export function createApi({
       })
       .get("/me", requireSession, async (c) => {
         const user = c.get("user");
+        // Single-person mode: the account's workspace is created the first time the app asks.
+        if (singlePerson) await ensureOwnWorkspace(db, user.id);
         const memberships = await db
           .select({
             id: workspaces.id,
@@ -163,7 +176,7 @@ export function createApi({
           .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
           .where(eq(workspaceMembers.userId, user.id))
           .orderBy(workspaces.createdAt);
-        return c.json({ user, workspaces: memberships });
+        return c.json({ user, workspaces: memberships, singlePerson });
       })
       // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
       // better-auth (`/api/auth/two-factor/*`, ADR 0021).
@@ -182,7 +195,7 @@ export function createApi({
       // The user's own sessions (ADR 0024).
       .route("/account/sessions", sessionRoutes({ db, requireSession }))
       .route("/admin", admin)
-      .route("/workspaces", workspaceRoutes({ db, appUrl, mw }))
+      .route("/workspaces", workspaceRoutes({ db, appUrl, singlePerson, mw }))
     // Domain routes: one `.route("/workspaces", …Routes({ db, mw }))` per area, see
     // workspaces/routes.ts for the access checks.
   );

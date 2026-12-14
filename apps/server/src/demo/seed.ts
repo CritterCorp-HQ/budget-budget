@@ -3,6 +3,7 @@
  * so the data obeys the same rules as data a person enters. Only what the API cannot do (e.g.
  * state an import or a background job would leave) is written directly through `db`.
  */
+import { SINGLE_PERSON_MODE } from "@app-template/core";
 import type { Database } from "../db/client.ts";
 import type { DemoDataset, DemoWorkspace } from "./dataset.ts";
 
@@ -77,6 +78,7 @@ export async function seedDemo({
   dataset,
   today,
   log = () => {},
+  singlePerson = SINGLE_PERSON_MODE,
 }: {
   db: Database;
   /** A fresh, logged-out client per call (owner, partner). */
@@ -84,12 +86,26 @@ export async function seedDemo({
   dataset: DemoDataset;
   today: string;
   log?: (message: string) => void;
+  /** Single-person mode: only the owner and the main workspace (docs/platform.md). */
+  singlePerson?: boolean;
 }): Promise<SeedSummary> {
   const owner = client();
   await call(owner, "POST", "/auth/sign-up/email", dataset.owner);
 
-  const main = await seedWorkspace({ db, client: owner, workspace: dataset.main, today, log });
-  await seedWorkspace({ db, client: owner, workspace: dataset.second, today, log });
+  if (singlePerson) {
+    // The account's workspace exists as soon as the app asks for it; the demo names it.
+    const me = await call<{ workspaces: { id: string }[] }>(owner, "GET", "/me");
+    const own = me.workspaces[0];
+    if (!own) throw new Error("demo seed: no workspace in single-person mode");
+    await call(owner, "PATCH", `/workspaces/${own.id}`, { name: dataset.main.name });
+    await seedWorkspace({ db, client: owner, id: own.id, workspace: dataset.main, today, log });
+    return { workspaces: 1 };
+  }
+
+  const main = await createWorkspace(owner, dataset.main);
+  await seedWorkspace({ db, client: owner, id: main.id, workspace: dataset.main, today, log });
+  const second = await createWorkspace(owner, dataset.second);
+  await seedWorkspace({ db, client: owner, id: second.id, workspace: dataset.second, today, log });
 
   const invite = await call<{ url: string }>(owner, "POST", `/workspaces/${main.id}/invitations`, {
     role: "editor",
@@ -102,18 +118,21 @@ export async function seedDemo({
   return { workspaces: 2 };
 }
 
-/** Creates one workspace; the app's domain data for it is loaded here. */
+function createWorkspace(client: ApiClient, workspace: DemoWorkspace): Promise<{ id: string }> {
+  return call<{ id: string }>(client, "POST", "/workspaces", { name: workspace.name });
+}
+
+/** Loads the app's domain data into one workspace (`id`). */
 async function seedWorkspace({
-  client,
   workspace,
   log,
 }: {
   db: Database;
   client: ApiClient;
+  id: string;
   workspace: DemoWorkspace;
   today: string;
   log: (message: string) => void;
-}): Promise<{ id: string }> {
+}): Promise<void> {
   log(`workspace ${workspace.name}`);
-  return call<{ id: string }>(client, "POST", "/workspaces", { name: workspace.name });
 }

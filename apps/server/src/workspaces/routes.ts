@@ -3,6 +3,9 @@
  *
  * Roles: any member reads; only owners rename/delete the workspace and manage members and
  * invitations. Every workspace keeps at least one owner.
+ *
+ * Single-person mode (docs/platform.md#single-person-mode): every account has exactly one
+ * workspace, so creating and deleting workspaces and inviting people are refused.
  */
 
 import { MAX_WORKSPACE_NAME_LENGTH, normalizeWorkspaceName } from "@app-template/core";
@@ -14,6 +17,7 @@ import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { invitations, memberRole, users, workspaceMembers, workspaces } from "../db/schema.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { createWorkspace } from "./create.ts";
 
 const role = z.enum(memberRole.enumValues);
 const name = z
@@ -28,7 +32,7 @@ const name = z
     return normalized;
   });
 
-const createWorkspace = z.object({ name });
+const createWorkspaceBody = z.object({ name });
 const renameWorkspace = z.object({ name });
 const changeRole = z.object({ role });
 const createInvitation = z.object({
@@ -42,13 +46,16 @@ const createInvitation = z.object({
 export function workspaceRoutes({
   db,
   appUrl,
+  singlePerson,
   mw: { requireSession, requireWorkspaceRole },
 }: {
   db: Database;
   appUrl: string;
+  singlePerson: boolean;
   mw: ReturnType<typeof authMiddleware>;
 }) {
   const lastOwnerError = { error: "last_owner" as const };
+  const singlePersonError = { error: "single_person" as const };
 
   return (
     new Hono<SessionEnv>()
@@ -66,21 +73,13 @@ export function workspaceRoutes({
           .orderBy(asc(workspaces.createdAt));
         return c.json(rows);
       })
-      .post("/", jsonBody(createWorkspace), async (c) => {
+      .post("/", jsonBody(createWorkspaceBody), async (c) => {
+        if (singlePerson) return c.json(singlePersonError, 403);
         const input = c.req.valid("json");
-        const userId = c.get("user").id;
-        // One transaction: a workspace never exists without its owner.
-        const workspace = await db.transaction(async (tx) => {
-          const [created] = await tx
-            .insert(workspaces)
-            .values({ name: input.name })
-            .returning({ id: workspaces.id, name: workspaces.name });
-          if (!created) throw new Error("workspace insert returned no row");
-          await tx
-            .insert(workspaceMembers)
-            .values({ workspaceId: created.id, userId, role: "owner" });
-          return created;
-        });
+        const ownerId = c.get("user").id;
+        const workspace = await db.transaction((tx) =>
+          createWorkspace(tx, { name: input.name, ownerId }),
+        );
         return c.json({ ...workspace, role: "owner" as const }, 201);
       })
       .get("/:workspaceId", requireWorkspaceRole("viewer"), (c) =>
@@ -98,6 +97,7 @@ export function workspaceRoutes({
         },
       )
       .delete("/:workspaceId", requireWorkspaceRole("owner"), async (c) => {
+        if (singlePerson) return c.json(singlePersonError, 403);
         await db.delete(workspaces).where(eq(workspaces.id, c.get("workspace").id));
         return c.body(null, 204);
       })
@@ -223,6 +223,7 @@ export function workspaceRoutes({
         requireWorkspaceRole("owner"),
         jsonBody(createInvitation),
         async (c) => {
+          if (singlePerson) return c.json(singlePersonError, 403);
           const input = c.req.valid("json");
           const { token, tokenHash } = newInvitationToken();
           const expiresAt = new Date(Date.now() + INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000);

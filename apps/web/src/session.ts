@@ -1,5 +1,5 @@
 /** Session state: who is logged in, whether first-run setup is pending, and the auth calls. */
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "./api.ts";
 import { i18next } from "./i18n/index.ts";
 import { queryClient } from "./query-client.ts";
@@ -21,6 +21,14 @@ export const meQuery = queryOptions({
   },
   staleTime: 30_000,
 });
+
+/**
+ * Single-person mode (docs/platform.md#single-person-mode): the account has exactly one
+ * workspace, and nothing about choosing, creating, sharing or deleting workspaces is shown.
+ */
+export function useSinglePerson(): boolean {
+  return useQuery(meQuery).data?.singlePerson ?? false;
+}
 
 /** A failed auth call; `code` is better-auth's error code (e.g. `INVALID_CODE`), if it sent one. */
 export class AuthError extends Error {

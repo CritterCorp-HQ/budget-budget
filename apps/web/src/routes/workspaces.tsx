@@ -18,7 +18,7 @@ import { Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
-import { meQuery } from "../session.ts";
+import { meQuery, useSinglePerson } from "../session.ts";
 import { WorkspaceNav } from "./workspace-nav.tsx";
 
 export function useWorkspaceId() {
@@ -155,6 +155,7 @@ export function WorkspaceSettingsPage() {
   const queryClient = useQueryClient();
   const [name, setName] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const singlePerson = useSinglePerson();
 
   const rename = useMutation({
     mutationFn: async (next: string) => {
@@ -183,7 +184,9 @@ export function WorkspaceSettingsPage() {
   if (!workspace) return null;
   return (
     <Stack gap="lg">
-      <Text>{t("workspace.yourRole", { role: t(`roles.${workspace.role}`) })}</Text>
+      {!singlePerson && (
+        <Text>{t("workspace.yourRole", { role: t(`roles.${workspace.role}`) })}</Text>
+      )}
 
       {workspace.role === "owner" && (
         <Card withBorder padding="lg">
@@ -213,7 +216,7 @@ export function WorkspaceSettingsPage() {
                 </Button>
               </Group>
             </form>
-            {confirmDelete ? (
+            {singlePerson ? null : confirmDelete ? (
               <Alert color="red" icon={<IconAlertTriangle size={16} />}>
                 <Stack gap="sm">
                   <Text size="sm">{t("workspace.deleteConfirm", { name: workspace.name })}</Text>

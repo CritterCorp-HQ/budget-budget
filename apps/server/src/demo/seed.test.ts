@@ -44,4 +44,17 @@ describe("seedDemo", () => {
     ).json()) as unknown[];
     expect(invitations).toHaveLength(1);
   });
+
+  it("loads only the owner and the main workspace in single-person mode", async () => {
+    const { client } = createTestApp(database.db, { today: () => TODAY, singlePerson: true });
+    const dataset = demoDataset({ today: TODAY });
+    expect(
+      await seedDemo({ db: database.db, client, dataset, today: TODAY, singlePerson: true }),
+    ).toEqual({ workspaces: 1 });
+
+    const owner = client();
+    await owner.post("/auth/sign-in/email", dataset.owner);
+    const me = (await (await owner.get("/me")).json()) as { workspaces: { name: string }[] };
+    expect(me.workspaces.map((w) => w.name)).toEqual([dataset.main.name]);
+  });
 });

@@ -4,11 +4,13 @@ import { IconHome, IconSettings, IconUsers } from "@tabler/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useSinglePerson } from "../session.ts";
 
 type Section = "members" | "settings";
 
 export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name: string }) {
   const { t } = useTranslation();
+  const singlePerson = useSinglePerson();
   // Subscribes to navigation; reading `router.state` directly wouldn't re-render the links.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const base = `/workspaces/${workspaceId}`;
@@ -44,12 +46,13 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
         <Text size="xs" fw={600} c="dimmed" tt="uppercase" px="sm" mb={2}>
           {t("workspace.manage")}
         </Text>
-        {link(
-          t("workspace.members"),
-          icon(IconUsers),
-          "/workspaces/$workspaceId/members",
-          isActive("members"),
-        )}
+        {!singlePerson &&
+          link(
+            t("workspace.members"),
+            icon(IconUsers),
+            "/workspaces/$workspaceId/members",
+            isActive("members"),
+          )}
         {link(
           t("workspace.settings"),
           icon(IconSettings),
