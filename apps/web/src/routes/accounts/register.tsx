@@ -26,6 +26,7 @@ import {
   IconCheck,
   IconCircleCheck,
   IconCircleDashed,
+  IconClockHour4,
   IconDotsVertical,
   IconLock,
   IconPercentage,
@@ -719,6 +720,13 @@ function TransactionLine({
         >
           {t("approval.new")}
         </Badge>
+      )}
+      {row.pending && (
+        <Tooltip label={t("transactions.pendingHint")}>
+          <Text span c="dimmed" mr={6} style={{ lineHeight: 1 }}>
+            <IconClockHour4 size={14} aria-label={t("transactions.pending")} />
+          </Text>
+        </Tooltip>
       )}
       {row.fromSchedule && (
         <Tooltip label={t("transactions.fromSchedule")}>

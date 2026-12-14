@@ -188,6 +188,7 @@ export function transactionRoutes({
     transferAccountName: counterpartAccount.name,
     approved: transactions.approved,
     fromSchedule: transactions.fromSchedule,
+    pending: transactions.pending,
     imported: sql<boolean>`${transactions.importId} is not null`,
     /** An automatic interest booking of a loan account (ADR 0029). */
     interest: sql<boolean>`exists (select 1 from ${loanInterestBookings} where ${loanInterestBookings.transactionId} = ${transactions.id})`,

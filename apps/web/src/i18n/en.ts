@@ -223,6 +223,9 @@ export const en: Translation = {
     repeatNever: "Never",
     repeatCustom: "Custom …",
     fromSchedule: "From a recurring transaction",
+    pending: "Pending",
+    pendingHint:
+      "Pending: the bank has reserved this payment but not booked it yet. It counts towards the budget and turns into a normal transaction once booked.",
     futureHint:
       "The date is in the future: the transaction is scheduled and only entered on {{date}}.",
     errors: {

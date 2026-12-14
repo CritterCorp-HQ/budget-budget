@@ -202,6 +202,9 @@ category. `PUT /api/budgets/:budgetId/categories/:categoryId/debt-account` `{ ac
   text (mandate reference, creditor ID etc. removed;
   [details](../integrations/enable-banking.md#readable-bank-texts)); the user may edit it like any
   memo. The register shows memos on one line, truncated, with the full text as a tooltip.
+- `pending` is true for imported transactions the bank has reserved but not booked
+  ([enable-banking.md](../integrations/enable-banking.md#implementation-details)); the API
+  returns it on every row and the register marks such rows with a clock icon.
 - `approved` is false for imported (and import-matched) transactions until the user confirms
   them ([ADR 0011](../adr/0011-imported-transactions.md)); entered by hand = approved.
 - `from_schedule` is true for transactions entered from a scheduled transaction (both halves of a
@@ -222,7 +225,7 @@ API (`/api/budgets/:budgetId/transactions`, viewers read, editors write):
   case-insensitive), `tags` and `limit` (default 100, max 500). Paging is keyset-based (`cursor` from `nextCursor`), so rows
   entered while scrolling neither repeat nor get skipped.
   Every row carries `splits` (the lines in order: `id`, `amount`, `categoryId`, `memo`, `payeeId`,
-  `payeeName`; an empty array for normal transactions) and `approved`, `fromSchedule` and `imported` (`import_id` is set), `isTransfer` and, for transfer
+  `payeeName`; an empty array for normal transactions) and `approved`, `fromSchedule`, `pending` and `imported` (`import_id` is set), `isTransfer` and, for transfer
   halves, `transferTransactionId`, `transferAccountId` and `transferAccountName` (the other half).
 - **Splits** ([ADR 0014](../adr/0014-split-transactions.md)): `POST` / `PATCH` take
   `splits: [{ amount, categoryId?, memo?, payeeId? | payeeName? }]`; `splits: null` or `[]` on

@@ -351,6 +351,7 @@ export function useCreateTransaction(budgetId: string) {
         transferAccountName: transferAccount?.name ?? null,
         approved: true,
         fromSchedule: false,
+        pending: false,
         imported: false,
         interest: false,
         returnBooking: false,

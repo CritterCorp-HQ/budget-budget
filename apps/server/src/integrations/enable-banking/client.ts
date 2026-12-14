@@ -92,10 +92,13 @@ export class EnableBankingClient {
     {
       dateFrom,
       dateTo,
+      status,
       psu,
     }: {
       dateFrom?: string | undefined;
       dateTo?: string | undefined;
+      /** Only transactions with this status (`transaction_status`); without it the bank's default. */
+      status?: Transaction["status"] | undefined;
       psu?: PsuContext | undefined;
     } = {},
   ): AsyncGenerator<Transaction> {
@@ -105,7 +108,12 @@ export class EnableBankingClient {
         "GET",
         `/accounts/${encodeURIComponent(accountUid)}/transactions`,
         {
-          query: { date_from: dateFrom, date_to: dateTo, continuation_key: continuationKey },
+          query: {
+            date_from: dateFrom,
+            date_to: dateTo,
+            transaction_status: status,
+            continuation_key: continuationKey,
+          },
           headers: psuHeaders(psu),
         },
       );

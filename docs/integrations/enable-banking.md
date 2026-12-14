@@ -172,8 +172,10 @@ Runs as a scheduled job per connection (see [ADR 0006](../adr/0006-single-proces
      [Readable bank texts](#readable-bank-texts). The full text is kept as the _remittance_.
    - `import_id`: `entry_reference`, else `transaction_id`, else a hash of
      date + amount + counterparty + the full remittance text. (Firefly found `transaction_id` often empty.)
-   - only `status = BOOK` for now. Pending transactions are a later feature (they change id when
-     booked, so they need matching).
+   - `status = BOOK` and `PDNG` (pending) are imported, everything else is skipped. Pending
+     entries are requested explicitly (`transaction_status=PDNG`) in addition to the normal feed,
+     because banks differ in whether they return them unasked; see
+     [Pending transactions](#pending-transactions).
 5. Skip import ids in `ignored_imports`; match against hand-entered and scheduled transactions
    (transfer halves included, [ADR 0012](../adr/0012-transfers.md)) and against the next
    occurrences of schedules that are due within the next 10 days (the bank booked early);
@@ -206,6 +208,24 @@ Code: [`apps/server/src/bank/`](../../apps/server/src/bank/) (`sync.ts`, `mappin
   candidate too, in the same set as the entered transactions: if it is the only one that fits, it
   is entered now (scheduled date, import id, cleared, approved) and the schedule advances;
   otherwise (two candidates) the import is a new, unapproved transaction.
+- **Pending transactions:** a `PDNG` entry becomes a row with `pending = true`, `uncleared`,
+  unapproved. It counts towards balances and activity (the register reflects what the bank has
+  reserved) but not towards the cleared balance, so the bank-balance difference is unaffected.
+  Each sync reconciles the account's pending rows before importing the rest:
+  - same import id, still `PDNG` → date, amount (not for split transactions) and raw data follow
+    the bank; same import id, now `BOOK` → the row is the booking;
+  - a booked entry with an unknown import id and exactly one pending row of the same amount within
+    ±10 days (the matching rule of ADR 0011) → that row is the booking: it takes the import id,
+    date, amount and raw data, becomes `cleared` and not pending; category, payee, memo and
+    approval stay as they are. Pending rows are matched before hand-entered ones;
+  - a pending row the bank no longer lists (inside the fetched date range) is deleted, with the
+    other half if the user made it a transfer. Nothing is deleted when the pending request itself
+    failed. The booking, if it comes later, is imported as a new transaction.
+  - A pending entry that fits a hand-entered transaction or a schedule's next occurrence is not
+    imported at all; the booking takes that transaction over later, as before.
+  - Pending entries get payee and category from rules, but are never linked as transfers (rule
+    transfer action, debt category): they may vanish. The category of a debt category is left
+    empty instead, for review.
 - **Categorization:** `applyRules` over the budget's rules (by `sort_order`), then the payee's
   `last_category_id`. Imports never write `last_category_id`. Tracking accounts never get a
   category.

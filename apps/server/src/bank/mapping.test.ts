@@ -58,13 +58,17 @@ describe("mapTransactions", () => {
     expect(mapped.map((m) => m.date)).toEqual(["2026-03-02", "2026-03-03"]);
   });
 
-  it("skips entries that are not booked or have no date", () => {
+  it("skips entries that are neither booked nor pending or have no date", () => {
     const result = map(
       tx({ entry_reference: "a", status: "PDNG" }),
       tx({ entry_reference: "b", booking_date: null }),
       tx({ entry_reference: "c" }),
+      tx({ entry_reference: "d", status: "CNCL" }),
     );
-    expect(result.mapped.map((m) => m.importId)).toEqual(["c"]);
+    expect(result.mapped.map((m) => [m.importId, m.pending])).toEqual([
+      ["a", true],
+      ["c", false],
+    ]);
     expect(result.skipped).toBe(2);
   });
 

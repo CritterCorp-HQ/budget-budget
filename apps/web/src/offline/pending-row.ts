@@ -31,6 +31,7 @@ export function entryToRow(entry: QueuedEntry, accounts: readonly Account[]): Tr
     transferAccountName: name(input.transferAccountId),
     approved: true,
     fromSchedule: false,
+    pending: false,
     imported: false,
     interest: false,
     returnBooking: false,

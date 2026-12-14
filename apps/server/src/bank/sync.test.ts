@@ -63,8 +63,9 @@ function fakeBank() {
     if (kind === "balances") return Response.json({ balances: state.balances[uid] ?? [] });
     const pages = state.pages[uid] ?? [[]];
     const index = Number(url.searchParams.get("continuation_key") ?? 0);
+    const wanted = url.searchParams.get("transaction_status");
     return Response.json({
-      transactions: pages[index] ?? [],
+      transactions: (pages[index] ?? []).filter((t) => !wanted || t.status === wanted),
       continuation_key: index + 1 < pages.length ? String(index + 1) : null,
     });
   };
@@ -84,6 +85,10 @@ function fakeBank() {
   };
   return { state, fetch, eb, pings, healthchecks };
 }
+
+/** A request for the transaction feed itself, not the extra one for pending entries. */
+const isBookedFetch = (c: { url: URL }) =>
+  c.url.pathname.endsWith("/transactions") && !c.url.searchParams.has("transaction_status");
 
 function bookTx(ref: string, amount: string, date: string, extra: Partial<Transaction> = {}) {
   return {
@@ -181,7 +186,7 @@ describe("importing", () => {
           debtor: { name: "Arbeitgeber" },
           remittance_information: ["Gehalt", "Maerz"],
         }),
-        bookTx("c", "5", "2026-03-12", { status: "PDNG" }),
+        bookTx("c", "5", "2026-03-12", { status: "CNCL" }),
       ],
     ];
     bank.state.balances["uid-1"] = [
@@ -237,7 +242,7 @@ describe("importing", () => {
     expect(second.run.stats).toMatchObject({
       accounts: [{ fetched: 2, imported: 0, matched: 0, skipped: 2 }],
     });
-    const fetches = bank.eb().filter((c) => c.url.pathname.endsWith("/transactions"));
+    const fetches = bank.eb().filter(isBookedFetch);
     expect(fetches[0]?.url.searchParams.get("date_from")).toBe("2026-01-01");
     expect(fetches[1]?.url.searchParams.get("date_from")).toBe("2026-03-10");
   });
@@ -264,7 +269,7 @@ describe("importing", () => {
     ];
     await sync(bank, connection.id);
     expect(await txRows(account.id)).toHaveLength(3);
-    expect(bank.eb().filter((c) => c.url.pathname.endsWith("/transactions"))).toHaveLength(3);
+    expect(bank.eb().filter(isBookedFetch)).toHaveLength(3);
   });
 
   it("does not bring back transactions the user deleted", async () => {
@@ -1142,5 +1147,143 @@ describe("scheduled transactions", () => {
     if (outcome.kind !== "done") throw new Error("expected done");
     expect(outcome.run.status).toBe("succeeded");
     expect(await txRows(account.id)).toHaveLength(1);
+  });
+});
+
+describe("pending transactions", () => {
+  const pendTx = (ref: string, amount: string, date: string, extra: Partial<Transaction> = {}) =>
+    bookTx(ref, amount, date, { status: "PDNG", booking_date: null, value_date: date, ...extra });
+
+  async function run(bank: ReturnType<typeof fakeBank>, connectionId: string, feed: Transaction[]) {
+    bank.state.pages["uid-1"] = [feed];
+    const outcome = await sync(bank, connectionId);
+    if (outcome.kind !== "done") throw new Error("expected done");
+    expect(outcome.run.error).toBeNull();
+    return outcome;
+  }
+
+  it("imports pending entries as uncleared, pending and unapproved", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const bank = fakeBank();
+    await run(bank, connection.id, [pendTx("p1", "5", "2026-03-12")]);
+
+    const [row] = await txRows(account.id);
+    expect(row).toMatchObject({
+      amount: -500,
+      pending: true,
+      cleared: "uncleared",
+      approved: false,
+      importId: "p1",
+    });
+    expect(bank.eb().some((c) => c.url.searchParams.get("transaction_status") === "PDNG")).toBe(
+      true,
+    );
+  });
+
+  it("follows date and amount while pending, without duplicating", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const bank = fakeBank();
+    await run(bank, connection.id, [pendTx("p1", "5", "2026-03-12")]);
+    await run(bank, connection.id, [pendTx("p1", "5.50", "2026-03-13")]);
+
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ amount: -550, date: "2026-03-13", pending: true });
+  });
+
+  it("turns a pending row into the booking when the id stays", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const bank = fakeBank();
+    await run(bank, connection.id, [pendTx("p1", "5", "2026-03-12")]);
+    await database.db
+      .update(transactions)
+      .set({ memo: "my note" })
+      .where(eq(transactions.accountId, account.id));
+    await run(bank, connection.id, [bookTx("p1", "5", "2026-03-13")]);
+
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      pending: false,
+      cleared: "cleared",
+      date: "2026-03-13",
+      memo: "my note",
+    });
+  });
+
+  it("turns a pending row into the booking when the id changes", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const bank = fakeBank();
+    await run(bank, connection.id, [pendTx("p1", "5", "2026-03-12")]);
+    const [pendingRow] = await txRows(account.id);
+    const outcome = await run(bank, connection.id, [bookTx("b1", "5.00", "2026-03-14")]);
+
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: pendingRow?.id,
+      importId: "b1",
+      pending: false,
+      cleared: "cleared",
+      date: "2026-03-14",
+    });
+    expect(outcome.run.stats).toMatchObject({ accounts: [{ matched: 1, imported: 0 }] });
+
+    // The next sync still sees the booking in its overlap window and leaves it alone.
+    await run(bank, connection.id, [bookTx("b1", "5.00", "2026-03-14")]);
+    expect(await txRows(account.id)).toHaveLength(1);
+  });
+
+  it("deletes a pending row the bank no longer lists", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const bank = fakeBank();
+    await run(bank, connection.id, [
+      pendTx("p1", "5", "2026-03-12"),
+      bookTx("a", "1", "2026-03-10"),
+    ]);
+    await run(bank, connection.id, [bookTx("a", "1", "2026-03-10")]);
+
+    const rows = await txRows(account.id);
+    expect(rows.map((r) => r.importId)).toEqual(["a"]);
+  });
+
+  it("keeps pending rows when the bank refuses to list them", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    const bank = fakeBank();
+    await run(bank, connection.id, [pendTx("p1", "5", "2026-03-12")]);
+    // The fake answers every request alike, so refuse the pending request on its own.
+    const fetch = bank.fetch;
+    bank.fetch = async (input, init) => {
+      if (new URL(String(input)).searchParams.get("transaction_status")) {
+        return new Response("{}", { status: 400 });
+      }
+      return fetch(input, init);
+    };
+    bank.state.pages["uid-1"] = [[]];
+    await sync(bank, connection.id);
+    expect(await txRows(account.id)).toHaveLength(1);
+  });
+
+  it("does not import a pending entry that matches a hand-entered transaction", async () => {
+    const w = await createWorld(database);
+    const { connection, account } = await setup(w);
+    await database.db
+      .insert(transactions)
+      .values({ accountId: account.id, date: "2026-03-12", amount: -500, approved: true });
+    const bank = fakeBank();
+    await run(bank, connection.id, [pendTx("p1", "5", "2026-03-12")]);
+    expect(await txRows(account.id)).toHaveLength(1);
+
+    // The booking takes the hand-entered row over, as before.
+    await run(bank, connection.id, [bookTx("b1", "5", "2026-03-13")]);
+    const rows = await txRows(account.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ importId: "b1", pending: false });
   });
 });
