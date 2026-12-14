@@ -514,6 +514,30 @@ describe("listing", () => {
     await w.owner.patch(`${s.base}/transactions/${a.id}`, { categoryId: s.fun });
     expect(await count()).toBe(0);
   });
+
+  it("limits the review count to one account on request", async () => {
+    const w = await createWorld(database);
+    const s = await setup(w);
+    const other = (
+      await json<{ id: string }>(
+        await w.owner.post(`${s.base}/accounts`, { name: "Spar", type: "savings" }),
+      )
+    ).id;
+    await add(w, s.base, { accountId: s.checking });
+    await add(w, s.base, { accountId: other });
+    await add(w, s.base, { accountId: other });
+    const count = async (accountId?: string) =>
+      (
+        await json<{ count: number }>(
+          await w.owner.get(
+            `${s.base}/transactions/review-count${accountId ? `?accountId=${accountId}` : ""}`,
+          ),
+        )
+      ).count;
+    expect(await count()).toBe(3);
+    expect(await count(s.checking)).toBe(1);
+    expect(await count(other)).toBe(2);
+  });
 });
 
 describe("access", () => {

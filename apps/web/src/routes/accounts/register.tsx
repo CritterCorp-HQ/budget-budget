@@ -124,7 +124,7 @@ export function RegisterPage() {
   const accounts = useQuery(accountsQuery(budgetId, true));
   const categories = useQuery(entryCategoriesQuery(budgetId));
   const payees = useQuery(payeesQuery(budgetId));
-  const toReview = useQuery(toReviewCountQuery(budgetId));
+  const toReview = useQuery(toReviewCountQuery(budgetId, accountId));
   const tagList = useQuery(tagsQuery(budgetId));
   const account = accounts.data?.accounts.find((a) => a.id === accountId);
 

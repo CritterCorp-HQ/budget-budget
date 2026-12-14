@@ -138,17 +138,14 @@ export const tagsQuery = (budgetId: string) => {
   });
 };
 
-export const toReviewCountQuery = (budgetId: string) =>
+/** Without `accountId` the count covers all accounts. */
+export const toReviewCountQuery = (budgetId: string, accountId?: string) =>
   queryOptions({
-    queryKey: [...root(budgetId), "transactions-to-review"],
-    queryFn: async () =>
-      (
-        await check(
-          await api.budgets[":budgetId"].transactions["review-count"].$get({
-            param: { budgetId },
-          }),
-        )
-      ).json(),
+    queryKey: [...root(budgetId), "transactions-to-review", accountId ?? "all"],
+    queryFn: () =>
+      getJson<{ count: number }>(`/api/budgets/${budgetId}/transactions/review-count`, {
+        accountId,
+      }),
     staleTime: 30_000,
   });
 
