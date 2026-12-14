@@ -305,13 +305,21 @@ export function transactionRoutes({
       return c.json({ payees: rows });
     })
     .get("/:budgetId/transactions/review-count", requireBudgetRole("viewer"), async (c) => {
+      const query = z.object({ accountId: z.uuid().optional() }).safeParse(c.req.query());
+      if (!query.success) return c.json({ error: "invalid_request" as const }, 400);
       const [row] = await db
         .select({ count: sql<number>`count(*)::int` })
         .from(transactions)
         .innerJoin(accounts, eq(accounts.id, transactions.accountId))
         .leftJoin(counterpart, eq(counterpart.id, transactions.transferTransactionId))
         .leftJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId))
-        .where(and(eq(accounts.budgetId, c.get("budget").id), needsReview));
+        .where(
+          and(
+            eq(accounts.budgetId, c.get("budget").id),
+            query.data.accountId ? eq(transactions.accountId, query.data.accountId) : undefined,
+            needsReview,
+          ),
+        );
       return c.json({ count: row?.count ?? 0 });
     })
     .get("/:budgetId/transactions", requireBudgetRole("viewer"), async (c) => {
