@@ -54,6 +54,7 @@ import { parseTagsParam, tagsParam } from "../tags/filter.ts";
 import { RowTags, TagFilter } from "../tags/tag-ui.tsx";
 import { AccountDialog } from "./account-dialog.tsx";
 import { BankDetails } from "./bank-details.tsx";
+import { InvestmentSections } from "./investment/investment-screen.tsx";
 import { LoanSections } from "./loan/loan-screen.tsx";
 import {
   type Account,
@@ -252,6 +253,7 @@ export function RegisterPage() {
   if (!budget) return null;
 
   const isLoan = account?.type === "loan";
+  const isInvestment = account?.type === "investment" || account?.type === "savings";
   const formAccounts = account && !account.closedAt ? [account] : selectable;
   const entryDisabled = (account?.closedAt ?? null) !== null || selectable.length === 0;
 
@@ -410,6 +412,14 @@ export function RegisterPage() {
 
       {account && isLoan && (
         <LoanSections budgetId={budgetId} account={account} currency={currency} canEdit={canEdit} />
+      )}
+      {account && isInvestment && (
+        <InvestmentSections
+          budgetId={budgetId}
+          account={account}
+          currency={currency}
+          canEdit={canEdit}
+        />
       )}
 
       {canEdit && !entryDisabled && (
@@ -721,6 +731,13 @@ function TransactionLine({
         <Tooltip label={t("loan.interestBooking")}>
           <Text span c="dimmed" mr={6} style={{ lineHeight: 1 }}>
             <IconPercentage size={14} aria-label={t("loan.interestBooking")} />
+          </Text>
+        </Tooltip>
+      )}
+      {row.returnBooking && (
+        <Tooltip label={t("investment.returnBooking")}>
+          <Text span c="dimmed" mr={6} style={{ lineHeight: 1 }}>
+            <IconPercentage size={14} aria-label={t("investment.returnBooking")} />
           </Text>
         </Tooltip>
       )}

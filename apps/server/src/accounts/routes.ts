@@ -2,6 +2,7 @@
  * `/api/budgets/:budgetId/accounts`: manual (and later synced) accounts with their balances
  * (docs/domain/data-model.md#accounts). Viewers read, editors write.
  */
+import { INVESTMENT_ACCOUNT_TYPES } from "@budget-budget/core";
 import { and, asc, eq, inArray, notExists, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -15,6 +16,7 @@ import {
   reconciliations,
   transactions,
 } from "../db/schema.ts";
+import { restartReturnAccrual } from "../investments/booking.ts";
 import { localToday, type Today } from "../lib/clock.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
@@ -50,6 +52,9 @@ const reconcile = z.object({
   memo: z.string().trim().min(1).max(200).optional(),
 });
 const reorderAccounts = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
+
+const isInvestmentType = (type: string | undefined) =>
+  INVESTMENT_ACCOUNT_TYPES.some((t) => t === type);
 
 export function accountRoutes({
   db,
@@ -290,6 +295,10 @@ export function accountRoutes({
             if (input.type === "loan" && existing.type !== "loan") {
               await restartAccrual(tx, id, today());
             }
+            // Likewise for an account that becomes an investment or savings account again.
+            if (isInvestmentType(input.type) && !isInvestmentType(existing.type)) {
+              await restartReturnAccrual(tx, id, today());
+            }
             if (input.paymentCategory === true) {
               await enablePaymentCategory(tx, budgetId, { id, name: input.name ?? existing.name });
             } else if (input.paymentCategory === false) {
@@ -453,7 +462,10 @@ export function accountRoutes({
         .set({ closedAt: closed ? new Date() : null })
         .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
       // No interest is booked for the time an account was closed.
-      if (!closed) await restartAccrual(tx, id, today());
+      if (!closed) {
+        await restartAccrual(tx, id, today());
+        await restartReturnAccrual(tx, id, today());
+      }
     });
     return (await listAccounts(budgetId, id))[0];
   }

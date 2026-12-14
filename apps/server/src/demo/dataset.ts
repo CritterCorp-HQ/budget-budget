@@ -28,6 +28,8 @@ export interface DemoAccount {
   closed?: boolean;
   /** Loan terms (ADR 0029), stored once the schedules exist: repaid from the scheduled payments. */
   loan?: { interestRate: number };
+  /** Investment terms (ADR 0031): the expected return and a plan target. */
+  investment?: { expectedReturn: number; targetAmount: number };
 }
 
 export type DemoTarget =
@@ -217,7 +219,14 @@ const HOUSEHOLD_ACCOUNTS: DemoAccount[] = [
     startingBalance: 120_000,
     closed: true,
   },
-  { key: "depot", name: "ETF-Depot", type: "investment", startingBalance: 420_000 },
+  {
+    key: "depot",
+    name: "ETF-Depot",
+    type: "investment",
+    startingBalance: 420_000,
+    // 6 % p.a. expected, 40.000 € as the plan target.
+    investment: { expectedReturn: 6_000_000, targetAmount: 4_000_000 },
+  },
   {
     key: "loan",
     name: "Autokredit",

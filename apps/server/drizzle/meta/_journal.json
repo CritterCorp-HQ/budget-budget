@@ -169,6 +169,13 @@
       "when": 1797107493283,
       "tag": "0023_loan_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797273958847,
+      "tag": "0024_investment_terms",
+      "breakpoints": true
     }
   ]
 }

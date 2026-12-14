@@ -1,0 +1,111 @@
+/** The stored investment terms ("Anlagedaten") at a glance, with "Bearbeiten". */
+import { Alert, Button, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { useTranslation } from "react-i18next";
+import { useFormat } from "../../../i18n/format.ts";
+import { rateDisplayText } from "../loan/percent.ts";
+import { schedulesAvailable } from "./model.ts";
+import type { InvestmentTerms, InvestmentView } from "./queries.ts";
+
+export function TermsCard({
+  view,
+  terms,
+  currency,
+  canEdit,
+  onEdit,
+}: {
+  view: InvestmentView;
+  terms: InvestmentTerms | null;
+  currency: string;
+  canEdit: boolean;
+  onEdit: () => void;
+}) {
+  const { t } = useTranslation();
+  const { locale, money, calendarDate } = useFormat();
+  const savings =
+    !terms || terms.savingsMode === "schedules"
+      ? t("investment.terms.fromSchedules", {
+          amount: money(view.schedules.total, currency),
+          day: view.schedules.day ?? "–",
+        })
+      : t("investment.terms.fixedSavings", {
+          amount: money(terms.savingsAmount ?? 0, currency),
+          day: terms.savingsDay,
+        });
+  const target =
+    terms?.targetKind === "amount"
+      ? t("investment.terms.targetAmount", { amount: money(terms.targetAmount ?? 0, currency) })
+      : terms?.targetKind === "date" && terms.targetDate
+        ? t("investment.terms.targetDate", { date: calendarDate(terms.targetDate) })
+        : t("investment.terms.targetDefault");
+  const auto = !terms
+    ? "–"
+    : terms.expectedReturn === null
+      ? t("investment.terms.autoNeedsReturn")
+      : t(terms.autoBooking ? "investment.terms.autoOn" : "investment.terms.autoOff");
+  return (
+    <Paper withBorder p="md">
+      <Stack gap="sm">
+        <Group justify="space-between">
+          <Title order={4}>{t("investment.terms.title")}</Title>
+          {canEdit && (
+            <Button size="xs" variant="light" onClick={onEdit}>
+              {t("investment.terms.edit")}
+            </Button>
+          )}
+        </Group>
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+          <Fact
+            label={t("investment.terms.expectedReturn")}
+            value={
+              terms?.expectedReturn !== null && terms?.expectedReturn !== undefined
+                ? t("investment.terms.perYear", {
+                    rate: rateDisplayText(terms.expectedReturn, locale),
+                  })
+                : t("investment.terms.noReturn")
+            }
+          />
+          <Fact label={t("investment.terms.savings")} value={savings} />
+          <Fact label={t("investment.terms.target")} value={target} />
+          <Fact
+            label={t("investment.terms.booking")}
+            value={
+              terms
+                ? t(`investment.terms.frequencies.${terms.bookingFrequency}`, {
+                    day: terms.bookingDay,
+                  })
+                : "–"
+            }
+          />
+          <Fact
+            label={t("investment.terms.auto")}
+            value={auto}
+            hint={
+              terms && !terms.autoBooking && view.bankLinked
+                ? t("investment.terms.autoOffBank")
+                : undefined
+            }
+          />
+        </SimpleGrid>
+        {terms?.savingsMode === "schedules" && !schedulesAvailable(view.schedules) && (
+          <Alert color="orange">{t("investment.terms.schedulesGone")}</Alert>
+        )}
+      </Stack>
+    </Paper>
+  );
+}
+
+function Fact({ label, value, hint }: { label: string; value: string; hint?: string | undefined }) {
+  return (
+    <div>
+      <Text size="xs" c="dimmed">
+        {label}
+      </Text>
+      <Text fw={500}>{value}</Text>
+      {hint && (
+        <Text size="xs" c="dimmed">
+          {hint}
+        </Text>
+      )}
+    </div>
+  );
+}

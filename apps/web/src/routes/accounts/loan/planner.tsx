@@ -13,11 +13,25 @@ import {
   wholeMonthsBetween,
 } from "@budget-budget/core";
 import { LineChart } from "@mantine/charts";
-import { Group, Paper, SimpleGrid, Stack, Switch, Text, TextInput, Title } from "@mantine/core";
+import {
+  Group,
+  Paper,
+  Select,
+  SimpleGrid,
+  Stack,
+  Switch,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AmountInput } from "../../../amount-input.tsx";
 import { useFormat } from "../../../i18n/format.ts";
+import { usedReturn } from "../investment/model.ts";
+import { investmentQuery } from "../investment/queries.ts";
+import { accountsQuery } from "../queries.ts";
 import { parsePercentInput, rateInputText } from "./percent.ts";
 import { termText } from "./term-text.ts";
 
@@ -26,12 +40,14 @@ const DEFAULT_TAX = 26_375_000;
 const DEFAULT_RETURN = 5 * RATE_PER_PERCENT;
 
 export function Planner({
+  budgetId,
   input,
   current,
   scenarioProjection,
   onScenario,
   currency,
 }: {
+  budgetId: string;
   input: ProjectionInput;
   current: Projection;
   /** The projection of the scenario this reported, if any. */
@@ -48,6 +64,27 @@ export function Planner({
   const [paymentText, setPaymentText] = useState("");
   const [invest, setInvest] = useState(false);
   const [returnText, setReturnText] = useState(rateInputText(DEFAULT_RETURN, locale));
+  // The return can be taken from an investment or savings account (BB-30).
+  const client = useQueryClient();
+  const accounts = useQuery(accountsQuery(budgetId));
+  const investmentAccounts = (accounts.data?.accounts ?? []).filter(
+    (a) => a.type === "investment" || a.type === "savings",
+  );
+  const [fromAccount, setFromAccount] = useState<string | null>(null);
+  const [fromAccountNote, setFromAccountNote] = useState<string | null>(null);
+  const takeReturnFrom = async (accountId: string | null) => {
+    setFromAccount(accountId);
+    setFromAccountNote(null);
+    if (!accountId) return;
+    try {
+      const view = await client.fetchQuery(investmentQuery(budgetId, accountId));
+      const used = usedReturn(view);
+      if (used) setReturnText(rateInputText(used.rate, locale));
+      else setFromAccountNote(t("loan.planner.fromAccountNone"));
+    } catch {
+      setFromAccountNote(t("loan.planner.fromAccountNone"));
+    }
+  };
   const [taxText, setTaxText] = useState(rateInputText(DEFAULT_TAX, locale));
 
   const parsed = useMemo(() => {
@@ -193,6 +230,17 @@ export function Planner({
             />
             {invest && (
               <Stack gap="sm">
+                {investmentAccounts.length > 0 && (
+                  <Select
+                    label={t("loan.planner.fromAccount")}
+                    description={fromAccountNote ?? t("loan.planner.fromAccountHint")}
+                    placeholder={t("loan.planner.fromAccountPlaceholder")}
+                    clearable
+                    data={investmentAccounts.map((a) => ({ value: a.id, label: a.name }))}
+                    value={fromAccount}
+                    onChange={takeReturnFrom}
+                  />
+                )}
                 <Group align="flex-start" grow>
                   <TextInput
                     label={t("loan.planner.returnRate")}
