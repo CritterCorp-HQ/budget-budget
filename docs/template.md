@@ -101,11 +101,17 @@ corepack pnpm install && corepack pnpm fix
 corepack pnpm test && corepack pnpm typecheck && corepack pnpm check
 ```
 
-Then a pull request as usual (`type: chore`), merged when CI is green. Conflicts are usually one
-of these:
+Then a pull request as usual (`type: chore`), merged when CI is green, **with a merge commit**
+(`gh pr merge --merge`), never squashed or rebased: only a real merge keeps the template's commits
+in the app's history, so the next `git merge template/main` starts from there instead of replaying
+(and conflicting with) everything it already brought. The same holds for a feature pull request
+that contains a template merge. Conflicts are usually one of these:
 
 - **A line the app renamed and the template changed** (it contains `app-template` or
   `App Template`): take the template's side, the rename script fixes the name.
+- **The rename script renames too much**: it replaces every `app-template` and `App Template`,
+  also in the app's own text (a link to the template in the README, for example). Refer to the
+  template without those spellings ("the app template", `docs/template.md`).
 - **Migrations.** The template's `0000_init` is shared; every later template migration collides
   with the app's own numbering in `apps/server/drizzle/meta/_journal.json`. Keep the app's
   migrations, drop the template's new SQL file, snapshot and journal entry, keep its `schema.ts`
