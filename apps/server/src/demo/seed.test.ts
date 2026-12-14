@@ -23,9 +23,10 @@ describe("seedDemo", () => {
   it("loads the data set through the API", async () => {
     const { client } = createTestApp(database.db, { today: () => TODAY });
     const dataset = demoDataset({ today: TODAY });
-    expect(await seedDemo({ db: database.db, client, dataset, today: TODAY })).toEqual({
-      workspaces: 2,
-    });
+    // Explicit: the test app shares workspaces, whatever mode the app is in.
+    expect(
+      await seedDemo({ db: database.db, client, dataset, today: TODAY, singlePerson: false }),
+    ).toEqual({ workspaces: 2 });
 
     const owner = client();
     await owner.post("/auth/sign-in/email", dataset.owner);

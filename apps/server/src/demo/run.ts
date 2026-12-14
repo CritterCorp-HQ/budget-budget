@@ -17,6 +17,7 @@ import { createServer } from "node:net";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { SINGLE_PERSON_MODE } from "@app-template/core";
 import { count } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -387,8 +388,9 @@ try {
 
     ${appUrl}
 
-    Login     ${DEMO_LOGIN.email} / ${DEMO_LOGIN.password}
-    Partner   sam@example.com / ${DEMO_LOGIN.password}
+    Login     ${DEMO_LOGIN.email} / ${DEMO_LOGIN.password}${
+      SINGLE_PERSON_MODE ? "" : `\n    Partner   sam@example.com / ${DEMO_LOGIN.password}`
+    }
     Data      .local/demo (pnpm demo --reset seeds afresh)
 
   Ctrl+C stops server, web app and database.
