@@ -1,6 +1,6 @@
 # 0032 — Pending bank transactions
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-14
 
 ## Context
