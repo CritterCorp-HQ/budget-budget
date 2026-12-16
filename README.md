@@ -41,3 +41,9 @@ More in [docs/development.md](docs/development.md).
 
 Everything lives in [`docs/`](docs/README.md): vision and requirements, architecture, platform,
 operations, and architecture decision records.
+
+## License
+
+[GNU Affero General Public License v3.0 or later](LICENSE): use, change and run it, also
+commercially; whoever runs a modified version for others offers them its source. Contributions are
+accepted under the same license. Why: [ADR 0033](docs/adr/0033-license-agpl.md).
