@@ -24,7 +24,7 @@ async function check<R extends Response>(res: R): Promise<R> {
   throw new ApiError(res.status, body.error);
 }
 
-const key = (workspaceId: string) => ["budgets", workspaceId, "rules"] as const;
+const key = (workspaceId: string) => ["workspaces", workspaceId, "rules"] as const;
 
 export const rulesQuery = (workspaceId: string) =>
   queryOptions({
@@ -39,7 +39,7 @@ export function useRuleMutations(workspaceId: string) {
   const done = async () => {
     await client.invalidateQueries({ queryKey: key(workspaceId) });
     // New payee names show up in the payee suggestions.
-    await client.invalidateQueries({ queryKey: ["budgets", workspaceId, "payees"] });
+    await client.invalidateQueries({ queryKey: ["workspaces", workspaceId, "payees"] });
   };
   return {
     create: useMutation({
@@ -53,7 +53,9 @@ export function useRuleMutations(workspaceId: string) {
     update: useMutation({
       mutationFn: async ({ id, ...json }: RuleChanges & { id: string }) =>
         (
-          await check(await rulesApi[":ruleId"].$patch({ param: { workspaceId, ruleId: id }, json }))
+          await check(
+            await rulesApi[":ruleId"].$patch({ param: { workspaceId, ruleId: id }, json }),
+          )
         ).json(),
       onSuccess: done,
     }),
@@ -130,6 +132,6 @@ export function useApplyRules(workspaceId: string) {
     mutationFn: ({ ruleId, scope }: { ruleId: string | null; scope: ApplyScope }) =>
       callApply(workspaceId, ruleId, scope, false),
     // Transactions, the review count, account balances and budget months all depend on them.
-    onSuccess: () => client.invalidateQueries({ queryKey: ["budgets", workspaceId] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["workspaces", workspaceId] }),
   });
 }

@@ -26,14 +26,14 @@ import { Link } from "@tanstack/react-router";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type Tag, tagsQuery } from "../accounts/queries.ts";
-import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { useTagMutations } from "./queries.ts";
 import { TagBadge } from "./tag-ui.tsx";
 
 export function TagsPage() {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  const budget = useCurrentBudget();
+  const budget = useCurrentWorkspace();
   const canEdit = budget?.role !== "viewer";
   const tags = useQuery(tagsQuery(workspaceId));
   const mutations = useTagMutations(workspaceId);

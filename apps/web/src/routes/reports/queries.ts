@@ -27,7 +27,7 @@ async function body<T>(res: Response): Promise<T> {
 /** Comma-separated; empty = no filter. */
 const csv = (ids: readonly string[]) => ids.join(",");
 const key = (workspaceId: string, name: string, ...rest: unknown[]) =>
-  ["budgets", workspaceId, "reports", name, ...rest] as const;
+  ["workspaces", workspaceId, "reports", name, ...rest] as const;
 
 export const spendingQuery = (
   workspaceId: string,
@@ -48,7 +48,11 @@ export const spendingQuery = (
     staleTime: 30_000,
   });
 
-export const incomeExpenseQuery = (workspaceId: string, range: Range, accountIds: readonly string[]) =>
+export const incomeExpenseQuery = (
+  workspaceId: string,
+  range: Range,
+  accountIds: readonly string[],
+) =>
   queryOptions({
     queryKey: key(workspaceId, "income-expense", range, accountIds),
     queryFn: async () =>

@@ -39,7 +39,7 @@ const fakeFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     case "/api/me":
       return respond(200, {
         user: { id: "u", name: "U", email: "u@example.com", instanceRole: "owner" },
-        budgets: [],
+        workspaces: [],
       });
     case "/api/setup":
       return respond(200, { needed: false });
@@ -153,7 +153,7 @@ describe("login with two-factor authentication", () => {
 
 describe("two-factor setup", () => {
   const uri =
-    "otpauth://totp/Budget%20Budget:u%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Budget%20Budget";
+    "otpauth://totp/Workspace%20Workspace:u%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Workspace%20Workspace";
 
   it("shows the key for manual entry and activates with a code", async () => {
     const user = userEvent.setup();

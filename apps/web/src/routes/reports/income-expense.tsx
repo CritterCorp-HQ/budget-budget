@@ -1,12 +1,14 @@
 /** Income vs. expense per month: bar chart and table. */
+
 import type { Series } from "@budget-budget/core";
 import { BarChart } from "@mantine/charts";
 import { Alert, Group, MultiSelect, Paper, Skeleton, Stack, Table, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCurrency } from "../../budget-settings.ts";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
 import { incomeExpenseQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
@@ -25,7 +27,7 @@ const PRESETS = [
 export function IncomeExpenseTab() {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  const currency = useCurrentBudget()?.currency ?? "EUR";
+  const currency = useCurrency();
   const { money, monthShort } = useChartFormat();
   const [selection, setSelection] = useState<Selection>(() => initialSelection("default"));
   const [accountIds, setAccountIds] = useState<string[]>([]);

@@ -1,6 +1,6 @@
 /**
- * Test fixture: an owner with a budget "Home" and a second budget "Other", plus people with
- * every role in "Home" and an outsider who only belongs to "Other" (for cross-budget checks).
+ * Test fixture: an owner with a workspace "Home" and a second workspace "Other", plus people with
+ * every role in "Home" and an outsider who only belongs to "Other" (for cross-workspace checks).
  */
 import { expect } from "vitest";
 import type { createTestDatabase, TestClient } from "./harness.ts";

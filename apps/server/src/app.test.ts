@@ -150,11 +150,11 @@ describe("admin system API", () => {
     expect((await anonymous.post("/admin/system/update")).status).toBe(401);
 
     // A regular member (invited) is no instance owner.
-    const budget = (await (await owner.post("/workspaces", { name: "Home" })).json()) as {
+    const workspace = (await (await owner.post("/workspaces", { name: "Home" })).json()) as {
       id: string;
     };
     const invite = (await (
-      await owner.post(`/workspaces/${budget.id}/invitations`, {})
+      await owner.post(`/workspaces/${workspace.id}/invitations`, {})
     ).json()) as {
       url: string;
     };

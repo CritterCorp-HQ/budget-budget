@@ -57,7 +57,7 @@ export function useOfflineSync(userId: string | undefined) {
       send: sendEntry,
       onSynced: (entry) => {
         // The transaction now exists on the server: everything that shows it is out of date.
-        void client.invalidateQueries({ queryKey: ["budgets", entry.workspaceId] });
+        void client.invalidateQueries({ queryKey: ["workspaces", entry.workspaceId] });
       },
       isOnline,
       intervalMs: SYNC_INTERVAL_MS,

@@ -5,8 +5,8 @@
  * requests can't get around them):
  * - the instance owner is never disabled or deleted (`instance_role <> 'owner'` in the WHERE
  *   clause, on top of the check), so there is always exactly one;
- * - a budget never loses its last owner and is never handed to anybody: a user who is the last
- *   owner of a budget that has other members can't be deleted; a budget where they are the only
+ * - a workspace never loses its last owner and is never handed to anybody: a user who is the last
+ *   owner of a workspace that has other members can't be deleted; a workspace where they are the only
  *   member is deleted with them, but only when the caller says so explicitly.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -82,7 +82,7 @@ export async function listUsers(db: Database): Promise<UserSummary[]> {
       lastActiveAt: at ? new Date(at) : null,
       workspaces: memberships
         .filter((m) => m.userId === user.id)
-        .map(({ userId: _, ...budget }) => budget),
+        .map(({ userId: _, ...workspace }) => workspace),
     };
   });
 }
@@ -132,29 +132,29 @@ export async function enableUser(db: Database, id: string): Promise<"ok" | "not_
   });
 }
 
-export interface OwnedBudget {
+export interface OwnedWorkspace {
   id: string;
   name: string;
   members: number;
 }
 
 export type DeleteResult =
-  | { status: "ok"; deletedBudgets: number }
+  | { status: "ok"; deletedWorkspaces: number }
   | { status: "not_found" | "instance_owner" }
   /** Last owner of workspaces that have other members: ownership has to be handed over first. */
-  | { status: "owns_shared_budgets"; workspaces: OwnedBudget[] }
-  /** Only member (hence owner) of workspaces that would be deleted: needs `deleteOwnBudgets`. */
-  | { status: "owns_budgets"; workspaces: OwnedBudget[] };
+  | { status: "owns_shared_workspaces"; workspaces: OwnedWorkspace[] }
+  /** Only member (hence owner) of workspaces that would be deleted: needs `deleteOwnWorkspaces`. */
+  | { status: "owns_workspaces"; workspaces: OwnedWorkspace[] };
 
 /**
  * Deletes the account with its sessions, second factor, memberships and invitations.
- * Budgets the user alone owns and is alone in go with them if `deleteOwnBudgets` is set;
+ * Workspaces the user alone owns and is alone in go with them if `deleteOwnWorkspaces` is set;
  * workspaces with other members where this is the last owner block the deletion.
  */
 export async function deleteUser(
   db: Database,
   id: string,
-  { deleteOwnBudgets }: { deleteOwnBudgets: boolean },
+  { deleteOwnWorkspaces }: { deleteOwnWorkspaces: boolean },
 ): Promise<DeleteResult> {
   return db.transaction(async (tx) => {
     const user = await lockUser(tx, id);
@@ -192,13 +192,13 @@ export async function deleteUser(
     const lastOwnerOf = stats.filter((b) => b.owners <= 1);
     const shared = lastOwnerOf.filter((b) => b.members > 1);
     const alone = lastOwnerOf.filter((b) => b.members <= 1);
-    const describeBudgets = (list: typeof stats): OwnedBudget[] =>
+    const describeWorkspaces = (list: typeof stats): OwnedWorkspace[] =>
       list.map(({ id, name, members }) => ({ id, name, members }));
     if (shared.length > 0) {
-      return { status: "owns_shared_budgets", workspaces: describeBudgets(shared) };
+      return { status: "owns_shared_workspaces", workspaces: describeWorkspaces(shared) };
     }
-    if (alone.length > 0 && !deleteOwnBudgets) {
-      return { status: "owns_budgets", workspaces: describeBudgets(alone) };
+    if (alone.length > 0 && !deleteOwnWorkspaces) {
+      return { status: "owns_workspaces", workspaces: describeWorkspaces(alone) };
     }
 
     if (alone.length > 0) {
@@ -215,6 +215,6 @@ export async function deleteUser(
       .returning({ id: users.id });
     if (deleted.length === 0) return { status: "not_found" };
     await tx.delete(signInAttempts).where(eq(signInAttempts.email, user.email.toLowerCase()));
-    return { status: "ok", deletedBudgets: alone.length };
+    return { status: "ok", deletedWorkspaces: alone.length };
   });
 }

@@ -32,7 +32,7 @@ export function ApiTokensCard() {
   const me = useQuery(meQuery);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
-  const [workspaceIds, setBudgetIds] = useState<string[]>([]);
+  const [workspaceIds, setWorkspaceIds] = useState<string[]>([]);
   const [scope, setScope] = useState<"read" | "write">("read");
   const [expiresInDays, setExpiresInDays] = useState<string>("");
   /** The plain token of the one just created: lives in this state only and is never fetched again. */
@@ -65,7 +65,7 @@ export function ApiTokensCard() {
       setCreated(token);
       setCreating(false);
       setName("");
-      setBudgetIds([]);
+      setWorkspaceIds([]);
       setScope("read");
       setExpiresInDays("");
     },
@@ -79,7 +79,7 @@ export function ApiTokensCard() {
     onSettled: refresh,
   });
 
-  const budgets = me.data?.budgets ?? [];
+  const workspaces = me.data?.workspaces ?? [];
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (name.trim() && workspaceIds.length > 0) create.mutate();
@@ -157,7 +157,7 @@ export function ApiTokensCard() {
                         {token.prefix}…
                       </Text>
                       <Text size="sm" c="dimmed">
-                        {token.budgets.map((b) => b.name).join(", ")}
+                        {token.workspaces.map((b) => b.name).join(", ")}
                       </Text>
                       <Text size="sm" c="dimmed">
                         {[
@@ -209,12 +209,12 @@ export function ApiTokensCard() {
                 onChange={(e) => setName(e.currentTarget.value)}
               />
               <MultiSelect
-                label={t("account.apiTokens.budgets")}
-                data={budgets.map((b) => ({ value: b.id, label: b.name }))}
+                label={t("account.apiTokens.workspaces")}
+                data={workspaces.map((b) => ({ value: b.id, label: b.name }))}
                 value={workspaceIds}
-                nothingFoundMessage={t("account.apiTokens.noBudgets")}
+                nothingFoundMessage={t("account.apiTokens.noWorkspaces")}
                 required
-                onChange={setBudgetIds}
+                onChange={setWorkspaceIds}
               />
               <div>
                 <Text size="sm" fw={500} mb={4}>

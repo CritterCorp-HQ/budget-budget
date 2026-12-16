@@ -20,6 +20,9 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery, useSinglePerson } from "../session.ts";
 import { WorkspaceNav } from "./workspace-nav.tsx";
+import { YnabImport } from "./ynab-import.tsx";
+
+const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
 
 export function useWorkspaceId() {
   const { workspaceId } = useParams({ strict: false }) as { workspaceId?: string };
@@ -40,12 +43,22 @@ export function WorkspacesPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
+  const [currency, setCurrency] = useState("EUR");
 
   const create = useMutation({
     mutationFn: async () => {
       const res = await api.workspaces.$post({ json: { name: name.trim() } });
       if (!res.ok) throw new Error(t("workspaces.createFailed"));
-      return res.json();
+      const workspace = await res.json();
+      // The budget starts in the default currency; no account exists yet, so it can still change.
+      if (currency !== "EUR") {
+        const settings = await api.workspaces[":workspaceId"]["budget-settings"].$patch({
+          param: { workspaceId: workspace.id },
+          json: { currency },
+        });
+        if (!settings.ok) throw new Error(t("workspaces.createFailed"));
+      }
+      return workspace;
     },
     onSuccess: async (workspace) => {
       await queryClient.invalidateQueries({ queryKey: ["me"] });
@@ -60,7 +73,10 @@ export function WorkspacesPage() {
 
   return (
     <Stack gap="lg" maw={640} mx="auto">
-      <Title order={2}>{t("workspaces.title")}</Title>
+      <Group justify="space-between">
+        <Title order={2}>{t("workspaces.title")}</Title>
+        <YnabImport />
+      </Group>
       {me.isError && <Alert color="red">{t("workspaces.loadFailed")}</Alert>}
       {me.data?.workspaces.length === 0 && <Text c="dimmed">{t("workspaces.empty")}</Text>}
       {me.data?.workspaces.map((workspace) => (
@@ -88,14 +104,30 @@ export function WorkspacesPage() {
         <form onSubmit={submit}>
           <Stack gap="sm">
             <Title order={4}>{t("workspaces.createTitle")}</Title>
-            <TextInput
-              label={t("workspaces.name")}
-              placeholder={t("workspaces.namePlaceholder")}
-              required
-              maxLength={MAX_WORKSPACE_NAME_LENGTH}
-              value={name}
-              onChange={(e) => setName(e.currentTarget.value)}
-            />
+            <Group align="flex-end" grow>
+              <TextInput
+                label={t("workspaces.name")}
+                placeholder={t("workspaces.namePlaceholder")}
+                required
+                maxLength={MAX_WORKSPACE_NAME_LENGTH}
+                value={name}
+                onChange={(e) => setName(e.currentTarget.value)}
+              />
+              <TextInput
+                label={t("workspaces.currency")}
+                list="currencies"
+                maxLength={3}
+                minLength={3}
+                required
+                value={currency}
+                onChange={(e) => setCurrency(e.currentTarget.value.toUpperCase())}
+              />
+              <datalist id="currencies">
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </Group>
             {create.isError && (
               <Alert color="red" icon={<IconAlertTriangle size={16} />}>
                 {create.error.message}
@@ -128,22 +160,6 @@ export function WorkspaceLayout() {
         <Outlet />
       </Box>
     </Flex>
-  );
-}
-
-/**
- * The workspace's start page. Placeholder: an app puts its main screen here (and its other
- * screens as further routes under `/workspaces/$workspaceId`, linked from `WorkspaceNav`).
- */
-export function WorkspaceOverviewPage() {
-  const { t } = useTranslation();
-  const workspace = useCurrentWorkspace();
-  if (!workspace) return null;
-  return (
-    <Stack gap="md">
-      <Title order={2}>{workspace.name}</Title>
-      <Text c="dimmed">{t("workspace.placeholder")}</Text>
-    </Stack>
   );
 }
 

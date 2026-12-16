@@ -83,7 +83,7 @@ export function BankDetails({
   const { t } = useTranslation();
   const [opened, setOpened] = useState(false);
   const query = useQuery({
-    queryKey: ["budgets", workspaceId, "bank-details", transactionId],
+    queryKey: ["workspaces", workspaceId, "bank-details", transactionId],
     enabled: opened,
     staleTime: 5 * 60_000,
     queryFn: async () => {

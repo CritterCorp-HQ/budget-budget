@@ -12,7 +12,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 vi.mock("../workspaces.tsx", () => ({
   useWorkspaceId: () => "b1",
-  useCurrentBudget: () => ({ id: "b1", role: "owner" }),
+  useCurrentWorkspace: () => ({ id: "b1", role: "owner" }),
 }));
 
 const respond = (status: number, body: unknown) =>

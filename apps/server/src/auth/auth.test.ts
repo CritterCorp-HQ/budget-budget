@@ -84,9 +84,9 @@ describe("sign-up after the first user", () => {
     const client = setup();
     const owner = client();
     await owner.signUp("owner@example.com");
-    const budget = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
     const invite = await json<{ url: string }>(
-      await owner.post(`/workspaces/${budget.id}/invitations`, { role: "viewer" }),
+      await owner.post(`/workspaces/${workspace.id}/invitations`, { role: "viewer" }),
     );
     const token = invite.url.split("/").pop();
 
@@ -106,7 +106,7 @@ describe("sign-up after the first user", () => {
       workspaces: { id: string; role: string }[];
     }>(await guest.get("/me"));
     expect(me.user.instanceRole).toBe("member");
-    expect(me.workspaces).toMatchObject([{ id: budget.id, role: "viewer" }]);
+    expect(me.workspaces).toMatchObject([{ id: workspace.id, role: "viewer" }]);
 
     // The token is used up.
     expect((await client().get(`/invitations/${token}`)).status).toBe(404);
@@ -122,19 +122,19 @@ describe("sign-up after the first user", () => {
     const client = setup();
     const owner = client();
     await owner.signUp("owner@example.com");
-    const budget = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
     const body = { name: "G", email: "gerd@example.com", password: "correct horse battery" };
 
     expect((await client().post("/invitations/nope/sign-up", body)).status).toBe(404);
 
     const forOther = await json<{ url: string }>(
-      await owner.post(`/workspaces/${budget.id}/invitations`, { email: "someone@example.com" }),
+      await owner.post(`/workspaces/${workspace.id}/invitations`, { email: "someone@example.com" }),
     );
     const otherToken = forOther.url.split("/").pop();
     expect((await client().post(`/invitations/${otherToken}/sign-up`, body)).status).toBe(403);
 
     const expired = await json<{ url: string; id: string }>(
-      await owner.post(`/workspaces/${budget.id}/invitations`, {}),
+      await owner.post(`/workspaces/${workspace.id}/invitations`, {}),
     );
     await database.client.exec("update invitations set expires_at = now() - interval '1 second'");
     const expiredToken = expired.url.split("/").pop();
@@ -144,7 +144,7 @@ describe("sign-up after the first user", () => {
     expect(n).toBe(1);
   });
 
-  it("lets an existing user join a budget with a link", async () => {
+  it("lets an existing user join a workspace with a link", async () => {
     const client = setup();
     const owner = client();
     await owner.signUp("owner@example.com");
@@ -284,7 +284,7 @@ describe("sign-in rate limit", () => {
         peer: "203.0.113.10",
         headers: {
           "x-forwarded-for": `198.51.100.${i}`,
-          "x-budget-budget-client-ip": `192.0.2.${i}`,
+          "x-budget-workspace-client-ip": `192.0.2.${i}`,
         },
       });
     expect(await signIns([1, 2, 3, 4].map(spoofed))).toEqual([401, 401, 401, 429]);

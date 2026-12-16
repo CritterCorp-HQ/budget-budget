@@ -29,7 +29,8 @@ export function InvitePage() {
 
   const joined = async (workspaceId: string | null) => {
     await refreshSession();
-    if (workspaceId) await router.navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } });
+    if (workspaceId)
+      await router.navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } });
     else await router.navigate({ to: "/" });
   };
 
@@ -57,7 +58,7 @@ export function InvitePage() {
       <Title order={2}>
         {t("invite.summary", {
           inviter: info.inviterName,
-          budget: info.budgetName,
+          workspace: info.workspaceName,
           role: t(`roles.${info.role}`),
         })}
       </Title>

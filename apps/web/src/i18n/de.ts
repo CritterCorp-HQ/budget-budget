@@ -116,9 +116,9 @@ export const de = {
   },
   shell: {
     navigation: "Navigation",
-    budget: "Budget",
-    newBudget: "Neues Budget …",
-    allBudgets: "Alle Budgets",
+    workspace: "Budget",
+    newWorkspace: "Neues Budget …",
+    allWorkspaces: "Alle Budgets",
     account: "Konto & Sicherheit",
     logout: "Abmelden",
     loggedInAs: "Angemeldet als {{name}}",
@@ -372,7 +372,7 @@ export const de = {
       create: "Token anlegen",
       name: "Name",
       namePlaceholder: "z. B. Claude Code",
-      budgets: "Budgets",
+      workspaces: "Budgets",
       scope: "Zugriff",
       scopeRead: "Nur lesen",
       scopeWrite: "Lesen und schreiben",
@@ -399,7 +399,7 @@ export const de = {
       revoke: "Widerrufen",
       revokeConfirm:
         "Das Token „{{name}}“ wirklich widerrufen? Clients, die es benutzen, verlieren sofort den Zugriff.",
-      noBudgets: "Du bist in keinem Budget Mitglied.",
+      noWorkspaces: "Du bist in keinem Budget Mitglied.",
       failed: "Das hat nicht geklappt. Bitte versuche es noch einmal.",
     },
     twoFactor: {
@@ -452,8 +452,8 @@ export const de = {
     created: "Erstellt",
     lastActive: "Zuletzt aktiv",
     never: "nie",
-    budgets: "Budgets",
-    noBudgets: "keine",
+    workspaces: "Budgets",
+    noWorkspaces: "keine",
     status: "Status",
     active: "Aktiv",
     disabled: "Deaktiviert",
@@ -473,24 +473,24 @@ export const de = {
       "Das Konto, alle Sitzungen und die Mitgliedschaften von {{name}} werden gelöscht. Das lässt sich nicht rückgängig machen. Die Budgets anderer bleiben bestehen.",
     deleteBlocked:
       "{{name}} ist der einzige Besitzer von Budgets, die auch andere nutzen. Solange kein anderes Mitglied zum Besitzer gemacht wurde, lässt sich das Konto nicht löschen. Das muss {{name}} selbst in den Mitgliedern des Budgets tun (ein deaktiviertes Konto dafür zuerst wieder aktivieren). Bis dahin kannst du das Konto nur deaktivieren. Betroffene Budgets:",
-    deleteOwnBudgets:
+    deleteOwnWorkspaces:
       "{{name}} ist das einzige Mitglied dieser Budgets. Sie werden mit dem Konto unwiderruflich gelöscht:",
-    deleteOwnBudgetsConfirm: "Ja, diese Budgets mit löschen",
+    deleteOwnWorkspacesConfirm: "Ja, diese Budgets mit löschen",
     membersCount_one: "{{count}} Mitglied",
     membersCount_other: "{{count}} Mitglieder",
     errors: {
       instance_owner: "Der Instanzbesitzer kann nicht deaktiviert oder gelöscht werden.",
       not_found: "Dieses Konto gibt es nicht mehr.",
-      owns_shared_budgets:
+      owns_shared_workspaces:
         "Das Konto ist letzter Besitzer eines gemeinsamen Budgets und kann nicht gelöscht werden.",
-      owns_budgets: "Das Konto besitzt noch Budgets. Bitte bestätige, dass sie gelöscht werden.",
+      owns_workspaces: "Das Konto besitzt noch Budgets. Bitte bestätige, dass sie gelöscht werden.",
     },
   },
   invite: {
     invalidTitle: "Einladung ungültig",
     invalidBody:
       "Dieser Link ist abgelaufen oder wurde schon benutzt. Bitte lass dir einen neuen schicken.",
-    summary: "{{inviter}} lädt dich in das Budget „{{budget}}“ ein, als {{role}}.",
+    summary: "{{inviter}} lädt dich in das Budget „{{workspace}}“ ein, als {{role}}.",
     onlyForEmail: "Die Einladung gilt nur für {{email}}.",
     join: "Beitreten",
     createAccount: "Konto erstellen und beitreten",
@@ -501,7 +501,7 @@ export const de = {
     otherAccount: "Mit einem anderen Konto fortfahren",
     mismatch: "Diese Einladung ist für eine andere E-Mail-Adresse bestimmt.",
   },
-  budgets: {
+  workspaces: {
     title: "Budgets",
     empty: "Du hast noch kein Budget. Lege dein erstes an.",
     createTitle: "Neues Budget",
@@ -667,7 +667,7 @@ export const de = {
       generic: "Das hat nicht geklappt.",
     },
   },
-  budget: {
+  workspace: {
     manage: "Verwalten",
     overview: "Budget",
     bank: "Bankimport",

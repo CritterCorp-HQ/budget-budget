@@ -1,11 +1,13 @@
 /** Runway ("Puffer"): how many days the available money lasts at the usual spending. */
+
 import { LineChart } from "@mantine/charts";
 import { Alert, Group, MultiSelect, Paper, Skeleton, Stack, Table, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCurrency } from "../../budget-settings.ts";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
 import { runwayQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
@@ -17,7 +19,7 @@ const NO_VALUE = "–";
 export function RunwayTab() {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  const currency = useCurrentBudget()?.currency ?? "EUR";
+  const currency = useCurrency();
   const { money, monthShort } = useChartFormat();
   const [selection, setSelection] = useState<Selection>(() => initialSelection("last12"));
   const [accountIds, setAccountIds] = useState<string[]>([]);

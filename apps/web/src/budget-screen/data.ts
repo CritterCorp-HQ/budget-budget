@@ -18,7 +18,7 @@ export type CategoryGroup = CategoryList["groups"][number];
 
 export const READY_TO_ASSIGN = "ready_to_assign";
 
-const base = (workspaceId: string) => ["budgets", workspaceId] as const;
+const base = (workspaceId: string) => ["workspaces", workspaceId] as const;
 const categoriesKey = (workspaceId: string) => [...base(workspaceId), "categories"] as const;
 export const monthsKey = (workspaceId: string) => [...base(workspaceId), "months"] as const;
 export const monthKey = (workspaceId: string, month: MonthKey) =>

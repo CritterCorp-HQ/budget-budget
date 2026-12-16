@@ -53,11 +53,14 @@ export async function sendEntry(entry: QueuedEntry): Promise<SendResult> {
     // Tags have their own endpoint; setting them again after a repeated attempt changes nothing.
     const tagIds = entry.input.tagIds ?? [];
     if (tagIds.length > 0) {
-      const tagged = await fetch(`/api/workspaces/${entry.workspaceId}/transactions/${entry.id}/tags`, {
-        method: "PUT",
-        headers: json,
-        body: JSON.stringify({ tagIds }),
-      });
+      const tagged = await fetch(
+        `/api/workspaces/${entry.workspaceId}/transactions/${entry.id}/tags`,
+        {
+          method: "PUT",
+          headers: json,
+          body: JSON.stringify({ tagIds }),
+        },
+      );
       return (await judge(tagged)) ?? { kind: "ok" };
     }
     return { kind: "ok" };

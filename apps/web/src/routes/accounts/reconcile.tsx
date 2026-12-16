@@ -30,7 +30,7 @@ function useReconcile(workspaceId: string) {
       }
       return res.json();
     },
-    onSettled: () => client.invalidateQueries({ queryKey: ["budgets", workspaceId] }),
+    onSettled: () => client.invalidateQueries({ queryKey: ["workspaces", workspaceId] }),
   });
 }
 

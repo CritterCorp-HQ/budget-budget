@@ -200,7 +200,12 @@ export function RuleDialog({
       size="lg"
     >
       {savedId ? (
-        <ApplyPanel workspaceId={workspaceId} currency={currency} ruleId={savedId} onClose={onClose} />
+        <ApplyPanel
+          workspaceId={workspaceId}
+          currency={currency}
+          ruleId={savedId}
+          onClose={onClose}
+        />
       ) : (
         <form onSubmit={submit}>
           <Stack>

@@ -31,7 +31,7 @@ export class LoanApiError extends Error {
 
 /** Marked with the budget so that every change of the budget's data refreshes it. */
 const loanKey = (workspaceId: string, accountId: string) =>
-  ["budgets", workspaceId, "loan", accountId] as const;
+  ["workspaces", workspaceId, "loan", accountId] as const;
 
 export const loanQuery = (workspaceId: string, accountId: string) =>
   queryOptions({

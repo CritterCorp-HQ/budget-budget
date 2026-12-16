@@ -22,7 +22,7 @@ import { type FormEvent, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
-import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { bankCredentialsQuery, useBankCredentials } from "./queries.ts";
 
 const ENABLE_BANKING = "https://enablebanking.com";
@@ -43,7 +43,7 @@ class SaveError extends Error {
 export function CredentialsSection() {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  const budget = useCurrentBudget();
+  const budget = useCurrentWorkspace();
   const credentials = useBankCredentials(workspaceId);
 
   if (credentials.isPending) return <Loader size="sm" />;
@@ -79,7 +79,11 @@ function OwnerView({
   const [wizard, setWizard] = useState(false);
   if (current && !wizard) {
     return (
-      <ConfiguredCard workspaceId={workspaceId} current={current} onReplace={() => setWizard(true)} />
+      <ConfiguredCard
+        workspaceId={workspaceId}
+        current={current}
+        onReplace={() => setWizard(true)}
+      />
     );
   }
   return (
@@ -110,7 +114,9 @@ function ConfiguredCard({
 
   const remove = useMutation({
     mutationFn: async () => {
-      const res = await api.workspaces[":workspaceId"].bank.credentials.$delete({ param: { workspaceId } });
+      const res = await api.workspaces[":workspaceId"].bank.credentials.$delete({
+        param: { workspaceId },
+      });
       if (res.status === 409) throw new SaveError("has_connections");
       if (!res.ok) throw new SaveError("failed");
     },

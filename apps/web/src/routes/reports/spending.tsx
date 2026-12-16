@@ -1,4 +1,5 @@
 /** Spending report: donut by group (drill-down to categories), stacked bars per month, table. */
+
 import { averagePerMonth, categoryLabel, shareBasisPoints } from "@budget-budget/core";
 import { BarChart, DonutChart } from "@mantine/charts";
 import {
@@ -19,8 +20,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { categoriesQuery } from "../../budget-screen/data.ts";
+import { useCurrency } from "../../budget-settings.ts";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { colorAt, NONE_COLOR, useChartFormat } from "./chart-format.ts";
 import { type SpendingReport, spendingQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
@@ -93,7 +95,7 @@ function groupRows(report: SpendingReport, uncategorizedLabel: string) {
 export function SpendingTab() {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  const currency = useCurrentBudget()?.currency ?? "EUR";
+  const currency = useCurrency();
   const { money, percent, monthShort } = useChartFormat();
   const [selection, setSelection] = useState<Selection>(() => initialSelection("default"));
   const [accountIds, setAccountIds] = useState<string[]>([]);

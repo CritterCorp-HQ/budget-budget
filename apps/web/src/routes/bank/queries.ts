@@ -8,21 +8,24 @@ export type BankCredentialsState = InferResponseType<
   200
 >;
 
-export const bankRoot = (workspaceId: string) => ["budgets", workspaceId, "bank"] as const;
+export const bankRoot = (workspaceId: string) => ["workspaces", workspaceId, "bank"] as const;
 
 /** Whether the budget has an Enable Banking application (`credentials` is null if not) and our redirect URL. */
 export const bankCredentialsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...bankRoot(workspaceId), "credentials"],
     queryFn: async (): Promise<BankCredentialsState> => {
-      const res = await api.workspaces[":workspaceId"].bank.credentials.$get({ param: { workspaceId } });
+      const res = await api.workspaces[":workspaceId"].bank.credentials.$get({
+        param: { workspaceId },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
     staleTime: 30_000,
   });
 
-export const useBankCredentials = (workspaceId: string) => useQuery(bankCredentialsQuery(workspaceId));
+export const useBankCredentials = (workspaceId: string) =>
+  useQuery(bankCredentialsQuery(workspaceId));
 
 export type BankConnections = InferResponseType<
   (typeof api.workspaces)[":workspaceId"]["bank"]["connections"]["$get"],
@@ -35,7 +38,9 @@ export const bankConnectionsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...bankRoot(workspaceId), "connections"],
     queryFn: async (): Promise<BankConnections> => {
-      const res = await api.workspaces[":workspaceId"].bank.connections.$get({ param: { workspaceId } });
+      const res = await api.workspaces[":workspaceId"].bank.connections.$get({
+        param: { workspaceId },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
@@ -49,7 +54,9 @@ export const bankAttentionQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...bankRoot(workspaceId), "attention"],
     queryFn: async () => {
-      const res = await api.workspaces[":workspaceId"].bank.attention.$get({ param: { workspaceId } });
+      const res = await api.workspaces[":workspaceId"].bank.attention.$get({
+        param: { workspaceId },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },

@@ -11,7 +11,7 @@ import type { authMiddleware, SessionEnv } from "./middleware.ts";
 import { listSessions, revokeOtherSessions, revokeSession } from "./sessions.ts";
 import { deleteUser, disableUser, enableUser, listUsers } from "./user-admin.ts";
 
-const deleteQuery = z.object({ deleteOwnBudgets: z.enum(["true", "false"]).optional() });
+const deleteQuery = z.object({ deleteOwnWorkspaces: z.enum(["true", "false"]).optional() });
 
 /** Everything is scoped to `c.get("user")`: there is no user id in the URL. */
 export function sessionRoutes({
@@ -69,7 +69,7 @@ export function apiTokenRoutes({
         workspaceIds: input.workspaceIds,
         expiresAt,
       });
-      // Same answer for a budget that doesn't exist and one the user isn't a member of.
+      // Same answer for a workspace that doesn't exist and one the user isn't a member of.
       if (result.status === "not_a_member") return c.json({ error: "not_found" as const }, 404);
       // The plain token is in this response only; it can't be shown again.
       return c.json({ token: result.token, ...result.summary }, 201);
@@ -97,25 +97,25 @@ export function userAdminRoutes({ db }: { db: Database }) {
         if (result === "not_found") return c.json({ error: "not_found" as const }, 404);
         return c.body(null, 204);
       })
-      // `?deleteOwnBudgets=true` confirms that workspaces only this user belongs to are deleted too.
+      // `?deleteOwnWorkspaces=true` confirms that workspaces only this user belongs to are deleted too.
       .delete("/:id", queryParams(deleteQuery), async (c) => {
         const result = await deleteUser(db, c.req.param("id"), {
-          deleteOwnBudgets: c.req.valid("query").deleteOwnBudgets === "true",
+          deleteOwnWorkspaces: c.req.valid("query").deleteOwnWorkspaces === "true",
         });
         switch (result.status) {
           case "ok":
-            return c.json({ deletedBudgets: result.deletedBudgets });
+            return c.json({ deletedWorkspaces: result.deletedWorkspaces });
           case "not_found":
             return c.json({ error: "not_found" as const }, 404);
           case "instance_owner":
             return c.json({ error: "instance_owner" as const }, 409);
-          case "owns_shared_budgets":
+          case "owns_shared_workspaces":
             return c.json(
-              { error: "owns_shared_budgets" as const, workspaces: result.workspaces },
+              { error: "owns_shared_workspaces" as const, workspaces: result.workspaces },
               409,
             );
-          case "owns_budgets":
-            return c.json({ error: "owns_budgets" as const, workspaces: result.workspaces }, 409);
+          case "owns_workspaces":
+            return c.json({ error: "owns_workspaces" as const, workspaces: result.workspaces }, 409);
         }
       })
   );

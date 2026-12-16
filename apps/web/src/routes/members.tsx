@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
-import { useWorkspaceId, useCurrentBudget } from "./workspaces.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "./workspaces.tsx";
 
 type Role = "owner" | "editor" | "viewer";
 const ROLES: Role[] = ["owner", "editor", "viewer"];
@@ -30,15 +30,15 @@ const INVITATION_DAYS = 7;
 export function MembersPage() {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  const budget = useCurrentBudget();
+  const workspace = useCurrentWorkspace();
   const me = useQuery(meQuery);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const isOwner = budget?.role === "owner";
+  const isOwner = workspace?.role === "owner";
   const myId = me.data?.user.id;
 
   const members = useQuery({
-    queryKey: ["budgets", workspaceId, "members"],
+    queryKey: ["workspaces", workspaceId, "members"],
     queryFn: async () => {
       const res = await api.workspaces[":workspaceId"].members.$get({ param: { workspaceId } });
       if (!res.ok) throw new Error(t("members.failed"));
@@ -46,7 +46,7 @@ export function MembersPage() {
     },
   });
   const refreshMembers = () =>
-    queryClient.invalidateQueries({ queryKey: ["budgets", workspaceId, "members"] });
+    queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "members"] });
 
   const changeRole = useMutation({
     mutationFn: async ({ userId, role }: { userId: string; role: Role }) => {
@@ -165,7 +165,7 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
   const [role, setRole] = useState<Role>("editor");
   const [email, setEmail] = useState("");
 
-  const key = ["budgets", workspaceId, "invitations"];
+  const key = ["workspaces", workspaceId, "invitations"];
   const pending = useQuery({
     queryKey: key,
     queryFn: async () => {

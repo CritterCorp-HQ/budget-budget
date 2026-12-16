@@ -58,7 +58,7 @@ async function world() {
     expect(res.status).toBe(201);
     return person;
   };
-  /** A signed-in user without any budget (a second one, invited to a throw-away budget). */
+  /** A signed-in user without any workspace (a second one, invited to a throw-away workspace). */
   const stranger = async (email: string) => {
     const { id } = await json<{ id: string }>(
       await olga.post("/workspaces", { name: "Other", currency: "EUR" }),
@@ -86,7 +86,7 @@ describe("creating and listing tokens", () => {
     expect(listed[0]?.workspaces).toEqual([{ id: household, name: "Household" }]);
   });
 
-  it("refuses a budget the user is not a member of, and tokens without workspaces", async () => {
+  it("refuses a workspace the user is not a member of, and tokens without workspaces", async () => {
     const { stranger, olga, household } = await world();
     const sam = await stranger("sam@example.com");
     expect(
@@ -128,7 +128,7 @@ describe("authenticating with a token", () => {
     expect(list.map((b) => b.id)).toEqual([household]);
     expect((await as(token, "GET", `/workspaces/${household}`)).status).toBe(200);
     expect((await as(token, "GET", `/workspaces/${household}/categories`)).status).toBe(200);
-    // A budget of the user that the token doesn't list is as good as nonexistent.
+    // A workspace of the user that the token doesn't list is as good as nonexistent.
     expect((await as(token, "GET", `/workspaces/${club}`)).status).toBe(404);
     expect((await as(token, "GET", `/workspaces/${club}/categories`)).status).toBe(404);
   });
@@ -190,7 +190,7 @@ describe("authenticating with a token", () => {
     ).toBe(403);
   });
 
-  it("stops working when the budget membership ends or the account is disabled", async () => {
+  it("stops working when the workspace membership ends or the account is disabled", async () => {
     const { household, club, create, as } = await world();
     const { token } = await create({ workspaceIds: [household, club] });
     expect((await as(token, "GET", `/workspaces/${club}`)).status).toBe(200);

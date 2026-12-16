@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 
 const runsKey = (workspaceId: string, connectionId: string) =>
-  ["budgets", workspaceId, "bank", "runs", connectionId] as const;
+  ["workspaces", workspaceId, "bank", "runs", connectionId] as const;
 
 async function fetchRuns(workspaceId: string, connectionId: string) {
   const res = await api.workspaces[":workspaceId"].bank.connections[":connectionId"].runs.$get({
@@ -146,7 +146,7 @@ export function useSyncNow(workspaceId: string, connectionId: string) {
         message: error.message === "409" ? t("bankSync.cannotSync") : t("bankSync.failed"),
       }),
     // A sync touches transactions, balances, the budget month and the connection itself.
-    onSettled: () => client.invalidateQueries({ queryKey: ["budgets", workspaceId] }),
+    onSettled: () => client.invalidateQueries({ queryKey: ["workspaces", workspaceId] }),
   });
   return sync;
 }

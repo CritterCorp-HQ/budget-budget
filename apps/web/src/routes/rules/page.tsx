@@ -1,4 +1,5 @@
 /** Payee and category rules for imported transactions (docs/domain/data-model.md#rules). */
+
 import { categoryLabel } from "@budget-budget/core";
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -20,9 +21,10 @@ import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AmountInput } from "../../amount-input.tsx";
+import { useCurrency } from "../../budget-settings.ts";
 import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../../dnd.tsx";
 import { useFormat } from "../../i18n/format.ts";
-import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { ApplyPanel } from "./apply-panel.tsx";
 import { type RuleRow, rulesQuery, useRuleMutations } from "./queries.ts";
 import { RuleDialog } from "./rule-dialog.tsx";
@@ -30,8 +32,8 @@ import { RuleDialog } from "./rule-dialog.tsx";
 export function RulesPage() {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  const budget = useCurrentBudget();
-  const currency = budget?.currency ?? "EUR";
+  const budget = useCurrentWorkspace();
+  const currency = useCurrency();
   const canEdit = budget?.role !== "viewer";
   const rules = useQuery(rulesQuery(workspaceId));
   const mutations = useRuleMutations(workspaceId);

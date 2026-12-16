@@ -33,7 +33,7 @@ export class InvestmentApiError extends Error {
 
 /** Marked with the budget so that every change of the budget's data refreshes it. */
 const investmentKey = (workspaceId: string, accountId: string) =>
-  ["budgets", workspaceId, "investment", accountId] as const;
+  ["workspaces", workspaceId, "investment", accountId] as const;
 
 export const investmentQuery = (workspaceId: string, accountId: string) =>
   queryOptions({

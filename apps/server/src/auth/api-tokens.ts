@@ -27,7 +27,7 @@ export const hashApiToken = (token: string) => createHash("sha256").update(token
 export interface ApiTokenContext {
   id: string;
   scope: TokenScope;
-  /** Budgets the token lists; the user's membership and role still apply on top. */
+  /** Workspaces the token lists; the user's membership and role still apply on top. */
   workspaceIds: string[];
 }
 

@@ -49,13 +49,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCurrency } from "../budget-settings.ts";
 import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../dnd.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { useOnline } from "../offline/network.ts";
 import { OfflineNotice } from "../offline/status.tsx";
 import { toReviewCountQuery } from "../routes/accounts/queries.ts";
 import { BankAttentionBanner } from "../routes/bank/attention-banner.tsx";
-import { useWorkspaceId, useCurrentBudget } from "../routes/workspaces.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../routes/workspaces.tsx";
 import { AssignDialog } from "./assign-dialog.tsx";
 import { AssignedInput } from "./assigned-input.tsx";
 import {
@@ -139,7 +140,7 @@ export function BudgetOverviewPage() {
   const { t, i18n } = useTranslation();
   const format = useFormat();
   const workspaceId = useWorkspaceId();
-  const budget = useCurrentBudget();
+  const budget = useCurrentWorkspace();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { month?: string; filter?: string };
   const today = currentMonth();
@@ -182,7 +183,7 @@ export function BudgetOverviewPage() {
   const [deletingGroup, setDeletingGroup] = useState<{ id: string; name: string } | null>(null);
 
   if (!budget) return null;
-  const currency = budget.currency;
+  const currency = useCurrency();
   const canEdit = budget.role !== "viewer";
   const money = (amount: number) => format.money(amount, currency);
   const list = categories.data;

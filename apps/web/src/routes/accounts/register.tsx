@@ -39,6 +39,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { currentMonth, monthQuery } from "../../budget-screen/data.ts";
+import { useCurrency } from "../../budget-settings.ts";
 import { useFormat } from "../../i18n/format.ts";
 import { useEnterTransaction, usePendingEntries } from "../../offline/hooks.ts";
 import { useOnline } from "../../offline/network.ts";
@@ -46,13 +47,13 @@ import { PendingRows } from "../../offline/pending-rows.tsx";
 import { OfflineNotice } from "../../offline/status.tsx";
 import { useSyncNow } from "../bank/import-history.tsx";
 import { useBankConnections } from "../bank/queries.ts";
-import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
 import { RuleFromTransaction } from "../rules/from-transaction.tsx";
 import { useScheduleControls } from "../scheduled/controls.tsx";
 import { useScheduledMutations } from "../scheduled/queries.ts";
 import { ScheduledLine, useUpcoming } from "../scheduled/upcoming.tsx";
 import { parseTagsParam, tagsParam } from "../tags/filter.ts";
 import { RowTags, TagFilter } from "../tags/tag-ui.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { AccountDialog } from "./account-dialog.tsx";
 import { BankDetails } from "./bank-details.tsx";
 import { InvestmentSections } from "./investment/investment-screen.tsx";
@@ -81,10 +82,10 @@ export function RegisterPage() {
   const { t } = useTranslation();
   const { money, calendarDate, dateTime } = useFormat();
   const workspaceId = useWorkspaceId();
-  const budget = useCurrentBudget();
+  const budget = useCurrentWorkspace();
   const { accountId } = useParams({ strict: false }) as { accountId?: string };
   const canEdit = budget?.role !== "viewer";
-  const currency = budget?.currency ?? "EUR";
+  const currency = useCurrency();
   const wide = useMediaQuery("(min-width: 62em)");
 
   const [search, setSearch] = useState("");
@@ -396,7 +397,9 @@ export function RegisterPage() {
                 {t("reconcile.action")}
               </Button>
             )}
-            {account && <AccountMenu workspaceId={workspaceId} account={account} currency={currency} />}
+            {account && (
+              <AccountMenu workspaceId={workspaceId} account={account} currency={currency} />
+            )}
           </Group>
         )}
       </Group>
@@ -412,7 +415,12 @@ export function RegisterPage() {
       )}
 
       {account && isLoan && (
-        <LoanSections workspaceId={workspaceId} account={account} currency={currency} canEdit={canEdit} />
+        <LoanSections
+          workspaceId={workspaceId}
+          account={account}
+          currency={currency}
+          canEdit={canEdit}
+        />
       )}
       {account && isInvestment && (
         <InvestmentSections
@@ -1072,7 +1080,11 @@ function AccountMenu({
                   onClick={() =>
                     run(
                       () => mutations.remove.mutateAsync(account.id),
-                      () => navigate({ to: "/workspaces/$workspaceId/accounts", params: { workspaceId } }),
+                      () =>
+                        navigate({
+                          to: "/workspaces/$workspaceId/accounts",
+                          params: { workspaceId },
+                        }),
                     )
                   }
                 >

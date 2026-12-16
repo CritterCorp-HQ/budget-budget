@@ -51,8 +51,6 @@ import { AccountPage } from "./routes/account.tsx";
 import { RegisterPage } from "./routes/accounts/register.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
 import { BankImportPage } from "./routes/bank/page.tsx";
-import { BudgetNav } from "./routes/budget-nav.tsx";
-import { BudgetLayout, BudgetSettingsPage, BudgetsPage } from "./routes/workspaces.tsx";
 import { InvitePage } from "./routes/invite.tsx";
 import { MembersPage } from "./routes/members.tsx";
 import { ReportsPage } from "./routes/reports/page.tsx";
@@ -63,9 +61,11 @@ import { fetchSystem, systemQueryKey, updateAvailable } from "./routes/system-qu
 import { parseTagsParam, tagsParam } from "./routes/tags/filter.ts";
 import { TagsPage } from "./routes/tags/page.tsx";
 import { UsersPage } from "./routes/users.tsx";
+import { WorkspaceNav } from "./routes/workspace-nav.tsx";
+import { WorkspaceLayout, WorkspaceSettingsPage, WorkspacesPage } from "./routes/workspaces.tsx";
 import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
 
-const LAST_BUDGET_KEY = "bb.lastBudget";
+const LAST_WORKSPACE_KEY = "bb.lastWorkspace";
 
 /** Whether an update is available (the updater checks hourly); only the owner may ask. */
 function useUpdateAvailable(enabled: boolean) {
@@ -80,16 +80,16 @@ function useUpdateAvailable(enabled: boolean) {
   return updateAvailable(system.data);
 }
 
-function readLastBudget(): string | null {
+function readLastWorkspace(): string | null {
   try {
-    return localStorage.getItem(LAST_BUDGET_KEY);
+    return localStorage.getItem(LAST_WORKSPACE_KEY);
   } catch {
     return null;
   }
 }
-function rememberBudget(id: string) {
+function rememberWorkspace(id: string) {
   try {
-    localStorage.setItem(LAST_BUDGET_KEY, id);
+    localStorage.setItem(LAST_WORKSPACE_KEY, id);
   } catch {
     // Not essential: the budget list is always one click away.
   }
@@ -173,10 +173,11 @@ function AppLayout() {
   const me = useQuery(meQuery);
   const { workspaceId } = useParams({ strict: false }) as { workspaceId?: string };
   const user = me.data?.user;
-  const budgets = me.data?.budgets ?? [];
+  const workspaces = me.data?.workspaces ?? [];
+  const singlePerson = me.data?.singlePerson ?? false;
   const isOwner = user?.instanceRole === "owner";
   const available = useUpdateAvailable(isOwner);
-  const currentBudget = budgets.find((b) => b.id === workspaceId);
+  const currentWorkspace = workspaces.find((b) => b.id === workspaceId);
   // Entries made offline are sent from here (ADR 0030); signing out warns about unsent ones.
   const userId = useUserId();
   useOfflineSync(userId);
@@ -195,7 +196,7 @@ function AppLayout() {
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
-            {currentBudget && (
+            {currentWorkspace && (
               <Burger
                 opened={navOpened}
                 onClick={nav.toggle}
@@ -228,45 +229,52 @@ function AppLayout() {
                 </Menu.Target>
                 <Menu.Dropdown>
                   <Menu.Label>{t("shell.loggedInAs", { name: user.name })}</Menu.Label>
-                  <Menu.Sub>
-                    <Menu.Sub.Target>
-                      <Menu.Sub.Item
-                        leftSection={<IconWallet size={14} />}
-                        rightSection={<IconChevronRight size={14} />}
-                      >
-                        {t("shell.budget")}
-                      </Menu.Sub.Item>
-                    </Menu.Sub.Target>
-                    <Menu.Sub.Dropdown>
-                      {budgets.map((b) => (
-                        <Menu.Item
-                          key={b.id}
-                          rightSection={b.id === workspaceId ? <IconCheck size={14} /> : null}
-                          onClick={() =>
-                            navigate({ to: "/workspaces/$workspaceId", params: { workspaceId: b.id } })
-                          }
+                  {!singlePerson && (
+                    <Menu.Sub>
+                      <Menu.Sub.Target>
+                        <Menu.Sub.Item
+                          leftSection={<IconWallet size={14} />}
+                          rightSection={<IconChevronRight size={14} />}
                         >
-                          {b.name}
+                          {t("shell.workspace")}
+                        </Menu.Sub.Item>
+                      </Menu.Sub.Target>
+                      <Menu.Sub.Dropdown>
+                        {workspaces.map((b) => (
+                          <Menu.Item
+                            key={b.id}
+                            rightSection={b.id === workspaceId ? <IconCheck size={14} /> : null}
+                            onClick={() =>
+                              navigate({
+                                to: "/workspaces/$workspaceId",
+                                params: { workspaceId: b.id },
+                              })
+                            }
+                          >
+                            {b.name}
+                          </Menu.Item>
+                        ))}
+                        {workspaces.length > 0 && <Menu.Divider />}
+                        <Menu.Item
+                          leftSection={<IconPlus size={14} />}
+                          onClick={() => navigate({ to: "/workspaces" })}
+                        >
+                          {t("shell.newWorkspace")}
                         </Menu.Item>
-                      ))}
-                      {budgets.length > 0 && <Menu.Divider />}
-                      <Menu.Item
-                        leftSection={<IconPlus size={14} />}
-                        onClick={() => navigate({ to: "/workspaces" })}
-                      >
-                        {t("shell.newBudget")}
-                      </Menu.Item>
-                    </Menu.Sub.Dropdown>
-                  </Menu.Sub>
+                      </Menu.Sub.Dropdown>
+                    </Menu.Sub>
+                  )}
                   <LanguageSubMenu />
                   <Menu.Divider />
-                  <Menu.Item
-                    component={Link}
-                    to="/workspaces"
-                    leftSection={<IconLayoutList size={14} />}
-                  >
-                    {t("shell.allBudgets")}
-                  </Menu.Item>
+                  {!singlePerson && (
+                    <Menu.Item
+                      component={Link}
+                      to="/workspaces"
+                      leftSection={<IconLayoutList size={14} />}
+                    >
+                      {t("shell.allWorkspaces")}
+                    </Menu.Item>
+                  )}
                   <Menu.Item
                     component={Link}
                     to="/account"
@@ -274,7 +282,7 @@ function AppLayout() {
                   >
                     {t("shell.account")}
                   </Menu.Item>
-                  {isOwner && (
+                  {isOwner && !singlePerson && (
                     <Menu.Item
                       component={Link}
                       to="/admin/users"
@@ -309,8 +317,8 @@ function AppLayout() {
           </Group>
         </Group>
       </AppShell.Header>
-      {currentBudget && (
-        // Phones only; on wider screens the navigation is part of the page (see BudgetLayout).
+      {currentWorkspace && (
+        // Phones only; on wider screens the navigation is part of the page (see WorkspaceLayout).
         <Drawer
           opened={navOpened}
           onClose={nav.close}
@@ -327,12 +335,10 @@ function AppLayout() {
             header: { display: "none" },
           }}
         >
-          <BudgetNav
+          <WorkspaceNav
             alwaysOpenAccounts
-            workspaceId={currentBudget.id}
-            name={currentBudget.name}
-            currency={currentBudget.currency}
-            canEdit={currentBudget.role !== "viewer"}
+            workspaceId={currentWorkspace.id}
+            name={currentWorkspace.name}
           />
         </Drawer>
       )}
@@ -357,36 +363,47 @@ const appRoute = createRoute({
   component: AppLayout,
 });
 
-/** `/` goes to the last used budget, or the budget list. */
+/**
+ * `/` goes to the last used workspace, or the workspace list. In single-person mode the account's
+ * only workspace always exists (the server creates it with the first `/me`).
+ */
 const indexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
   beforeLoad: ({ context: { me } }) => {
-    const last = me.budgets.find((b) => b.id === readLastBudget()) ?? me.budgets[0];
+    const last = me.workspaces.find((b) => b.id === readLastWorkspace()) ?? me.workspaces[0];
     if (last) throw redirect({ to: "/workspaces/$workspaceId", params: { workspaceId: last.id } });
+    if (me.singlePerson) throw new Error("single-person mode: the account has no workspace");
     throw redirect({ to: "/workspaces" });
   },
 });
 
-const budgetsRoute = createRoute({
+/** Single-person mode: screens about sharing and choosing workspaces lead to the workspace. */
+const notInSinglePerson = ({ context: { me } }: { context: { me: { singlePerson: boolean } } }) => {
+  if (me.singlePerson) throw redirect({ to: "/" });
+};
+
+const workspacesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/workspaces",
-  component: BudgetsPage,
+  beforeLoad: notInSinglePerson,
+  component: WorkspacesPage,
 });
 
-const budgetRoute = createRoute({
+const workspaceRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/workspaces/$workspaceId",
   // Fresh membership data, so a budget that was just created, left or deleted is handled.
   beforeLoad: async ({ params }) => {
     const me = await queryClient.fetchQuery(meQuery);
-    if (!me?.budgets.some((b) => b.id === params.workspaceId)) throw redirect({ to: "/workspaces" });
-    rememberBudget(params.workspaceId);
+    if (!me?.workspaces.some((b) => b.id === params.workspaceId))
+      throw redirect({ to: "/workspaces" });
+    rememberWorkspace(params.workspaceId);
   },
-  component: BudgetLayout,
+  component: WorkspaceLayout,
 });
-const budgetOverviewRoute = createRoute({
-  getParentRoute: () => budgetRoute,
+const workspaceOverviewRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
   path: "/",
   validateSearch: (
     search: Record<string, unknown>,
@@ -397,44 +414,45 @@ const budgetOverviewRoute = createRoute({
   },
   component: BudgetOverviewPage,
 });
-const budgetSettingsRoute = createRoute({
-  getParentRoute: () => budgetRoute,
+const workspaceSettingsRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
   path: "/settings",
-  component: BudgetSettingsPage,
+  component: WorkspaceSettingsPage,
 });
 const membersRoute = createRoute({
-  getParentRoute: () => budgetRoute,
+  getParentRoute: () => workspaceRoute,
   path: "/members",
+  beforeLoad: notInSinglePerson,
   component: MembersPage,
 });
 
 // Bank import (credentials, connections) and import rules
 const bankRoute = createRoute({
-  getParentRoute: () => budgetRoute,
+  getParentRoute: () => workspaceRoute,
   path: "/bank",
   component: BankImportPage,
 });
 const rulesRoute = createRoute({
-  getParentRoute: () => budgetRoute,
+  getParentRoute: () => workspaceRoute,
   path: "/rules",
   component: RulesPage,
 });
 
 const reportsRoute = createRoute({
-  getParentRoute: () => budgetRoute,
+  getParentRoute: () => workspaceRoute,
   path: "/reports",
   component: ReportsPage,
 });
 
 const scheduledRoute = createRoute({
-  getParentRoute: () => budgetRoute,
+  getParentRoute: () => workspaceRoute,
   path: "/scheduled",
   component: ScheduledPage,
 });
 
 // Accounts and transactions
 const accountsRoute = createRoute({
-  getParentRoute: () => budgetRoute,
+  getParentRoute: () => workspaceRoute,
   path: "/accounts",
   // `?review=true` opens the "to review" filter (linked from the budget screen), `?tags=<id>,<id>`
   // the tag filter (linked from the tags tab).
@@ -448,7 +466,7 @@ const accountsRoute = createRoute({
   component: RegisterPage,
 });
 const accountRoute = createRoute({
-  getParentRoute: () => budgetRoute,
+  getParentRoute: () => workspaceRoute,
   path: "/accounts/$accountId",
   validateSearch: (search: Record<string, unknown>): { tags?: string } => {
     const tags = tagsParam(parseTagsParam(search.tags));
@@ -457,7 +475,7 @@ const accountRoute = createRoute({
   component: RegisterPage,
 });
 const tagsRoute = createRoute({
-  getParentRoute: () => budgetRoute,
+  getParentRoute: () => workspaceRoute,
   path: "/tags",
   component: TagsPage,
 });
@@ -481,9 +499,9 @@ const systemRoute = createRoute({
 const usersRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/users",
-  // Instance owner only; the API enforces it as well.
+  // Instance owner only; the API enforces it as well. Single-person mode has no other users.
   beforeLoad: ({ context: { me } }) => {
-    if (me.user.instanceRole !== "owner") throw redirect({ to: "/" });
+    if (me.user.instanceRole !== "owner" || me.singlePerson) throw redirect({ to: "/" });
   },
   component: UsersPage,
 });
@@ -493,11 +511,11 @@ export const router = createRouter({
     publicRoute.addChildren([setupRoute, loginRoute, inviteRoute]),
     appRoute.addChildren([
       indexRoute,
-      budgetsRoute,
-      budgetRoute.addChildren([
-        budgetOverviewRoute,
+      workspacesRoute,
+      workspaceRoute.addChildren([
+        workspaceOverviewRoute,
         membersRoute,
-        budgetSettingsRoute,
+        workspaceSettingsRoute,
         bankRoute,
         rulesRoute,
         tagsRoute,

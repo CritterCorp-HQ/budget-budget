@@ -32,7 +32,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { ImportHistory, requestSync, SyncNowButton, useSyncNow } from "./import-history.tsx";
 import {
   aspspsQuery,
@@ -72,7 +72,7 @@ const canEdit = (role: string | undefined) => role === "owner" || role === "edit
 export function ConnectionsSection() {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  const budget = useCurrentBudget();
+  const budget = useCurrentWorkspace();
   const credentials = useBankCredentials(workspaceId);
   const ready = Boolean(credentials.data?.credentials);
   const connections = useBankConnections(workspaceId, ready);
@@ -260,7 +260,7 @@ function ConnectionList({
         color: succeeded === total ? "green" : "red",
         message: t("bankConnections.importAllDone", { succeeded, total }),
       }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["budgets", workspaceId] }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId] }),
   });
 
   return (
@@ -689,7 +689,7 @@ function MappingRow({
       setCreating(false);
       await queryClient.invalidateQueries({ queryKey: bankRoot(workspaceId) });
       if ("create" in variables) {
-        await queryClient.invalidateQueries({ queryKey: ["budgets", workspaceId, "accounts"] });
+        await queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "accounts"] });
       }
     },
   });

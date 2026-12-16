@@ -23,7 +23,11 @@ export function scheduleView(schedule: ScheduleRow, viewAccountId: string | unde
   };
 }
 
-export function useScheduleControls(workspaceId: string, currency: string, defaultAccountId?: string) {
+export function useScheduleControls(
+  workspaceId: string,
+  currency: string,
+  defaultAccountId?: string,
+) {
   const { t } = useTranslation();
   const mutations = useScheduledMutations(workspaceId);
   // `"new"`: adding, a schedule: editing it.

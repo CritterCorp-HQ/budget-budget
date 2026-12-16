@@ -19,7 +19,7 @@ async function check<R extends Response>(res: R): Promise<R> {
   throw new ApiError(res.status, body.error);
 }
 
-const key = (workspaceId: string) => ["budgets", workspaceId, "scheduled"] as const;
+const key = (workspaceId: string) => ["workspaces", workspaceId, "scheduled"] as const;
 
 export const scheduledQuery = (workspaceId: string, accountId?: string | undefined) =>
   queryOptions({
@@ -42,10 +42,10 @@ export function useScheduledMutations(workspaceId: string) {
     // Entering an occurrence changes the register, the balances and the review count.
     await Promise.all([
       client.invalidateQueries({ queryKey: key(workspaceId) }),
-      client.invalidateQueries({ queryKey: ["budgets", workspaceId, "transactions"] }),
-      client.invalidateQueries({ queryKey: ["budgets", workspaceId, "transactions-to-review"] }),
-      client.invalidateQueries({ queryKey: ["budgets", workspaceId, "accounts"] }),
-      client.invalidateQueries({ queryKey: ["budgets", workspaceId, "payees"] }),
+      client.invalidateQueries({ queryKey: ["workspaces", workspaceId, "transactions"] }),
+      client.invalidateQueries({ queryKey: ["workspaces", workspaceId, "transactions-to-review"] }),
+      client.invalidateQueries({ queryKey: ["workspaces", workspaceId, "accounts"] }),
+      client.invalidateQueries({ queryKey: ["workspaces", workspaceId, "payees"] }),
     ]);
   };
   return {
@@ -58,14 +58,19 @@ export function useScheduledMutations(workspaceId: string) {
       mutationFn: async ({ id, ...json }: ScheduleChanges & { id: string }) =>
         (
           await check(
-            await scheduledApi[":scheduleId"].$patch({ param: { workspaceId, scheduleId: id }, json }),
+            await scheduledApi[":scheduleId"].$patch({
+              param: { workspaceId, scheduleId: id },
+              json,
+            }),
           )
         ).json(),
       onSettled: done,
     }),
     remove: useMutation({
       mutationFn: async (id: string) =>
-        check(await scheduledApi[":scheduleId"].$delete({ param: { workspaceId, scheduleId: id } })),
+        check(
+          await scheduledApi[":scheduleId"].$delete({ param: { workspaceId, scheduleId: id } }),
+        ),
       onSettled: done,
     }),
     skip: useMutation({

@@ -19,7 +19,7 @@ export function useTagMutations(workspaceId: string) {
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: key }),
-      client.invalidateQueries({ queryKey: ["budgets", workspaceId, "transactions"] }),
+      client.invalidateQueries({ queryKey: ["workspaces", workspaceId, "transactions"] }),
     ]);
   };
   return {

@@ -82,9 +82,9 @@ describe("enabling", () => {
     const client = setup();
     const owner = client();
     await owner.signUp("owner@example.com");
-    const budget = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
     const invite = await json<{ url: string }>(
-      await owner.post(`/workspaces/${budget.id}/invitations`, {}),
+      await owner.post(`/workspaces/${workspace.id}/invitations`, {}),
     );
     const member = client();
     await member.post(`/invitations/${invite.url.split("/").pop()}/sign-up`, {
@@ -227,9 +227,9 @@ describe("signing in with two-factor authentication", () => {
     const client = setup();
     const owner = client();
     await owner.signUp("owner@example.com");
-    const budget = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
     const invite = await json<{ url: string }>(
-      await owner.post(`/workspaces/${budget.id}/invitations`, {}),
+      await owner.post(`/workspaces/${workspace.id}/invitations`, {}),
     );
     await client().post(`/invitations/${invite.url.split("/").pop()}/sign-up`, {
       name: "Gerd",

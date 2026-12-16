@@ -33,7 +33,7 @@ interface AdminUser {
   workspaces: { name: string; role: string; members: number; owners: number }[];
 }
 
-/** The instance owner "Olga" with a budget "Home", and people who join it through invitations. */
+/** The instance owner "Olga" with a workspace "Home", and people who join it through invitations. */
 async function world() {
   const { client } = createTestApp(database.db);
   const owner = client();
@@ -64,7 +64,7 @@ async function world() {
 describe("authorization of the admin endpoints", () => {
   it("answers 401 without a session and 403 to every non-owner", async () => {
     const { client, join, idOf, home } = await world();
-    const bob = await join("owner", "bob@example.com"); // owner of a budget is not instance owner
+    const bob = await join("owner", "bob@example.com"); // owner of a workspace is not instance owner
     const viewer = await join("viewer", "vera@example.com");
     const target = await idOf(viewer);
 
@@ -73,7 +73,7 @@ describe("authorization of the admin endpoints", () => {
       ["POST", `/admin/users/${target}/disable`],
       ["POST", `/admin/users/${target}/enable`],
       ["DELETE", `/admin/users/${target}`],
-      ["DELETE", `/admin/users/${target}?deleteOwnBudgets=true`],
+      ["DELETE", `/admin/users/${target}?deleteOwnWorkspaces=true`],
     ];
     for (const [method, path] of calls) {
       expect((await client().request(method, path, {})).status, `anonymous ${method} ${path}`).toBe(
@@ -332,7 +332,7 @@ describe("the instance owner", () => {
     const disable = await owner.post(`/admin/users/${me}/disable`, {});
     expect(disable.status).toBe(409);
     expect(await json(disable)).toEqual({ error: "instance_owner" });
-    const del = await owner.delete(`/admin/users/${me}?deleteOwnBudgets=true`);
+    const del = await owner.delete(`/admin/users/${me}?deleteOwnWorkspaces=true`);
     expect(del.status).toBe(409);
     expect(await json(del)).toEqual({ error: "instance_owner" });
 
@@ -347,7 +347,7 @@ describe("the instance owner", () => {
     const me = await idOf(owner);
     const results = await Promise.all([
       owner.post(`/admin/users/${me}/disable`, {}),
-      owner.delete(`/admin/users/${me}?deleteOwnBudgets=true`),
+      owner.delete(`/admin/users/${me}?deleteOwnWorkspaces=true`),
       owner.post(`/admin/users/${me}/disable`, {}),
       owner.delete(`/admin/users/${me}`),
     ]);
@@ -363,7 +363,7 @@ describe("the instance owner", () => {
     const { disableUser, deleteUser } = await import("./user-admin.ts");
     const me = await idOf(owner);
     expect(await disableUser(database.db, me)).toBe("instance_owner");
-    expect(await deleteUser(database.db, me, { deleteOwnBudgets: true })).toEqual({
+    expect(await deleteUser(database.db, me, { deleteOwnWorkspaces: true })).toEqual({
       status: "instance_owner",
     });
   });
@@ -377,7 +377,7 @@ describe("deleting a user", () => {
 
     const res = await owner.delete(`/admin/users/${bobId}`);
     expect(res.status).toBe(200);
-    expect(await json(res)).toEqual({ deletedBudgets: 0 });
+    expect(await json(res)).toEqual({ deletedWorkspaces: 0 });
 
     expect((await bob.get("/me")).status).toBe(401);
     expect(await database.db.select().from(users).where(eq(users.id, bobId))).toEqual([]);
@@ -387,7 +387,7 @@ describe("deleting a user", () => {
     expect(
       await database.db.select().from(workspaceMembers).where(eq(workspaceMembers.userId, bobId)),
     ).toEqual([]);
-    // The budget is still there, with its owner.
+    // The workspace is still there, with its owner.
     expect(await database.db.select().from(workspaces).where(eq(workspaces.id, home))).toHaveLength(
       1,
     );
@@ -404,7 +404,7 @@ describe("deleting a user", () => {
     expect((await owner.delete(`/admin/users/${bobId}`)).status).toBe(200);
   });
 
-  it("is refused while the user is the last owner of a budget that has other members", async () => {
+  it("is refused while the user is the last owner of a workspace that has other members", async () => {
     const { client, owner, join, idOf } = await world();
     const bob = await join("editor", "bob@example.com");
     const bobId = await idOf(bob);
@@ -414,15 +414,15 @@ describe("deleting a user", () => {
     );
     await owner.post(`/invitations/${invite.url.split("/").pop()}/accept`, {});
 
-    for (const query of ["", "?deleteOwnBudgets=true"]) {
+    for (const query of ["", "?deleteOwnWorkspaces=true"]) {
       const res = await owner.delete(`/admin/users/${bobId}${query}`);
       expect(res.status).toBe(409);
       expect(await json(res)).toEqual({
-        error: "owns_shared_budgets",
+        error: "owns_shared_workspaces",
         workspaces: [{ id: shared.id, name: "Shared", members: 2 }],
       });
     }
-    // Nothing was touched: account, membership and the budget are all there, and Olga (who
+    // Nothing was touched: account, membership and the workspace are all there, and Olga (who
     // is a member, not an owner) didn't get any more rights.
     expect(await database.db.select().from(users).where(eq(users.id, bobId))).toHaveLength(1);
     expect(
@@ -437,7 +437,7 @@ describe("deleting a user", () => {
     ).toBe(200);
     const done = await owner.delete(`/admin/users/${bobId}`);
     expect(done.status).toBe(200);
-    expect(await json(done)).toEqual({ deletedBudgets: 0 });
+    expect(await json(done)).toEqual({ deletedWorkspaces: 0 });
     expect((await owner.get(`/workspaces/${shared.id}`)).status).toBe(200);
     expect(
       await database.db
@@ -457,7 +457,7 @@ describe("deleting a user", () => {
     const blocked = await owner.delete(`/admin/users/${bobId}`);
     expect(blocked.status).toBe(409);
     expect(await json(blocked)).toEqual({
-      error: "owns_budgets",
+      error: "owns_workspaces",
       workspaces: [{ id: mine.id, name: "Bobs own", members: 1 }],
     });
     expect(
@@ -465,9 +465,9 @@ describe("deleting a user", () => {
     ).toHaveLength(1);
     expect(await database.db.select().from(users).where(eq(users.id, bobId))).toHaveLength(1);
 
-    const res = await owner.delete(`/admin/users/${bobId}?deleteOwnBudgets=true`);
+    const res = await owner.delete(`/admin/users/${bobId}?deleteOwnWorkspaces=true`);
     expect(res.status).toBe(200);
-    expect(await json(res)).toEqual({ deletedBudgets: 1 });
+    expect(await json(res)).toEqual({ deletedWorkspaces: 1 });
     expect(await database.db.select().from(workspaces).where(eq(workspaces.id, mine.id))).toEqual(
       [],
     );

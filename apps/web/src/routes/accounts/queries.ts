@@ -31,7 +31,10 @@ export type Payee = InferResponseType<
   (typeof api.workspaces)[":workspaceId"]["payees"]["$get"],
   200
 >["payees"][number];
-export type TagList = InferResponseType<(typeof api.workspaces)[":workspaceId"]["tags"]["$get"], 200>;
+export type TagList = InferResponseType<
+  (typeof api.workspaces)[":workspaceId"]["tags"]["$get"],
+  200
+>;
 /** A tag of the budget with the number of transactions that carry it. */
 export type Tag = TagList["tags"][number];
 export type TransactionPage = InferResponseType<
@@ -75,7 +78,7 @@ async function getJson<T>(path: string, params: Record<string, string | boolean 
   return (await res.json()) as T;
 }
 
-const root = (workspaceId: string) => ["budgets", workspaceId] as const;
+const root = (workspaceId: string) => ["workspaces", workspaceId] as const;
 const transactionsRoot = (workspaceId: string) => [...root(workspaceId), "transactions"] as const;
 
 // The four queries the new-transaction form needs are kept for offline use (ADR 0030): they run
@@ -100,7 +103,9 @@ export const entryCategoriesQuery = (workspaceId: string) => {
     queryFn: () =>
       persisted(queryKey, async () =>
         (
-          await check(await api.workspaces[":workspaceId"].categories.$get({ param: { workspaceId } }))
+          await check(
+            await api.workspaces[":workspaceId"].categories.$get({ param: { workspaceId } }),
+          )
         ).json(),
       ),
     staleTime: 60_000,
@@ -114,7 +119,9 @@ export const payeesQuery = (workspaceId: string) => {
     queryKey,
     queryFn: () =>
       persisted(queryKey, async () =>
-        (await check(await api.workspaces[":workspaceId"].payees.$get({ param: { workspaceId } }))).json(),
+        (
+          await check(await api.workspaces[":workspaceId"].payees.$get({ param: { workspaceId } }))
+        ).json(),
       ),
     staleTime: 60_000,
     networkMode: "always",
@@ -326,7 +333,9 @@ export function useCreateTransaction(workspaceId: string) {
       const transferAccount = input.transferAccountId
         ? accountInfo(client, workspaceId, input.transferAccountId)
         : undefined;
-      const payee = input.transferAccountId ? null : findPayee(client, workspaceId, input.payeeName);
+      const payee = input.transferAccountId
+        ? null
+        : findPayee(client, workspaceId, input.payeeName);
       const row: TransactionRow = {
         id: `pending-${crypto.randomUUID()}`,
         accountId: input.accountId,
@@ -428,7 +437,9 @@ export function useUpdateTransaction(workspaceId: string) {
             ...(patch.date !== undefined && { date: patch.date }),
             ...(patch.amount !== undefined && { amount: patch.amount }),
             ...(patch.memo !== undefined && { memo: patch.memo }),
-            ...(patch.tagIds !== undefined && { tags: cachedTags(client, workspaceId, patch.tagIds) }),
+            ...(patch.tagIds !== undefined && {
+              tags: cachedTags(client, workspaceId, patch.tagIds),
+            }),
             ...(patch.categoryId !== undefined && { categoryId: patch.categoryId }),
             ...(patch.splits !== undefined && {
               splits: (patch.splits ?? []).map((line, index) => ({
