@@ -5,7 +5,7 @@
 services:
   app:
     # Pinned by the updater when you switch the update channel on the System page.
-    image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/frdnspnzr/budget-budget:latest}
+    image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/crittercorp-hq/budget-budget:latest}
     restart: unless-stopped
     ports:
       # Localhost only by default: put a reverse proxy in front, or set PUBLISH=3000 to expose it.
@@ -46,7 +46,7 @@ services:
   # "update" on the admin page. Only reachable inside this Compose network.
   # It has the Docker socket, i.e. root-equivalent access to this host.
   updater:
-    image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/frdnspnzr/budget-budget:latest}
+    image: ${BUDGET_BUDGET_IMAGE:-ghcr.io/crittercorp-hq/budget-budget:latest}
     restart: unless-stopped
     command: ["node", "/app/apps/updater/src/main.ts"]
     user: root

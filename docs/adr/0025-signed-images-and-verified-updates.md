@@ -7,7 +7,7 @@
 
 The updater ([ADR 0009](0009-updates-via-updater-sidecar.md)) runs as root with the Docker socket,
 and the image it installs becomes the app and, one step later, the updater itself. Whoever can put
-an image under `ghcr.io/frdnspnzr/budget-budget` therefore gets root on every installation that
+an image under `ghcr.io/crittercorp-hq/budget-budget` therefore gets root on every installation that
 updates, with the database, `APP_SECRET` and everything it decrypts (the Enable Banking key, the
 TOTP secrets). Before this decision:
 
@@ -37,10 +37,15 @@ occasionally answers 500 and the digest is already pushed by then.
 
 - issuer exactly `https://token.actions.githubusercontent.com`;
 - certificate identity matching the anchored regular expression
-  `^https://github\.com/(?i:frdnspnzr/budget-budget)/\.github/workflows/(?:ci|release)\.yml@refs/(?:heads/main|tags/v<semver>)$`:
+  `^https://github\.com/(?i:crittercorp-hq/budget-budget)/\.github/workflows/(?:ci|release)\.yml@refs/(?:heads/main|tags/v<semver>)$`:
   this repository's `ci.yml` (or `release.yml`) on `main` or a release tag. No other repository,
   workflow, branch, pull request ref, prefix or suffix. The transparency-log and certificate
   timestamp checks are never switched off.
+- When the repository moved from `Frdnspnzr` to the `CritterCorp-HQ` organization (2026-12), the
+  policy was switched to the new owner only, without a transition period that also accepts the
+  old one: a new repository under the old name would have been trusted too, and installations on the old image name could
+  not have reached a transition release anyway (they look for updates under the old name). They
+  switch once by hand ([deployment.md](../operations/deployment.md#moving-to-ghcriocrittercorp-hq-once)).
 
 **The updater verifies before it uses or runs anything** (`Updater.#verifySignature`):
 
