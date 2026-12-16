@@ -6,7 +6,7 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 ## Numbering
 
 - **0001–0099: platform** (this template). They were decided in
-  [Budget Budget](https://github.com/Frdnspnzr/budget-budget), where the platform started, and keep
+  [Budget Budget](https://github.com/CritterCorp-HQ/budget-budget), where the platform started, and keep
   their numbers from there, so code comments ("ADR 0024") mean the same in every app. The gaps are
   Budget Budget's domain decisions. Their context talks about budgets, bank import and YNAB: read
   _budget_ as _workspace_; the decisions themselves are what the code implements. A new platform

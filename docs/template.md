@@ -1,6 +1,6 @@
 # The template
 
-This repository is the platform of [Budget Budget](https://github.com/Frdnspnzr/budget-budget)
+This repository is the platform of [Budget Budget](https://github.com/CritterCorp-HQ/budget-budget)
 without its budgeting domain: accounts with 2FA and session management, workspaces with roles and
 invitations, the System page with the self-updating, signature-verifying updater, CI with
 end-to-end update tests, releases with channels, the demo instance, German and English UI, and the
@@ -16,16 +16,16 @@ With Claude Code, the `new-project` skill (in `~/.claude/skills/`) runs these st
 [checklist after renaming](#after-renaming), with a short interview about the app first.
 
 1. **Create the repository** on GitHub, private, empty (no README, no license):
-   `gh repo create Frdnspnzr/<slug> --private`.
+   `gh repo create CritterCorp-HQ/<slug> --private`.
 2. **Clone the template and point it at the new repository.** Not GitHub's "Use this template":
    it drops the history, and without a shared history template updates can't be merged.
 
    ```sh
-   gh repo clone Frdnspnzr/app-template <slug> -- --origin template && cd <slug>
+   gh repo clone CritterCorp-HQ/app-template <slug> -- --origin template && cd <slug>
    git remote add origin "$(git remote get-url template | sed 's/app-template/<slug>/')"
    ```
 
-3. **Rename** (owner defaults to `Frdnspnzr`; pass `--owner` for an organization):
+3. **Rename** (owner defaults to `CritterCorp-HQ`; pass `--owner` for another one):
 
    ```sh
    node scripts/new-app.ts <slug> "<Display Name>" [--owner <owner>]

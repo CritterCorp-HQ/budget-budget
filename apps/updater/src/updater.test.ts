@@ -17,7 +17,7 @@ import type { ImageVerifier, VerifyResult } from "./verify.ts";
 const BASE_MIGRATIONS: Migration[] = [{ tag: "0000_init", when: 100, hash: "h0" }];
 const NEW_MIGRATION: Migration = { tag: "0001_next", when: 200, hash: "h1" };
 
-const REPO = "ghcr.io/frdnspnzr/app-template";
+const REPO = "ghcr.io/crittercorp-hq/app-template";
 const REF = `${REPO}:edge`;
 
 /** The digest reference the fake registry delivers an image under. */
@@ -368,7 +368,7 @@ function info(
   releases: { tag: string; commit: string; prerelease?: boolean }[] = [],
 ): ReleaseInfo {
   return {
-    repository: "frdnspnzr/app-template",
+    repository: "crittercorp-hq/app-template",
     version,
     commit: history[0] ?? "",
     imageTag,

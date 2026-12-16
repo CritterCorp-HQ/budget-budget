@@ -1,6 +1,6 @@
 // Checks that an image was signed by this project's release workflow, with the same policy the
 // updater applies (src/verify.ts) and the cosign on the PATH. Exits non-zero if not.
-//   node apps/updater/scripts/verify-image.ts ghcr.io/frdnspnzr/app-template@sha256:<digest>
+//   node apps/updater/scripts/verify-image.ts ghcr.io/crittercorp-hq/app-template@sha256:<digest>
 // Used by CI right after signing (a policy that doesn't match what CI signs is caught there), and
 // by update.sh on the host (through the running updater container, which ships cosign).
 import { exec } from "../src/exec.ts";

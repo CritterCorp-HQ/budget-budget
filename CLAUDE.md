@@ -50,7 +50,7 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 Work items live in the owner's Leeroy, area **`<KEY>`** (identifiers `<KEY>-42`; set when the app is
 created, see `docs/template.md`), via the `leeroy` MCP server. Leeroy has no comments yet: notes go
-into the description. Pull requests stay on GitHub (`Frdnspnzr/app-template`, via `gh`). See
+into the description. Pull requests stay on GitHub (`CritterCorp-HQ/app-template`, via `gh`). See
 `docs/agents/issue-tracker.md`.
 
 ### Domain docs

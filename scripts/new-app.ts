@@ -11,7 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
-const TEMPLATE_OWNER = "Frdnspnzr";
+const TEMPLATE_OWNER = "CritterCorp-HQ";
 const usage = 'usage: node scripts/new-app.ts <slug> "<Display Name>" [--owner <github-owner>]';
 
 const args = process.argv.slice(2);
@@ -40,7 +40,6 @@ const replacements: [string | RegExp, string][] = [
     new RegExp(`${TEMPLATE_OWNER.toLowerCase()}/app-template`, "g"),
     `${owner.toLowerCase()}/${slug}`,
   ],
-  [new RegExp(`-u ${TEMPLATE_OWNER}\\b`, "g"), `-u ${owner}`],
   ["app-template", slug],
   ["App Template", displayName],
   ["APP_TEMPLATE", snake.toUpperCase()],

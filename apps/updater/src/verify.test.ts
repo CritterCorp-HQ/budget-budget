@@ -3,7 +3,7 @@ import type { Exec, ExecResult } from "./exec.ts";
 import { CosignVerifier, SIGNING_POLICY } from "./verify.ts";
 
 const DIGEST = `sha256:${"a".repeat(64)}`;
-const REF = `ghcr.io/frdnspnzr/app-template@${DIGEST}`;
+const REF = `ghcr.io/crittercorp-hq/app-template@${DIGEST}`;
 
 /** Records the cosign invocations and answers with a canned result. */
 function fakeExec(result: ExecResult | Error) {
@@ -101,9 +101,9 @@ describe("CosignVerifier", () => {
 
   it("never runs cosign for anything but a digest reference", async () => {
     for (const ref of [
-      "ghcr.io/frdnspnzr/app-template:edge",
-      "ghcr.io/frdnspnzr/app-template",
-      "ghcr.io/frdnspnzr/app-template@sha256:abc",
+      "ghcr.io/crittercorp-hq/app-template:edge",
+      "ghcr.io/crittercorp-hq/app-template",
+      "ghcr.io/crittercorp-hq/app-template@sha256:abc",
       `--help@${DIGEST}`,
       `-x ghcr.io/a@${DIGEST}`,
       `GHCR.io/a@${DIGEST}`,
@@ -123,7 +123,7 @@ describe("signing policy", () => {
   const workflow = (
     ref: string,
     path = ".github/workflows/ci.yml",
-    repo = "Frdnspnzr/app-template",
+    repo = "CritterCorp-HQ/app-template",
   ) => `https://github.com/${repo}/${path}@${ref}`;
 
   it("accepts the CI and release workflow of this repository on main and release tags", () => {
@@ -137,9 +137,9 @@ describe("signing policy", () => {
       expect(identity.test(workflow(ref, ".github/workflows/release.yml")), ref).toBe(true);
     }
     // GitHub names owner and repository case-insensitively.
-    expect(identity.test(workflow("refs/heads/main", undefined, "frdnspnzr/app-template"))).toBe(
-      true,
-    );
+    expect(
+      identity.test(workflow("refs/heads/main", undefined, "crittercorp-hq/app-template")),
+    ).toBe(true);
   });
 
   it("rejects every other ref", () => {
@@ -166,9 +166,11 @@ describe("signing policy", () => {
   it("rejects other repositories, workflows and prefixes or suffixes around the identity", () => {
     const good = workflow("refs/heads/main");
     for (const bad of [
-      workflow("refs/heads/main", undefined, "Frdnspnzr/app-template-evil"),
+      workflow("refs/heads/main", undefined, "CritterCorp-HQ/app-template-evil"),
       workflow("refs/heads/main", undefined, "evil/app-template"),
-      workflow("refs/heads/main", undefined, "Frdnspnzr/app-template/../evil"),
+      // The repository's owner before it moved to the organization.
+      workflow("refs/heads/main", undefined, "Frdnspnzr/app-template"),
+      workflow("refs/heads/main", undefined, "CritterCorp-HQ/app-template/../evil"),
       workflow("refs/heads/main", ".github/workflows/evil.yml"),
       workflow("refs/heads/main", ".github/workflows/ci.yml.evil"),
       workflow("refs/heads/main", ".github/workflows/sub/ci.yml"),
