@@ -92,7 +92,8 @@ const rowsOf = (accountId: string) =>
     .from(transactions)
     .where(eq(transactions.accountId, accountId))
     .orderBy(transactions.date, transactions.createdAt);
-const book = (w: World, today = now) => bookDueInterest(database.db, { today, workspaceId: w.home });
+const book = (w: World, today = now) =>
+  bookDueInterest(database.db, { today, workspaceId: w.home });
 const interestRows = async (s: Setup) => (await rowsOf(s.loan)).filter((r) => !r.startingBalance);
 
 describe("loan terms routes", () => {

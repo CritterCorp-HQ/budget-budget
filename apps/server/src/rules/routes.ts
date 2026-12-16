@@ -81,7 +81,12 @@ export function ruleRoutes({
       .leftJoin(payees, eq(payees.id, payeeRules.setPayeeId))
       .leftJoin(accounts, eq(accounts.id, payeeRules.setTransferAccountId))
       .leftJoin(categories, eq(categories.id, payeeRules.setCategoryId))
-      .where(and(eq(payeeRules.workspaceId, workspaceId), ruleId ? eq(payeeRules.id, ruleId) : undefined))
+      .where(
+        and(
+          eq(payeeRules.workspaceId, workspaceId),
+          ruleId ? eq(payeeRules.id, ruleId) : undefined,
+        ),
+      )
       .orderBy(asc(payeeRules.sortOrder), asc(payeeRules.createdAt), asc(payeeRules.id));
   }
 
@@ -128,50 +133,58 @@ export function ruleRoutes({
       .get("/:workspaceId/rules", requireWorkspaceRole("viewer"), async (c) =>
         c.json({ rules: await listRules(c.get("workspace").id) }),
       )
-      .post("/:workspaceId/rules", requireWorkspaceRole("editor"), jsonBody(createRule), async (c) => {
-        const workspaceId = c.get("workspace").id;
-        const input = c.req.valid("json");
-        if (
-          !input.setPayeeId &&
-          !input.setPayeeName &&
-          !input.setTransferAccountId &&
-          !input.setCategoryId
-        )
-          return c.json(noAction, 400);
-        if (input.setPayeeId && !(await ownPayee(workspaceId, input.setPayeeId)))
-          return c.json(invalidReference, 400);
-        if (input.setTransferAccountId && !(await ownAccount(workspaceId, input.setTransferAccountId)))
-          return c.json(invalidReference, 400);
-        if (input.setCategoryId && !(await ownCategory(workspaceId, input.setCategoryId)))
-          return c.json(invalidReference, 400);
-        const id = await db.transaction(async (tx) => {
-          const setPayeeId = input.setPayeeName
-            ? ((await payeeByName(tx, workspaceId, input.setPayeeName)) ?? null)
-            : (input.setPayeeId ?? null);
-          const [last] = await tx
-            .select({ max: sql<number>`coalesce(max(${payeeRules.sortOrder}), -1)::int` })
-            .from(payeeRules)
-            .where(eq(payeeRules.workspaceId, workspaceId));
-          const [created] = await tx
-            .insert(payeeRules)
-            .values({
-              workspaceId,
-              sortOrder: (last?.max ?? -1) + 1,
-              field: input.field,
-              operator: input.operator,
-              value: input.value,
-              amount: input.amount ?? null,
-              setPayeeId,
-              setTransferAccountId: input.setTransferAccountId ?? null,
-              setCategoryId: input.setCategoryId ?? null,
-            })
-            .returning({ id: payeeRules.id });
-          if (!created) throw new Error("rule insert returned nothing");
-          return created.id;
-        });
-        const [rule] = await listRules(workspaceId, id);
-        return c.json(rule, 201);
-      })
+      .post(
+        "/:workspaceId/rules",
+        requireWorkspaceRole("editor"),
+        jsonBody(createRule),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const input = c.req.valid("json");
+          if (
+            !input.setPayeeId &&
+            !input.setPayeeName &&
+            !input.setTransferAccountId &&
+            !input.setCategoryId
+          )
+            return c.json(noAction, 400);
+          if (input.setPayeeId && !(await ownPayee(workspaceId, input.setPayeeId)))
+            return c.json(invalidReference, 400);
+          if (
+            input.setTransferAccountId &&
+            !(await ownAccount(workspaceId, input.setTransferAccountId))
+          )
+            return c.json(invalidReference, 400);
+          if (input.setCategoryId && !(await ownCategory(workspaceId, input.setCategoryId)))
+            return c.json(invalidReference, 400);
+          const id = await db.transaction(async (tx) => {
+            const setPayeeId = input.setPayeeName
+              ? ((await payeeByName(tx, workspaceId, input.setPayeeName)) ?? null)
+              : (input.setPayeeId ?? null);
+            const [last] = await tx
+              .select({ max: sql<number>`coalesce(max(${payeeRules.sortOrder}), -1)::int` })
+              .from(payeeRules)
+              .where(eq(payeeRules.workspaceId, workspaceId));
+            const [created] = await tx
+              .insert(payeeRules)
+              .values({
+                workspaceId,
+                sortOrder: (last?.max ?? -1) + 1,
+                field: input.field,
+                operator: input.operator,
+                value: input.value,
+                amount: input.amount ?? null,
+                setPayeeId,
+                setTransferAccountId: input.setTransferAccountId ?? null,
+                setCategoryId: input.setCategoryId ?? null,
+              })
+              .returning({ id: payeeRules.id });
+            if (!created) throw new Error("rule insert returned nothing");
+            return created.id;
+          });
+          const [rule] = await listRules(workspaceId, id);
+          return c.json(rule, 201);
+        },
+      )
       // Before "/:ruleId" so "reorder" and "test" aren't read as ids.
       .post(
         "/:workspaceId/rules/reorder",
@@ -203,42 +216,47 @@ export function ruleRoutes({
           return c.json({ rules: await ruleIdsInOrder(db, workspaceId) });
         },
       )
-      .post("/:workspaceId/rules/test", requireWorkspaceRole("viewer"), jsonBody(tryRules), async (c) => {
-        const input = c.req.valid("json");
-        const rules = await listRules(c.get("workspace").id);
-        const engine: Rule[] = rules.map((r) => ({
-          id: r.id,
-          field: r.field,
-          operator: r.operator,
-          value: r.value,
-          amount: r.amount,
-          setPayeeId: r.setPayeeId,
-          setTransferAccountId: r.setTransferAccountId,
-          setCategoryId: r.setCategoryId,
-        }));
-        const outcome = applyRules(engine, {
-          payee: input.payee ?? null,
-          memo: input.memo ?? null,
-          amount: input.amount,
-        });
-        const applied = outcome.appliedRuleIds.flatMap(
-          (id) => rules.find((r) => r.id === id) ?? [],
-        );
-        return c.json({
-          payeeId: outcome.payeeId,
-          payeeName: applied.find((r) => r.setPayeeId === outcome.payeeId)?.setPayeeName ?? null,
-          transferAccountId: outcome.transferAccountId,
-          transferAccountName:
-            applied.find((r) => r.setTransferAccountId === outcome.transferAccountId)
-              ?.setTransferAccountName ?? null,
-          categoryId: outcome.categoryId,
-          categoryName:
-            applied.find((r) => r.setCategoryId === outcome.categoryId)?.setCategoryName ?? null,
-          categoryIcon:
-            applied.find((r) => r.setCategoryId === outcome.categoryId)?.setCategoryIcon ?? null,
-          appliedRuleIds: outcome.appliedRuleIds,
-        });
-      })
+      .post(
+        "/:workspaceId/rules/test",
+        requireWorkspaceRole("viewer"),
+        jsonBody(tryRules),
+        async (c) => {
+          const input = c.req.valid("json");
+          const rules = await listRules(c.get("workspace").id);
+          const engine: Rule[] = rules.map((r) => ({
+            id: r.id,
+            field: r.field,
+            operator: r.operator,
+            value: r.value,
+            amount: r.amount,
+            setPayeeId: r.setPayeeId,
+            setTransferAccountId: r.setTransferAccountId,
+            setCategoryId: r.setCategoryId,
+          }));
+          const outcome = applyRules(engine, {
+            payee: input.payee ?? null,
+            memo: input.memo ?? null,
+            amount: input.amount,
+          });
+          const applied = outcome.appliedRuleIds.flatMap(
+            (id) => rules.find((r) => r.id === id) ?? [],
+          );
+          return c.json({
+            payeeId: outcome.payeeId,
+            payeeName: applied.find((r) => r.setPayeeId === outcome.payeeId)?.setPayeeName ?? null,
+            transferAccountId: outcome.transferAccountId,
+            transferAccountName:
+              applied.find((r) => r.setTransferAccountId === outcome.transferAccountId)
+                ?.setTransferAccountName ?? null,
+            categoryId: outcome.categoryId,
+            categoryName:
+              applied.find((r) => r.setCategoryId === outcome.categoryId)?.setCategoryName ?? null,
+            categoryIcon:
+              applied.find((r) => r.setCategoryId === outcome.categoryId)?.setCategoryIcon ?? null,
+            appliedRuleIds: outcome.appliedRuleIds,
+          });
+        },
+      )
       .patch(
         "/:workspaceId/rules/:ruleId",
         requireWorkspaceRole("editor"),

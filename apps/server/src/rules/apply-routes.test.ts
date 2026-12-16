@@ -346,7 +346,9 @@ describe("applying rules to existing transactions", () => {
       setCategoryId: food,
     });
     expect((await applyTo(w, `/${ruleId}/apply`, {}, w.outsider)).status).toBe(404);
-    expect((await w.owner.post(`/workspaces/${w.other}/rules/${ruleId}/apply`, {})).status).toBe(404);
+    expect((await w.owner.post(`/workspaces/${w.other}/rules/${ruleId}/apply`, {})).status).toBe(
+      404,
+    );
     expect((await applyTo(w, `/${crypto.randomUUID()}/apply`, {})).status).toBe(404);
     expect((await applyTo(w, "/nope/apply", {})).status).toBe(404);
     expect((await applyTo(w, `/${ruleId}/apply`, {}, w.viewer)).status).toBe(403);

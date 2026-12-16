@@ -222,13 +222,18 @@ export function ruleApplyRoutes({
 
   return new Hono<SessionEnv>()
     .use("*", requireAccess)
-    .post("/:workspaceId/rules/apply", requireWorkspaceRole("viewer"), jsonBody(body), async (c) => {
-      const { scope, dryRun } = c.req.valid("json");
-      if (!dryRun && !hasRole(c.get("role"), "editor")) return c.json(forbidden, 403);
-      const result = await apply(c.get("workspace").id, null, scope, dryRun);
-      if (!result) return c.json(notFound, 404);
-      return c.json(result);
-    })
+    .post(
+      "/:workspaceId/rules/apply",
+      requireWorkspaceRole("viewer"),
+      jsonBody(body),
+      async (c) => {
+        const { scope, dryRun } = c.req.valid("json");
+        if (!dryRun && !hasRole(c.get("role"), "editor")) return c.json(forbidden, 403);
+        const result = await apply(c.get("workspace").id, null, scope, dryRun);
+        if (!result) return c.json(notFound, 404);
+        return c.json(result);
+      },
+    )
     .post(
       "/:workspaceId/rules/:ruleId/apply",
       requireWorkspaceRole("viewer"),

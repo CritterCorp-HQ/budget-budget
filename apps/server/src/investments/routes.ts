@@ -187,13 +187,18 @@ export function investmentRoutes({
 
   return new Hono<SessionEnv>()
     .use("*", requireAccess)
-    .get("/:workspaceId/accounts/:accountId/investment", requireWorkspaceRole("viewer"), async (c) => {
-      const workspaceId = c.get("workspace").id;
-      const account = await ownAccount(workspaceId, c.req.param("accountId"));
-      if (!account) return c.json(notFound, 404);
-      if (!isInvestment(account.type)) return c.json({ error: "not_an_investment" as const }, 400);
-      return c.json(await investmentView(workspaceId, account));
-    })
+    .get(
+      "/:workspaceId/accounts/:accountId/investment",
+      requireWorkspaceRole("viewer"),
+      async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const account = await ownAccount(workspaceId, c.req.param("accountId"));
+        if (!account) return c.json(notFound, 404);
+        if (!isInvestment(account.type))
+          return c.json({ error: "not_an_investment" as const }, 400);
+        return c.json(await investmentView(workspaceId, account));
+      },
+    )
     .put(
       "/:workspaceId/accounts/:accountId/investment",
       requireWorkspaceRole("editor"),

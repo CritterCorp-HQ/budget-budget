@@ -2,11 +2,11 @@ import { count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   authAccounts,
-  workspaceMembers,
-  workspaces,
   invitations,
   sessions,
   users,
+  workspaceMembers,
+  workspaces,
 } from "../db/schema.ts";
 import { createTestApp, createTestDatabase, type TestClient } from "../test/harness.ts";
 import { secretOf, totp } from "../test/totp.ts";
@@ -388,7 +388,9 @@ describe("deleting a user", () => {
       await database.db.select().from(workspaceMembers).where(eq(workspaceMembers.userId, bobId)),
     ).toEqual([]);
     // The budget is still there, with its owner.
-    expect(await database.db.select().from(workspaces).where(eq(workspaces.id, home))).toHaveLength(1);
+    expect(await database.db.select().from(workspaces).where(eq(workspaces.id, home))).toHaveLength(
+      1,
+    );
     expect((await owner.get(`/workspaces/${home}`)).status).toBe(200);
     const stillThere = await database.db.select().from(users);
     expect(stillThere.map((u) => u.email)).toEqual(["olga@example.com"]);
@@ -423,9 +425,9 @@ describe("deleting a user", () => {
     // Nothing was touched: account, membership and the budget are all there, and Olga (who
     // is a member, not an owner) didn't get any more rights.
     expect(await database.db.select().from(users).where(eq(users.id, bobId))).toHaveLength(1);
-    expect(await database.db.select().from(workspaces).where(eq(workspaces.id, shared.id))).toHaveLength(
-      1,
-    );
+    expect(
+      await database.db.select().from(workspaces).where(eq(workspaces.id, shared.id)),
+    ).toHaveLength(1);
     expect((await owner.patch(`/workspaces/${shared.id}`, { name: "Mine now" })).status).toBe(403);
 
     // The way out: Bob hands over ownership; afterwards the deletion goes through.
@@ -438,7 +440,10 @@ describe("deleting a user", () => {
     expect(await json(done)).toEqual({ deletedBudgets: 0 });
     expect((await owner.get(`/workspaces/${shared.id}`)).status).toBe(200);
     expect(
-      await database.db.select().from(workspaceMembers).where(eq(workspaceMembers.workspaceId, shared.id)),
+      await database.db
+        .select()
+        .from(workspaceMembers)
+        .where(eq(workspaceMembers.workspaceId, shared.id)),
     ).toHaveLength(1);
     void client;
   });
@@ -455,13 +460,17 @@ describe("deleting a user", () => {
       error: "owns_budgets",
       workspaces: [{ id: mine.id, name: "Bobs own", members: 1 }],
     });
-    expect(await database.db.select().from(workspaces).where(eq(workspaces.id, mine.id))).toHaveLength(1);
+    expect(
+      await database.db.select().from(workspaces).where(eq(workspaces.id, mine.id)),
+    ).toHaveLength(1);
     expect(await database.db.select().from(users).where(eq(users.id, bobId))).toHaveLength(1);
 
     const res = await owner.delete(`/admin/users/${bobId}?deleteOwnBudgets=true`);
     expect(res.status).toBe(200);
     expect(await json(res)).toEqual({ deletedBudgets: 1 });
-    expect(await database.db.select().from(workspaces).where(eq(workspaces.id, mine.id))).toEqual([]);
+    expect(await database.db.select().from(workspaces).where(eq(workspaces.id, mine.id))).toEqual(
+      [],
+    );
     // Home (shared with Olga, Bob only editor) is untouched.
     expect(await database.db.select().from(workspaces)).toHaveLength(1);
   });

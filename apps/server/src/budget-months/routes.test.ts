@@ -257,7 +257,9 @@ describe("moving money", () => {
     expect(await attempt({ from: theirs.X, to: ids.Miete, amount: 100 })).toBe(400);
     const m = await json<Summary>(await owner.get(`${base}/2026-11`));
     expect(m.categories[ids.Miete]?.assigned).toBe(10000);
-    const theirMonth = await json<Summary>(await owner.get(`/workspaces/${other.id}/months/2026-11`));
+    const theirMonth = await json<Summary>(
+      await owner.get(`/workspaces/${other.id}/months/2026-11`),
+    );
     expect(theirMonth.assigned).toBe(0);
   });
 });

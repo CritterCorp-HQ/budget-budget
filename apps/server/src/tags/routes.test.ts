@@ -177,7 +177,8 @@ describe("tag permissions and budget scoping", () => {
     expect((await w.viewer.patch(tagPath(w.home, `/${tag.id}`), { name: "x" })).status).toBe(403);
     expect((await w.viewer.delete(tagPath(w.home, `/${tag.id}`))).status).toBe(403);
     expect(
-      (await w.viewer.put(`/workspaces/${w.home}/transactions/${tx.id}/tags`, { tagIds: [] })).status,
+      (await w.viewer.put(`/workspaces/${w.home}/transactions/${tx.id}/tags`, { tagIds: [] }))
+        .status,
     ).toBe(403);
     // Nothing changed.
     expect((await list(w))[0]?.tags.map((t) => t.name)).toEqual(["Urlaub"]);

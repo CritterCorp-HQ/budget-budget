@@ -96,7 +96,8 @@ export function reportRoutes({
         const workspaceId = c.get("workspace").id;
         const q = c.req.valid("query");
         if (!validRange(q)) return c.json(invalidRange, 400);
-        if (!(await owns("accounts", workspaceId, q.accountIds))) return c.json(invalidReference, 400);
+        if (!(await owns("accounts", workspaceId, q.accountIds)))
+          return c.json(invalidReference, 400);
         if (!(await owns("categories", workspaceId, q.categoryIds)))
           return c.json(invalidReference, 400);
         const from = q.from as MonthKey;
@@ -152,7 +153,8 @@ export function reportRoutes({
         const workspaceId = c.get("workspace").id;
         const q = c.req.valid("query");
         if (!validRange(q)) return c.json(invalidRange, 400);
-        if (!(await owns("accounts", workspaceId, q.accountIds))) return c.json(invalidReference, 400);
+        if (!(await owns("accounts", workspaceId, q.accountIds)))
+          return c.json(invalidReference, 400);
         const from = q.from as MonthKey;
         const to = q.to as MonthKey;
         const [activity, incomeRows] = await Promise.all([
@@ -198,7 +200,8 @@ export function reportRoutes({
         const workspaceId = c.get("workspace").id;
         const q = c.req.valid("query");
         if (!validRange(q)) return c.json(invalidRange, 400);
-        if (!(await owns("accounts", workspaceId, q.accountIds))) return c.json(invalidReference, 400);
+        if (!(await owns("accounts", workspaceId, q.accountIds)))
+          return c.json(invalidReference, 400);
         const from = q.from as MonthKey;
         const to = q.to as MonthKey;
         const now = today();

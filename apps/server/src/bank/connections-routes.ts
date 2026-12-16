@@ -16,6 +16,7 @@ import {
   type MemberRole,
   type SessionEnv,
 } from "../auth/middleware.ts";
+import { loadBudgetSettings } from "../budget-settings/routes.ts";
 import type { Database } from "../db/client.ts";
 import {
   accounts,
@@ -23,9 +24,9 @@ import {
   bankAccounts,
   bankConnections,
   bankProviderCredentials,
-  workspaceMembers,
   syncSchedule,
   transactions,
+  workspaceMembers,
 } from "../db/schema.ts";
 import {
   type EnableBankingClient,
@@ -453,7 +454,7 @@ export function bankConnectionRoutes({
                 name: create.name,
                 type: create.type,
                 onBudget: create.onBudget ?? defaultOnBudget(create.type),
-                currency: budget.currency,
+                currency: (await loadBudgetSettings(tx, budget.id)).currency,
                 sortOrder: (last?.max ?? -1) + 1,
               })
               .returning({ id: accounts.id });

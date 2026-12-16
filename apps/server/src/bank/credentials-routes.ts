@@ -55,26 +55,31 @@ export function bankCredentialsRoutes({
   const redirectUrl = `${appUrl.replace(/\/+$/, "")}/api/bank/callback`;
 
   return new Hono()
-    .get("/:workspaceId/bank/credentials", requireSession, requireWorkspaceRole("viewer"), async (c) => {
-      const [row] = await db
-        .select({
-          applicationId: bankProviderCredentials.applicationId,
-          createdAt: bankProviderCredentials.createdAt,
-          updatedAt: bankProviderCredentials.updatedAt,
-        })
-        .from(bankProviderCredentials)
-        .where(eq(bankProviderCredentials.workspaceId, c.get("workspace").id));
-      return c.json({
-        credentials: row
-          ? {
-              applicationId: row.applicationId,
-              createdAt: row.createdAt.toISOString(),
-              updatedAt: row.updatedAt.toISOString(),
-            }
-          : null,
-        redirectUrl,
-      });
-    })
+    .get(
+      "/:workspaceId/bank/credentials",
+      requireSession,
+      requireWorkspaceRole("viewer"),
+      async (c) => {
+        const [row] = await db
+          .select({
+            applicationId: bankProviderCredentials.applicationId,
+            createdAt: bankProviderCredentials.createdAt,
+            updatedAt: bankProviderCredentials.updatedAt,
+          })
+          .from(bankProviderCredentials)
+          .where(eq(bankProviderCredentials.workspaceId, c.get("workspace").id));
+        return c.json({
+          credentials: row
+            ? {
+                applicationId: row.applicationId,
+                createdAt: row.createdAt.toISOString(),
+                updatedAt: row.updatedAt.toISOString(),
+              }
+            : null,
+          redirectUrl,
+        });
+      },
+    )
     .put(
       "/:workspaceId/bank/credentials",
       requireSession,

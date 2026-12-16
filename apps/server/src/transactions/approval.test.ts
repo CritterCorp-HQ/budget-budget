@@ -66,8 +66,11 @@ async function foodCategory(workspaceId: string) {
 }
 
 const reviewCount = async (w: World) =>
-  (await json<{ count: number }>(await w.owner.get(`/workspaces/${w.home}/transactions/review-count`)))
-    .count;
+  (
+    await json<{ count: number }>(
+      await w.owner.get(`/workspaces/${w.home}/transactions/review-count`),
+    )
+  ).count;
 
 describe("review", () => {
   it("counts unapproved rows even when categorized, but not tracking accounts", async () => {
@@ -99,7 +102,9 @@ describe("review", () => {
     expect(await reviewCount(w)).toBe(2);
 
     // Categorizing an unapproved row is an edit: it is approved as well.
-    await w.owner.patch(`/workspaces/${w.home}/transactions/${uncategorized}`, { categoryId: food });
+    await w.owner.patch(`/workspaces/${w.home}/transactions/${uncategorized}`, {
+      categoryId: food,
+    });
     expect(await reviewCount(w)).toBe(1);
   });
 
@@ -154,7 +159,9 @@ describe("review", () => {
         }),
       )
     ).id;
-    expect((await w.owner.delete(`/workspaces/${w.home}/transactions/${imported}`)).status).toBe(204);
+    expect((await w.owner.delete(`/workspaces/${w.home}/transactions/${imported}`)).status).toBe(
+      204,
+    );
     expect((await w.owner.delete(`/workspaces/${w.home}/transactions/${manual}`)).status).toBe(204);
     const ignored = await database.db.select().from(ignoredImports);
     expect(ignored).toMatchObject([{ accountId: checking, importId: "bank-1" }]);

@@ -110,7 +110,10 @@ export function userAdminRoutes({ db }: { db: Database }) {
           case "instance_owner":
             return c.json({ error: "instance_owner" as const }, 409);
           case "owns_shared_budgets":
-            return c.json({ error: "owns_shared_budgets" as const, workspaces: result.workspaces }, 409);
+            return c.json(
+              { error: "owns_shared_budgets" as const, workspaces: result.workspaces },
+              409,
+            );
           case "owns_budgets":
             return c.json({ error: "owns_budgets" as const, workspaces: result.workspaces }, 409);
         }

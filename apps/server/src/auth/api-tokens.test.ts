@@ -89,9 +89,9 @@ describe("creating and listing tokens", () => {
   it("refuses a budget the user is not a member of, and tokens without workspaces", async () => {
     const { stranger, olga, household } = await world();
     const sam = await stranger("sam@example.com");
-    expect((await sam.post("/account/tokens", { name: "x", workspaceIds: [household] })).status).toBe(
-      404,
-    );
+    expect(
+      (await sam.post("/account/tokens", { name: "x", workspaceIds: [household] })).status,
+    ).toBe(404);
     expect((await olga.post("/account/tokens", { name: "x", workspaceIds: [] })).status).toBe(400);
   });
 
@@ -185,7 +185,8 @@ describe("authenticating with a token", () => {
     expect((await as(token, "GET", `/workspaces/${household}/categories`)).status).toBe(200);
     // Write scope, but Sam is only a viewer.
     expect(
-      (await as(token, "POST", `/workspaces/${household}/category-groups`, { name: "Nope" })).status,
+      (await as(token, "POST", `/workspaces/${household}/category-groups`, { name: "Nope" }))
+        .status,
     ).toBe(403);
   });
 

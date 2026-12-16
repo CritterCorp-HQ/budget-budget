@@ -13,7 +13,13 @@ import type { Tx } from "../transactions/payees.ts";
  */
 export async function bookAdjustment(
   tx: Tx,
-  input: { workspaceId: string; accountId: string; onBudget: boolean; amount: number; memo: string },
+  input: {
+    workspaceId: string;
+    accountId: string;
+    onBudget: boolean;
+    amount: number;
+    memo: string;
+  },
 ) {
   const [income] = input.onBudget
     ? await tx

@@ -7,6 +7,7 @@ import { and, asc, eq, inArray, notExists, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import { loadBudgetSettings } from "../budget-settings/routes.ts";
 import type { Database } from "../db/client.ts";
 import {
   accounts,
@@ -97,7 +98,10 @@ export function accountRoutes({
       .leftJoin(transactions, eq(transactions.accountId, accounts.id))
       .leftJoin(bankAccounts, eq(bankAccounts.accountId, accounts.id))
       .where(
-        and(eq(accounts.workspaceId, workspaceId), accountId ? eq(accounts.id, accountId) : undefined),
+        and(
+          eq(accounts.workspaceId, workspaceId),
+          accountId ? eq(accounts.id, accountId) : undefined,
+        ),
       )
       .groupBy(accounts.id, bankAccounts.id)
       .orderBy(asc(accounts.sortOrder), asc(accounts.name), asc(accounts.createdAt));
@@ -171,7 +175,7 @@ export function accountRoutes({
                 name: input.name,
                 type: input.type,
                 onBudget,
-                currency: budget.currency,
+                currency: (await loadBudgetSettings(tx, budget.id)).currency,
                 sortOrder: (last?.max ?? -1) + 1,
               })
               .returning({ id: accounts.id });
@@ -183,7 +187,9 @@ export function accountRoutes({
                 ? await tx
                     .select({ id: categories.id })
                     .from(categories)
-                    .where(and(eq(categories.workspaceId, budget.id), eq(categories.kind, "income")))
+                    .where(
+                      and(eq(categories.workspaceId, budget.id), eq(categories.kind, "income")),
+                    )
                 : [];
               await tx.insert(transactions).values({
                 accountId: created.id,
@@ -247,7 +253,9 @@ export function accountRoutes({
           const workspaceId = c.get("workspace").id;
           const id = c.req.param("accountId");
           const input = c.req.valid("json");
-          const existing = uuid.safeParse(id).success ? await ownAccount(workspaceId, id) : undefined;
+          const existing = uuid.safeParse(id).success
+            ? await ownAccount(workspaceId, id)
+            : undefined;
           if (!existing) return c.json(notFound, 404);
           if (input.onBudget !== undefined && input.onBudget !== existing.onBudget) {
             // Categorized transactions would suddenly count as tracking (or vice versa).
@@ -300,7 +308,10 @@ export function accountRoutes({
               await restartReturnAccrual(tx, id, today());
             }
             if (input.paymentCategory === true) {
-              await enablePaymentCategory(tx, workspaceId, { id, name: input.name ?? existing.name });
+              await enablePaymentCategory(tx, workspaceId, {
+                id,
+                name: input.name ?? existing.name,
+              });
             } else if (input.paymentCategory === false) {
               await disablePaymentCategory(tx, id);
             } else if (linked && input.name !== undefined) {
@@ -323,7 +334,9 @@ export function accountRoutes({
         async (c) => {
           const workspaceId = c.get("workspace").id;
           const id = c.req.param("accountId");
-          const existing = uuid.safeParse(id).success ? await ownAccount(workspaceId, id) : undefined;
+          const existing = uuid.safeParse(id).success
+            ? await ownAccount(workspaceId, id)
+            : undefined;
           if (!existing) return c.json(notFound, 404);
           if (existing.closedAt) return c.json({ error: "account_closed" as const }, 409);
           const memo = c.req.valid("json").memo ?? "Balance adjustment";
@@ -366,7 +379,9 @@ export function accountRoutes({
           const workspaceId = c.get("workspace").id;
           const id = c.req.param("accountId");
           const input = c.req.valid("json");
-          const existing = uuid.safeParse(id).success ? await ownAccount(workspaceId, id) : undefined;
+          const existing = uuid.safeParse(id).success
+            ? await ownAccount(workspaceId, id)
+            : undefined;
           if (!existing) return c.json(notFound, 404);
           if (existing.closedAt) return c.json({ error: "account_closed" as const }, 409);
           const result = await db.transaction(async (tx) => {

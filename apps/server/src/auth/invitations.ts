@@ -1,11 +1,11 @@
 /**
- * Invitations: one-time, expiring links that add a person to a budget. The link carries a
+ * Invitations: one-time, expiring links that add a person to a workspace. The link carries a
  * random token; only its SHA-256 is stored, so a database leak doesn't leak usable links.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { workspaceMembers, workspaces, invitations, users } from "../db/schema.ts";
+import { invitations, users, workspaceMembers, workspaces } from "../db/schema.ts";
 
 export const INVITATION_TTL_DAYS = 7;
 
@@ -22,7 +22,7 @@ export async function findOpenInvitation(db: Pick<Database, "select">, token: st
     .select({
       id: invitations.id,
       workspaceId: invitations.workspaceId,
-      budgetName: workspaces.name,
+      workspaceName: workspaces.name,
       role: invitations.role,
       email: invitations.email,
       expiresAt: invitations.expiresAt,

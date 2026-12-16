@@ -607,7 +607,11 @@ export function transactionRoutes({
               }
               categoryId = null;
             }
-            const checked = await checkReferences(tx, workspaceId, { accountId, categoryId, payeeId });
+            const checked = await checkReferences(tx, workspaceId, {
+              accountId,
+              categoryId,
+              payeeId,
+            });
             if (!checked.ok)
               return { failure: invalidReference(checked.field), status: 400 as const };
             if (
@@ -719,23 +723,27 @@ export function transactionRoutes({
         return c.json({ approved: result });
       },
     )
-    .delete("/:workspaceId/transactions/:transactionId", requireWorkspaceRole("editor"), async (c) => {
-      const workspaceId = c.get("workspace").id;
-      const existing = await getTransaction(db, workspaceId, c.req.param("transactionId"));
-      if (!existing) return c.json(notFound, 404);
-      // Reconciled transactions (either half of a transfer) need the user's explicit unlock.
-      const halves = [existing.id, existing.transferTransactionId].filter((x) => x !== null);
-      const [reconciled] = await db
-        .select({ id: transactions.id })
-        .from(transactions)
-        .where(and(inArray(transactions.id, halves), eq(transactions.cleared, "reconciled")));
-      if (reconciled && c.req.query("unlockReconciled") !== "true") {
-        return c.json({ error: "reconciled" as const }, 409);
-      }
-      // Both halves of a transfer go together.
-      await db.transaction((tx) => deleteTransaction(tx, existing));
-      return c.body(null, 204);
-    });
+    .delete(
+      "/:workspaceId/transactions/:transactionId",
+      requireWorkspaceRole("editor"),
+      async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const existing = await getTransaction(db, workspaceId, c.req.param("transactionId"));
+        if (!existing) return c.json(notFound, 404);
+        // Reconciled transactions (either half of a transfer) need the user's explicit unlock.
+        const halves = [existing.id, existing.transferTransactionId].filter((x) => x !== null);
+        const [reconciled] = await db
+          .select({ id: transactions.id })
+          .from(transactions)
+          .where(and(inArray(transactions.id, halves), eq(transactions.cleared, "reconciled")));
+        if (reconciled && c.req.query("unlockReconciled") !== "true") {
+          return c.json({ error: "reconciled" as const }, 409);
+        }
+        // Both halves of a transfer go together.
+        await db.transaction((tx) => deleteTransaction(tx, existing));
+        return c.body(null, 204);
+      },
+    );
 }
 
 /**

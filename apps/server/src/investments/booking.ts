@@ -62,7 +62,11 @@ export const accrualFrom = (
 async function bookAccount(tx: Tx, accountId: string, today: string): Promise<number> {
   await tx.execute(sql`select 1 from ${accounts} where ${accounts.id} = ${accountId} for update`);
   const [row] = await tx
-    .select({ workspaceId: accounts.workspaceId, onBudget: accounts.onBudget, terms: investmentTerms })
+    .select({
+      workspaceId: accounts.workspaceId,
+      onBudget: accounts.onBudget,
+      terms: investmentTerms,
+    })
     .from(accounts)
     .innerJoin(investmentTerms, eq(investmentTerms.accountId, accounts.id))
     .where(

@@ -295,7 +295,9 @@ describe("access", () => {
     expect(
       (await w.owner.patch(`/workspaces/${w.home}/accounts/not-a-uuid`, { name: "X" })).status,
     ).toBe(404);
-    const stillThere = await json<AccountList>(await w.owner.get(`/workspaces/${w.other}/accounts`));
+    const stillThere = await json<AccountList>(
+      await w.owner.get(`/workspaces/${w.other}/accounts`),
+    );
     expect(stillThere.accounts).toMatchObject([{ name: "Fremd", closedAt: null }]);
   });
 });

@@ -63,12 +63,17 @@ describe("seedDemo", () => {
 
     const owner = client();
     await owner.post("/auth/sign-in/email", dataset.owner);
-    const workspaces = (await (await owner.get("/workspaces")).json()) as { id: string; name: string }[];
+    const workspaces = (await (await owner.get("/workspaces")).json()) as {
+      id: string;
+      name: string;
+    }[];
     const household = workspaces.find((b) => b.name === "Haushalt");
     expect(workspaces).toHaveLength(2);
     if (!household) throw new Error("no household budget");
 
-    const month = (await (await owner.get(`/workspaces/${household.id}/months/2026-08`)).json()) as {
+    const month = (await (
+      await owner.get(`/workspaces/${household.id}/months/2026-08`)
+    ).json()) as {
       readyToAssign: number;
     };
     expect(month.readyToAssign).toBe(dataset.household.keep["2026-08"]);

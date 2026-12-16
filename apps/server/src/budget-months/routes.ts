@@ -101,7 +101,8 @@ export function budgetMonthRoutes({
           // Serializes concurrent quick budgeting of one budget.
           await tx.execute(sql`select 1 from workspaces where id = ${workspaceId} for update`);
           for (const id of new Set(categoryIds)) {
-            if (!(await findRegularCategory(tx, workspaceId, id))) return "invalid_reference" as const;
+            if (!(await findRegularCategory(tx, workspaceId, id)))
+              return "invalid_reference" as const;
           }
           const { averages, assignedNow } = await loadAverages(tx, workspaceId, month);
           if (averages.months[period] === 0) return "no_history" as const;

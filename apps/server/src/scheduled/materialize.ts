@@ -150,7 +150,9 @@ export async function lockSchedule(tx: Tx, workspaceId: string, id: string) {
   const [row] = await tx
     .select()
     .from(scheduledTransactions)
-    .where(and(eq(scheduledTransactions.workspaceId, workspaceId), eq(scheduledTransactions.id, id)))
+    .where(
+      and(eq(scheduledTransactions.workspaceId, workspaceId), eq(scheduledTransactions.id, id)),
+    )
     .for("update");
   return row;
 }

@@ -70,8 +70,9 @@ export async function budgetWorld(
         ids[name] = category.id;
       }
     }
-    const income = (await json<CategoryList>(await owner.get(`/workspaces/${workspaceId}/categories`)))
-      .income.id;
+    const income = (
+      await json<CategoryList>(await owner.get(`/workspaces/${workspaceId}/categories`))
+    ).income.id;
     ids.income = income;
     return ids as Record<keyof T | T[keyof T][number] | "income", string>;
   }

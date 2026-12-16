@@ -153,7 +153,9 @@ describe("admin system API", () => {
     const budget = (await (await owner.post("/workspaces", { name: "Home" })).json()) as {
       id: string;
     };
-    const invite = (await (await owner.post(`/workspaces/${budget.id}/invitations`, {})).json()) as {
+    const invite = (await (
+      await owner.post(`/workspaces/${budget.id}/invitations`, {})
+    ).json()) as {
       url: string;
     };
     const member = client();

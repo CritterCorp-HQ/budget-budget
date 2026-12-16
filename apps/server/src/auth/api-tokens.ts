@@ -6,7 +6,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { apiTokenWorkspaces, apiTokens, workspaceMembers, workspaces, users } from "../db/schema.ts";
+import {
+  apiTokens,
+  apiTokenWorkspaces,
+  users,
+  workspaceMembers,
+  workspaces,
+} from "../db/schema.ts";
 
 export type TokenScope = "read" | "write";
 
@@ -147,7 +153,9 @@ export async function createApiToken(
   const memberships = await db
     .select({ workspaceId: workspaceMembers.workspaceId })
     .from(workspaceMembers)
-    .where(and(eq(workspaceMembers.userId, userId), inArray(workspaceMembers.workspaceId, workspaceIds)));
+    .where(
+      and(eq(workspaceMembers.userId, userId), inArray(workspaceMembers.workspaceId, workspaceIds)),
+    );
   if (memberships.length !== workspaceIds.length) return { status: "not_a_member" };
 
   const token = TOKEN_PREFIX + randomBytes(32).toString("base64url");

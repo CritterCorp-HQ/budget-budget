@@ -94,21 +94,25 @@ export function targetRoutes({
         return c.json(input);
       },
     )
-    .delete("/:workspaceId/categories/:categoryId/target", requireWorkspaceRole("editor"), async (c) => {
-      const workspaceId = c.get("workspace").id;
-      const categoryId = c.req.param("categoryId");
-      if (!isUuid(categoryId)) return c.json(notFound, 404);
-      const found = await db.transaction(async (tx) => {
-        if (!(await findRegularCategory(tx, workspaceId, categoryId))) return false;
-        const removed = await tx
-          .delete(categoryTargets)
-          .where(eq(categoryTargets.categoryId, categoryId))
-          .returning({ id: categoryTargets.categoryId });
-        return removed.length > 0;
-      });
-      if (!found) return c.json(notFound, 404);
-      return c.body(null, 204);
-    })
+    .delete(
+      "/:workspaceId/categories/:categoryId/target",
+      requireWorkspaceRole("editor"),
+      async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const categoryId = c.req.param("categoryId");
+        if (!isUuid(categoryId)) return c.json(notFound, 404);
+        const found = await db.transaction(async (tx) => {
+          if (!(await findRegularCategory(tx, workspaceId, categoryId))) return false;
+          const removed = await tx
+            .delete(categoryTargets)
+            .where(eq(categoryTargets.categoryId, categoryId))
+            .returning({ id: categoryTargets.categoryId });
+          return removed.length > 0;
+        });
+        if (!found) return c.json(notFound, 404);
+        return c.body(null, 204);
+      },
+    )
     .post(
       "/:workspaceId/months/:month/assign-needed",
       requireWorkspaceRole("editor"),

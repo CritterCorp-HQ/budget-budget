@@ -5,16 +5,16 @@
  *   account within the maximum session age (ADR 0024); sets `user` and `sessionId`. The account's
  *   state is read from the database on every request, so disabling takes effect immediately.
  * - {@link requireAccess}: like `requireSession`, but also accepts a personal API token
- *   (`Authorization: Bearer bb_…`, ADR 0027). Only budget routes use it; everything else stays
+ *   (`Authorization: Bearer bb_…`, ADR 0027). Only workspace routes use it; everything else stays
  *   cookie-only, and a bearer header never falls back to the cookie. A `read` token is refused
  *   on anything but GET/HEAD, and `requireWorkspaceRole` limits a token to its workspaces.
  * - {@link requireInstanceOwner}: additionally 403 unless the user owns the installation.
- * - {@link requireWorkspaceRole}: for routes under `/workspaces/:workspaceId/...`. Resolves the budget from
+ * - {@link requireWorkspaceRole}: for routes under `/workspaces/:workspaceId/...`. Resolves the workspace from
  *   the route, checks the user's `workspace_members.role` against a minimum (`viewer` < `editor` <
- *   `owner`) and sets `budget` and `role`. A budget the user is no member of answers **404**, the
+ *   `owner`) and sets `workspace` and `role`. A workspace the user is no member of answers **404**, the
  *   same as one that doesn't exist, so ids can't be probed; a member with too low a role gets 403.
  *
- * Every route that touches budget data must go through `requireWorkspaceRole`:
+ * Every route that touches workspace data must go through `requireWorkspaceRole`:
  *
  * ```ts
  * new Hono<AuthEnv>()
@@ -54,8 +54,8 @@ export interface SessionEnv {
   Variables: { user: SessionUser; sessionId: string; apiToken?: ApiTokenContext };
 }
 
-export interface BudgetEnv {
-  Variables: { budget: { id: string; name: string; currency: string }; role: MemberRole };
+export interface WorkspaceEnv {
+  Variables: { workspace: { id: string; name: string }; role: MemberRole };
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -118,9 +118,10 @@ export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
 
   /** Use after {@link requireSession} or {@link requireAccess}. */
   function requireWorkspaceRole(minimum: MemberRole, param = "workspaceId") {
-    return createMiddleware<SessionEnv & BudgetEnv>(async (c, next) => {
+    return createMiddleware<SessionEnv & WorkspaceEnv>(async (c, next) => {
       const workspaceId = c.req.param(param);
-      if (!workspaceId || !uuid.test(workspaceId)) return c.json({ error: "not_found" as const }, 404);
+      if (!workspaceId || !uuid.test(workspaceId))
+        return c.json({ error: "not_found" as const }, 404);
       // A token reaches only the workspaces it lists; others answer 404 like strangers' workspaces.
       const token = c.get("apiToken");
       if (token && !token.workspaceIds.includes(workspaceId)) {
@@ -130,17 +131,19 @@ export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
         .select({
           id: workspaces.id,
           name: workspaces.name,
-          currency: workspaces.currency,
           role: workspaceMembers.role,
         })
         .from(workspaceMembers)
         .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
         .where(
-          and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, c.get("user").id)),
+          and(
+            eq(workspaceMembers.workspaceId, workspaceId),
+            eq(workspaceMembers.userId, c.get("user").id),
+          ),
         );
       if (!row) return c.json({ error: "not_found" as const }, 404);
       if (!hasRole(row.role, minimum)) return c.json({ error: "forbidden" as const }, 403);
-      c.set("budget", { id: row.id, name: row.name, currency: row.currency });
+      c.set("workspace", { id: row.id, name: row.name });
       c.set("role", row.role);
       await next();
     });

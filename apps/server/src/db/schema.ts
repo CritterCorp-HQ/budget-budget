@@ -496,7 +496,9 @@ export const categories = pgTable(
       "categories_debt_account_is_regular",
       sql`${t.debtAccountId} is null or (${t.kind} = 'regular' and ${t.paymentAccountId} is null)`,
     ),
-    uniqueIndex("categories_one_income_per_budget").on(t.workspaceId).where(sql`${t.kind} = 'income'`),
+    uniqueIndex("categories_one_income_per_budget")
+      .on(t.workspaceId)
+      .where(sql`${t.kind} = 'income'`),
   ],
 );
 

@@ -122,7 +122,9 @@ describe("budget roles", () => {
         `${method} ${path}`,
       ).toBe(404);
     }
-    expect(await json(await owner.get(`/workspaces/${budget.id}`))).toMatchObject({ role: "owner" });
+    expect(await json(await owner.get(`/workspaces/${budget.id}`))).toMatchObject({
+      role: "owner",
+    });
   });
 
   it("lets viewers read but not write; editors still can't administer", async () => {
@@ -133,7 +135,9 @@ describe("budget roles", () => {
     expect((await viewer.get(`/workspaces/${budget.id}`)).status).toBe(200);
     expect((await viewer.get(`/workspaces/${budget.id}/members`)).status).toBe(200);
     for (const person of [viewer, editor]) {
-      expect((await person.patch(`/workspaces/${budget.id}`, { name: "Mine now" })).status).toBe(403);
+      expect((await person.patch(`/workspaces/${budget.id}`, { name: "Mine now" })).status).toBe(
+        403,
+      );
       expect((await person.delete(`/workspaces/${budget.id}`)).status).toBe(403);
       expect((await person.post(`/workspaces/${budget.id}/invitations`, {})).status).toBe(403);
       expect((await person.get(`/workspaces/${budget.id}/invitations`)).status).toBe(403);
@@ -143,7 +147,9 @@ describe("budget roles", () => {
 
   it("lets owners rename and delete", async () => {
     const { owner, budget } = await world();
-    expect(await json(await owner.patch(`/workspaces/${budget.id}`, { name: "Casa" }))).toMatchObject({
+    expect(
+      await json(await owner.patch(`/workspaces/${budget.id}`, { name: "Casa" })),
+    ).toMatchObject({
       name: "Casa",
     });
     expect((await owner.delete(`/workspaces/${budget.id}`)).status).toBe(204);
@@ -172,10 +178,12 @@ describe("members", () => {
     const editorId = await userId(editor);
 
     expect(
-      (await editor.patch(`/workspaces/${budget.id}/members/${editorId}`, { role: "owner" })).status,
+      (await editor.patch(`/workspaces/${budget.id}/members/${editorId}`, { role: "owner" }))
+        .status,
     ).toBe(403);
     expect(
-      (await owner.patch(`/workspaces/${budget.id}/members/${editorId}`, { role: "viewer" })).status,
+      (await owner.patch(`/workspaces/${budget.id}/members/${editorId}`, { role: "viewer" }))
+        .status,
     ).toBe(200);
     expect((await editor.patch(`/workspaces/${budget.id}`, { name: "x" })).status).toBe(403);
     expect(
@@ -251,9 +259,9 @@ describe("invitations", () => {
     expect((await owner.delete(`/workspaces/${budget.id}/invitations/${created.id}`)).status).toBe(
       204,
     );
-    expect((await owner.get(`/workspaces/${budget.id}/invitations`).then(json)) as unknown[]).toEqual(
-      [],
-    );
+    expect(
+      (await owner.get(`/workspaces/${budget.id}/invitations`).then(json)) as unknown[],
+    ).toEqual([]);
     expect((await owner.delete(`/workspaces/${budget.id}/invitations/${created.id}`)).status).toBe(
       404,
     );

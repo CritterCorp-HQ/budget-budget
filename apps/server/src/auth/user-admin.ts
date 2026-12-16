@@ -12,12 +12,12 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { type Database, executedRows } from "../db/client.ts";
 import {
-  workspaceMembers,
-  workspaces,
   invitations,
   sessions,
   signInAttempts,
   users,
+  workspaceMembers,
+  workspaces,
 } from "../db/schema.ts";
 import { endAllAccess } from "./sessions.ts";
 
@@ -31,7 +31,12 @@ export interface UserSummary {
   /** Set while the account is disabled. */
   disabledAt: Date | null;
   lastActiveAt: Date | null;
-  workspaces: { name: string; role: "owner" | "editor" | "viewer"; members: number; owners: number }[];
+  workspaces: {
+    name: string;
+    role: "owner" | "editor" | "viewer";
+    members: number;
+    owners: number;
+  }[];
 }
 
 const memberCount = sql<number>`(select count(*)::int from ${workspaceMembers} m

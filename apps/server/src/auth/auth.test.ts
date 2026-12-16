@@ -151,7 +151,9 @@ describe("sign-up after the first user", () => {
     const guest = await (async () => {
       const other = client();
       const b = await json<{ id: string }>(await owner.post("/workspaces", { name: "Seed" }));
-      const inv = await json<{ url: string }>(await owner.post(`/workspaces/${b.id}/invitations`, {}));
+      const inv = await json<{ url: string }>(
+        await owner.post(`/workspaces/${b.id}/invitations`, {}),
+      );
       await other.post(`/invitations/${inv.url.split("/").pop()}/sign-up`, {
         name: "Gerd",
         email: "gerd@example.com",

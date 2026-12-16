@@ -310,7 +310,9 @@ describe("linking a bank", () => {
     );
     const state = await stateOf(connectionId);
     const res = await s.editor.get(`/bank/callback?error=access_denied&state=${state}`);
-    expect(res.headers.get("location")).toBe(`/workspaces/${s.w.home}/bank?bankError=access_denied`);
+    expect(res.headers.get("location")).toBe(
+      `/workspaces/${s.w.home}/bank?bankError=access_denied`,
+    );
     expect(await list(s)).toEqual([]);
   });
 

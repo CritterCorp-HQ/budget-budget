@@ -28,7 +28,9 @@ export async function enablePaymentCategory(
   const [sibling] = await tx
     .select({ groupId: categories.groupId })
     .from(categories)
-    .where(and(eq(categories.workspaceId, workspaceId), sql`${categories.paymentAccountId} is not null`))
+    .where(
+      and(eq(categories.workspaceId, workspaceId), sql`${categories.paymentAccountId} is not null`),
+    )
     .limit(1);
   let groupId = sibling?.groupId ?? null;
   if (!groupId) {
@@ -36,7 +38,10 @@ export async function enablePaymentCategory(
       .select({ id: categoryGroups.id })
       .from(categoryGroups)
       .where(
-        and(eq(categoryGroups.workspaceId, workspaceId), eq(categoryGroups.name, PAYMENT_GROUP_NAME)),
+        and(
+          eq(categoryGroups.workspaceId, workspaceId),
+          eq(categoryGroups.name, PAYMENT_GROUP_NAME),
+        ),
       )
       .limit(1);
     groupId = named?.id ?? null;

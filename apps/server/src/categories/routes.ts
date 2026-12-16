@@ -273,26 +273,30 @@ export function categoryRoutes({
           return c.json(await reply(workspaceId));
         },
       )
-      .delete("/:workspaceId/category-groups/:groupId", requireWorkspaceRole("editor"), async (c) => {
-        const workspaceId = c.get("workspace").id;
-        const groupId = c.req.param("groupId");
-        if (!isUuid(groupId)) return c.json(notFound, 404);
-        const result = await db.transaction(async (tx) => {
-          await lockBudget(tx, workspaceId);
-          if (!(await groupExists(tx, workspaceId, groupId))) return "not_found" as const;
-          const [child] = await tx
-            .select({ id: categories.id })
-            .from(categories)
-            .where(eq(categories.groupId, groupId))
-            .limit(1);
-          if (child) return "not_empty" as const;
-          await tx.delete(categoryGroups).where(eq(categoryGroups.id, groupId));
-          return "ok" as const;
-        });
-        if (result === "not_found") return c.json(notFound, 404);
-        if (result === "not_empty") return c.json({ error: "group_not_empty" as const }, 409);
-        return c.json(await reply(workspaceId));
-      })
+      .delete(
+        "/:workspaceId/category-groups/:groupId",
+        requireWorkspaceRole("editor"),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const groupId = c.req.param("groupId");
+          if (!isUuid(groupId)) return c.json(notFound, 404);
+          const result = await db.transaction(async (tx) => {
+            await lockBudget(tx, workspaceId);
+            if (!(await groupExists(tx, workspaceId, groupId))) return "not_found" as const;
+            const [child] = await tx
+              .select({ id: categories.id })
+              .from(categories)
+              .where(eq(categories.groupId, groupId))
+              .limit(1);
+            if (child) return "not_empty" as const;
+            await tx.delete(categoryGroups).where(eq(categoryGroups.id, groupId));
+            return "ok" as const;
+          });
+          if (result === "not_found") return c.json(notFound, 404);
+          if (result === "not_empty") return c.json({ error: "group_not_empty" as const }, 409);
+          return c.json(await reply(workspaceId));
+        },
+      )
       // `ids` must be exactly the group's categories, in the new order.
       .put(
         "/:workspaceId/category-groups/:groupId/categories/order",
@@ -393,30 +397,34 @@ export function categoryRoutes({
       )
       // Moves the leading emoji of every category name without an icon to `icon` (whole budget, one
       // transaction). Answers with the listing; categories without such a name are untouched.
-      .post("/:workspaceId/categories/icons-from-names", requireWorkspaceRole("editor"), async (c) => {
-        const workspaceId = c.get("workspace").id;
-        await db.transaction(async (tx) => {
-          await lockBudget(tx, workspaceId);
-          const rows = await tx
-            .select({
-              id: categories.id,
-              name: categories.name,
-              icon: categories.icon,
-              paymentAccountId: categories.paymentAccountId,
-            })
-            .from(categories)
-            // A card's payment category is matched to the account by name (ADR 0016): leave it.
-            .where(and(eq(categories.workspaceId, workspaceId), eq(categories.kind, "regular")));
-          const changes = iconsFromNames(rows.filter((row) => row.paymentAccountId === null));
-          for (const change of changes) {
-            await tx
-              .update(categories)
-              .set({ icon: change.icon, name: change.name })
-              .where(eq(categories.id, change.id));
-          }
-        });
-        return c.json(await reply(workspaceId));
-      })
+      .post(
+        "/:workspaceId/categories/icons-from-names",
+        requireWorkspaceRole("editor"),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          await db.transaction(async (tx) => {
+            await lockBudget(tx, workspaceId);
+            const rows = await tx
+              .select({
+                id: categories.id,
+                name: categories.name,
+                icon: categories.icon,
+                paymentAccountId: categories.paymentAccountId,
+              })
+              .from(categories)
+              // A card's payment category is matched to the account by name (ADR 0016): leave it.
+              .where(and(eq(categories.workspaceId, workspaceId), eq(categories.kind, "regular")));
+            const changes = iconsFromNames(rows.filter((row) => row.paymentAccountId === null));
+            for (const change of changes) {
+              await tx
+                .update(categories)
+                .set({ icon: change.icon, name: change.name })
+                .where(eq(categories.id, change.id));
+            }
+          });
+          return c.json(await reply(workspaceId));
+        },
+      )
       // Links the category to a tracking account (a loan) or removes the link (ADR 0020). Linking
       // turns the category's transactions into transfers to the account, in one transaction;
       // the answer is the listing plus how many were converted or adjusted.

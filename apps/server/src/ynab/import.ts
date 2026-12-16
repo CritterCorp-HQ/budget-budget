@@ -6,12 +6,10 @@
 import type { MonthKey } from "@budget-budget/core";
 import { eq, sql } from "drizzle-orm";
 import { monthSummary } from "../budget-months/summary.ts";
-import { INCOME_CATEGORY_NAME } from "../workspaces/routes.ts";
 import type { Database } from "../db/client.ts";
 import {
   accounts,
-  budgetMembers,
-  budgets,
+  budgetSettings,
   categories,
   categoryGroups,
   categoryMonths,
@@ -20,7 +18,10 @@ import {
   scheduledTransactions,
   transactionSplits,
   transactions,
+  workspaceMembers,
+  workspaces,
 } from "../db/schema.ts";
+import { INCOME_CATEGORY_NAME } from "../workspaces/create.ts";
 import {
   type ImportCounts,
   type ImportPlan,
@@ -89,19 +90,20 @@ function groupItems(plan: ImportPlan): ReportItemGroup[] {
 export async function writeImport(
   db: Database,
   { userId, plan, dryRun }: { userId: string; plan: ImportPlan; dryRun: boolean },
-): Promise<{ budgetId: string | null; report: ImportReport }> {
+): Promise<{ workspaceId: string | null; report: ImportReport }> {
   try {
     const result = await db.transaction(async (tx) => {
-      const [budget] = await tx
-        .insert(budgets)
-        .values({ name: plan.budget.name, currency: plan.budget.currency })
-        .returning({ id: budgets.id });
-      if (!budget) throw new Error("budget insert returned no row");
-      const budgetId = budget.id;
-      await tx.insert(budgetMembers).values({ budgetId, userId, role: "owner" });
+      const [workspace] = await tx
+        .insert(workspaces)
+        .values({ name: plan.budget.name })
+        .returning({ id: workspaces.id });
+      if (!workspace) throw new Error("workspace insert returned no row");
+      const workspaceId = workspace.id;
+      await tx.insert(budgetSettings).values({ workspaceId, currency: plan.budget.currency });
+      await tx.insert(workspaceMembers).values({ workspaceId, userId, role: "owner" });
       await tx.insert(categories).values({
         id: plan.budget.incomeCategoryId,
-        budgetId,
+        workspaceId,
         kind: "income",
         name: INCOME_CATEGORY_NAME,
       });
@@ -110,7 +112,7 @@ export async function writeImport(
         await tx.insert(accounts).values(
           rows.map((a) => ({
             id: a.id,
-            budgetId,
+            workspaceId,
             name: a.name,
             type: a.type,
             onBudget: a.onBudget,
@@ -121,15 +123,15 @@ export async function writeImport(
         );
       }
       for (const rows of batches(plan.groups)) {
-        await tx.insert(categoryGroups).values(rows.map((g) => ({ ...g, budgetId })));
+        await tx.insert(categoryGroups).values(rows.map((g) => ({ ...g, workspaceId })));
       }
       for (const rows of batches(plan.categories)) {
         await tx
           .insert(categories)
-          .values(rows.map((c) => ({ ...c, budgetId, kind: "regular" as const })));
+          .values(rows.map((c) => ({ ...c, workspaceId, kind: "regular" as const })));
       }
       for (const rows of batches(plan.payees)) {
-        await tx.insert(payees).values(rows.map((p) => ({ ...p, budgetId })));
+        await tx.insert(payees).values(rows.map((p) => ({ ...p, workspaceId })));
       }
       for (const rows of batches(plan.assignments)) {
         await tx
@@ -186,7 +188,7 @@ export async function writeImport(
       for (const rows of batches(lines)) await tx.insert(transactionSplits).values(rows);
 
       for (const rows of batches(plan.schedules)) {
-        await tx.insert(scheduledTransactions).values(rows.map((s) => ({ ...s, budgetId })));
+        await tx.insert(scheduledTransactions).values(rows.map((s) => ({ ...s, workspaceId })));
       }
       for (const rows of batches(plan.targets)) {
         await tx.insert(categoryTargets).values(
@@ -210,7 +212,7 @@ export async function writeImport(
         })
         .from(transactions)
         .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-        .where(eq(accounts.budgetId, budgetId))
+        .where(eq(accounts.workspaceId, workspaceId))
         .groupBy(transactions.accountId);
       const ours = new Map(sums.map((s) => [s.accountId, s.sum]));
       const balances = plan.expected.accountBalances.map((a) => ({
@@ -231,7 +233,7 @@ export async function writeImport(
       let availableDifferences: ImportReport["availableDifferences"] = [];
       let readyToAssign: ImportReport["readyToAssign"] = null;
       if (plan.expected.month) {
-        const summary = await monthSummary(tx, budgetId, plan.expected.month as MonthKey);
+        const summary = await monthSummary(tx, workspaceId, plan.expected.month as MonthKey);
         availableDifferences = plan.expected.available.flatMap((c) => {
           const mine = summary.categories[c.categoryId]?.available ?? 0;
           return mine === c.available
@@ -255,11 +257,11 @@ export async function writeImport(
         readyToAssign,
       };
       if (dryRun) throw new DryRunDone(report);
-      return { budgetId, report };
+      return { workspaceId, report };
     });
     return result;
   } catch (error) {
-    if (error instanceof DryRunDone) return { budgetId: null, report: error.report };
+    if (error instanceof DryRunDone) return { workspaceId: null, report: error.report };
     throw error;
   }
 }

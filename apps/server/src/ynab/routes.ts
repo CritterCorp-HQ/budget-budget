@@ -87,12 +87,12 @@ export function ynabRoutes({
           name: input.name,
           currency: input.currency,
         });
-        const { budgetId, report } = await writeImport(db, {
+        const { workspaceId, report } = await writeImport(db, {
           userId: c.get("user").id,
           plan,
           dryRun: input.dryRun,
         });
-        return c.json({ budgetId, report });
+        return c.json({ workspaceId, report });
       } catch (error) {
         const f = failure(error);
         return c.json(f.body, f.status);

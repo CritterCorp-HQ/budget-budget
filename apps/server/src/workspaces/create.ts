@@ -6,10 +6,14 @@
 import { SINGLE_PERSON_WORKSPACE_NAME } from "@budget-budget/core";
 import { eq, sql } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { workspaceMembers, workspaces } from "../db/schema.ts";
+import { budgetSettings, categories, workspaceMembers, workspaces } from "../db/schema.ts";
 
 /** A transaction handle of {@link Database}. */
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+export const INCOME_CATEGORY_NAME = "Ready to Assign";
+/** Currency of a new budget; the owner changes it before the first account exists. */
+export const DEFAULT_CURRENCY = "EUR";
 
 /** Creates a workspace with `ownerId` as its owner. Call inside a transaction. */
 export async function createWorkspace(
@@ -24,7 +28,11 @@ export async function createWorkspace(
   await tx
     .insert(workspaceMembers)
     .values({ workspaceId: created.id, userId: ownerId, role: "owner" });
-  // The app's starter data for a new workspace goes here.
+  // The app's starter data for a new workspace goes here: its budget settings and income category.
+  await tx.insert(budgetSettings).values({ workspaceId: created.id, currency: DEFAULT_CURRENCY });
+  await tx
+    .insert(categories)
+    .values({ workspaceId: created.id, kind: "income", name: INCOME_CATEGORY_NAME });
   return created;
 }
 

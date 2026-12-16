@@ -458,7 +458,10 @@ describe("categorization", () => {
       await w.owner.get(`/workspaces/${w.home}/categories`),
     );
     const group = list.groups.find((g) => g.name === `G ${name}`);
-    const res = await w.owner.post(`/workspaces/${w.home}/categories`, { groupId: group?.id, name });
+    const res = await w.owner.post(`/workspaces/${w.home}/categories`, {
+      groupId: group?.id,
+      name,
+    });
     expect(res.status).toBe(201);
     const after = await json<{
       groups: { categories: { id: string; name: string }[] }[];
