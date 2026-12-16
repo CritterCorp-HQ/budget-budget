@@ -18,7 +18,7 @@ Per bank connection, an optional **ping URL**, e.g.
 - `https://hc-ping.com/<ping-key>/<slug>`
 - `https://healthchecks.example.com/ping/<uuid>` (self-hosted)
 
-The URL (http/https) is stored on the connection (`PATCH /api/budgets/:budgetId/bank/connections/:id`,
+The URL (http/https) is stored on the connection (`PATCH /api/workspaces/:workspaceId/bank/connections/:id`,
 `healthcheckUrl`). It has to point to a **public address**; a self-hosted Healthchecks in your own
 network must be allowed first, see [SSRF protection](#ssrf-protection). The UI offers a **Send
 test ping** button (`POST …/connections/:id/test-ping`): it sends a success ping with an

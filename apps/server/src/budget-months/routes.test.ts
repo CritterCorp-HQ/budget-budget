@@ -28,9 +28,9 @@ async function setup() {
   const [giro, depot] = await database.db
     .insert(accounts)
     .values([
-      { budgetId: world.budget.id, name: "Giro", type: "checking", currency: "EUR" },
+      { workspaceId: world.budget.id, name: "Giro", type: "checking", currency: "EUR" },
       {
-        budgetId: world.budget.id,
+        workspaceId: world.budget.id,
         name: "Depot",
         type: "investment",
         currency: "EUR",
@@ -41,7 +41,7 @@ async function setup() {
   if (!giro || !depot) throw new Error("setup");
   const tx = (accountId: string, date: string, amount: number, categoryId?: string) =>
     database.db.insert(transactions).values({ accountId, date, amount, categoryId });
-  const base = `/budgets/${world.budget.id}/months`;
+  const base = `/workspaces/${world.budget.id}/months`;
   const month = async (key: string) => json<Summary>(await world.owner.get(`${base}/${key}`));
   const assign = (key: string, categoryId: string, assigned: number) =>
     world.owner.request("PUT", `${base}/${key}/categories/${categoryId}`, { assigned });
@@ -131,11 +131,11 @@ describe("month summary", () => {
     expect((await month("2027-05")).readyToAssign).toBe(120000);
   });
 
-  it("does not count other budgets' data", async () => {
+  it("does not count other workspaces' data", async () => {
     const { month, createBudget, owner, tx, giro, ids } = await setup();
     const other = await createBudget("Other");
     await tx(giro, "2026-11-01", 100000, ids.income);
-    const res = await owner.get(`/budgets/${other.id}/months/2026-11`);
+    const res = await owner.get(`/workspaces/${other.id}/months/2026-11`);
     expect(await json<Summary>(res)).toMatchObject({ income: 0, readyToAssign: 0 });
     expect((await month("2026-11")).income).toBe(100000);
   });
@@ -143,11 +143,11 @@ describe("month summary", () => {
   it("validates the month and is readable by viewers only through membership", async () => {
     const { owner, budget, join, client } = await setup();
     for (const bad of ["2026-13", "2026-1", "nov", "2026-11-01"]) {
-      expect((await owner.get(`/budgets/${budget.id}/months/${bad}`)).status, bad).toBe(404);
+      expect((await owner.get(`/workspaces/${budget.id}/months/${bad}`)).status, bad).toBe(404);
     }
     const viewer = await join("viewer", "viewer@example.com");
-    expect((await viewer.get(`/budgets/${budget.id}/months/2026-11`)).status).toBe(200);
-    expect((await client().get(`/budgets/${budget.id}/months/2026-11`)).status).toBe(401);
+    expect((await viewer.get(`/workspaces/${budget.id}/months/2026-11`)).status).toBe(200);
+    expect((await client().get(`/workspaces/${budget.id}/months/2026-11`)).status).toBe(401);
   });
 });
 
@@ -165,7 +165,7 @@ describe("assigning", () => {
     expect((await json<Summary>(res)).readyToAssign).toBe(0);
   });
 
-  it("rejects non-integers, the income category and ids of other budgets", async () => {
+  it("rejects non-integers, the income category and ids of other workspaces", async () => {
     const { assign, ids, createBudget, seed, owner } = await setup();
     expect((await assign("2026-11", ids.Miete, 10.5)).status).toBe(400);
     expect((await assign("2026-11", ids.Miete, 1e20)).status).toBe(400);
@@ -176,7 +176,7 @@ describe("assigning", () => {
     const other = await createBudget("Other");
     const theirs = await seed(other.id, { G: ["X"] });
     expect((await assign("2026-11", theirs.X, 100)).status).toBe(404);
-    const theirMonth = await owner.get(`/budgets/${other.id}/months/2026-11`);
+    const theirMonth = await owner.get(`/workspaces/${other.id}/months/2026-11`);
     expect((await json<Summary>(theirMonth)).assigned).toBe(0);
   });
 
@@ -257,7 +257,7 @@ describe("moving money", () => {
     expect(await attempt({ from: theirs.X, to: ids.Miete, amount: 100 })).toBe(400);
     const m = await json<Summary>(await owner.get(`${base}/2026-11`));
     expect(m.categories[ids.Miete]?.assigned).toBe(10000);
-    const theirMonth = await json<Summary>(await owner.get(`/budgets/${other.id}/months/2026-11`));
+    const theirMonth = await json<Summary>(await owner.get(`/workspaces/${other.id}/months/2026-11`));
     expect(theirMonth.assigned).toBe(0);
   });
 });
@@ -275,7 +275,7 @@ describe("quick budgeting by history", () => {
     json<Averages>(await s.owner.get(`${s.base}/${key}/averages`));
   const average = (s: Setup, body: Record<string, unknown>, key = "2026-11") =>
     s.owner.post(`${s.base}/${key}/assign-average`, body);
-  const budgetPath = (s: Setup) => `/budgets/${s.budget.id}`;
+  const budgetPath = (s: Setup) => `/workspaces/${s.budget.id}`;
 
   /** Spending and assignments from July to October; Essen is the interesting one. */
   async function withHistory() {

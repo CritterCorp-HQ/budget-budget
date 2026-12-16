@@ -30,7 +30,7 @@ closed account keeps the screen without projection, simulator and return booking
 
 ## Savings rate
 
-`GET` / `PUT /api/budgets/:budgetId/accounts/:accountId/investment` (viewers read, editors write;
+`GET` / `PUT /api/workspaces/:workspaceId/accounts/:accountId/investment` (viewers read, editors write;
 400 `not_an_investment` for other types). `GET` returns `terms` (or `null`), `today`, `closed`,
 `bankLinked`, `balance` and `contributed` (everything dated up to today), `months` (cumulative
 contributions and balance at each month's end since the first transaction), `historicalReturn`,

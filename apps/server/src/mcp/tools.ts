@@ -53,7 +53,7 @@ async function get<T = unknown>(api: ApiCall, path: string): Promise<T> {
 }
 
 async function currencyOf(api: ApiCall, id: string) {
-  return (await get<{ currency: string }>(api, `/budgets/${id}`)).currency;
+  return (await get<{ currency: string }>(api, `/workspaces/${id}`)).currency;
 }
 
 const qs = (params: Record<string, string | number | boolean | string[] | undefined>) => {
@@ -85,7 +85,7 @@ export const tools: ToolDefinition[] = [
     description:
       "Lists the budgets this token can access, with id, name, currency and the user's role. Call this first: every other tool needs a budget id.",
     input: {},
-    run: async (_input, api) => ({ budgets: await get(api, "/budgets") }),
+    run: async (_input, api) => ({ budgets: await get(api, "/workspaces") }),
   },
   {
     name: "list_accounts",
@@ -96,7 +96,7 @@ export const tools: ToolDefinition[] = [
       const id = input.budgetId as string;
       const data = await get(
         api,
-        `/budgets/${id}/accounts${qs({ includeClosed: input.includeClosed as boolean | undefined })}`,
+        `/workspaces/${id}/accounts${qs({ includeClosed: input.includeClosed as boolean | undefined })}`,
       );
       return withFormattedMoney(data, await currencyOf(api, id));
     },
@@ -107,7 +107,7 @@ export const tools: ToolDefinition[] = [
     description:
       "Lists a budget's category groups with their categories (name, id; credit-card payment and debt categories carry the linked account) and the income category (\"Ready to Assign\"). Use it to translate a category name from the user's question into an id for `query_transactions` or the report tools.",
     input: { budgetId },
-    run: async (input, api) => get(api, `/budgets/${input.budgetId as string}/categories`),
+    run: async (input, api) => get(api, `/workspaces/${input.budgetId as string}/categories`),
   },
   {
     name: "get_month_summary",
@@ -116,7 +116,7 @@ export const tools: ToolDefinition[] = [
     input: { budgetId, month: month.describe("The month, YYYY-MM") },
     run: async (input, api) => {
       const id = input.budgetId as string;
-      const data = await get(api, `/budgets/${id}/months/${input.month as string}`);
+      const data = await get(api, `/workspaces/${id}/months/${input.month as string}`);
       return withFormattedMoney(data, await currencyOf(api, id));
     },
   },
@@ -150,7 +150,7 @@ export const tools: ToolDefinition[] = [
       for (let page = 0; page < MAX_PAGES && !exhausted; page++) {
         const data = await get<{ transactions: TransactionRow[]; nextCursor: string | null }>(
           api,
-          `/budgets/${id}/transactions${qs({
+          `/workspaces/${id}/transactions${qs({
             accountId: input.accountId as string | undefined,
             q: input.search as string | undefined,
             review: input.needsReview ? true : undefined,
@@ -200,7 +200,7 @@ export const tools: ToolDefinition[] = [
       const id = input.budgetId as string;
       const data = await get(
         api,
-        `/budgets/${id}/reports/spending${qs({
+        `/workspaces/${id}/reports/spending${qs({
           from: input.from as string,
           to: input.to as string,
           categoryIds: input.categoryIds as string[] | undefined,
@@ -224,7 +224,7 @@ export const tools: ToolDefinition[] = [
       const id = input.budgetId as string;
       const data = await get(
         api,
-        `/budgets/${id}/reports/income-expense${qs({
+        `/workspaces/${id}/reports/income-expense${qs({
           from: input.from as string,
           to: input.to as string,
           accountIds: input.accountIds as string[] | undefined,
@@ -246,7 +246,7 @@ export const tools: ToolDefinition[] = [
       const id = input.budgetId as string;
       const data = await get(
         api,
-        `/budgets/${id}/reports/net-worth${qs({ from: input.from as string, to: input.to as string })}`,
+        `/workspaces/${id}/reports/net-worth${qs({ from: input.from as string, to: input.to as string })}`,
       );
       return withFormattedMoney(data, await currencyOf(api, id));
     },
@@ -269,7 +269,7 @@ export const tools: ToolDefinition[] = [
       const id = input.budgetId as string;
       const data = await get(
         api,
-        `/budgets/${id}/reports/runway${qs({
+        `/workspaces/${id}/reports/runway${qs({
           from: input.from as string,
           to: input.to as string,
           accountIds: input.accountIds as string[] | undefined,

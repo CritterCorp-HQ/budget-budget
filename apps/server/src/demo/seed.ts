@@ -79,7 +79,7 @@ interface CategoryList {
 }
 
 export interface SeedSummary {
-  budgets: number;
+  workspaces: number;
   transactions: number;
   toReview: number;
 }
@@ -107,16 +107,16 @@ export async function seedDemo({
   const invite = await call<{ url: string }>(
     owner,
     "POST",
-    `/budgets/${household.id}/invitations`,
+    `/workspaces/${household.id}/invitations`,
     { role: "editor" },
   );
   await call(client(), "POST", `/invitations/${invite.url.split("/").pop()}/sign-up`, {
     ...dataset.partner,
   });
-  await call(owner, "POST", `/budgets/${household.id}/invitations`, dataset.invitation);
+  await call(owner, "POST", `/workspaces/${household.id}/invitations`, dataset.invitation);
 
   return {
-    budgets: 2,
+    workspaces: 2,
     transactions: household.transactions + club.transactions,
     toReview: household.toReview + club.toReview,
   };
@@ -130,8 +130,8 @@ async function seedBudget(
   log: (message: string) => void,
 ) {
   log(`${budget.name}: accounts and categories`);
-  const { id } = await call<{ id: string }>(api, "POST", "/budgets", { name: budget.name });
-  const base = `/budgets/${id}`;
+  const { id } = await call<{ id: string }>(api, "POST", "/workspaces", { name: budget.name });
+  const base = `/workspaces/${id}`;
 
   const accountIds: Record<string, string> = {};
   for (const account of budget.accounts) {
@@ -350,7 +350,7 @@ async function seedBudget(
 /** What a bank sync would have stored for these transactions (Enable Banking's format). */
 async function markImported(
   db: Database,
-  budgetId: string,
+  workspaceId: string,
   imported: { id: string; t: DemoTransaction }[],
 ) {
   if (imported.length === 0) return;
@@ -360,7 +360,7 @@ async function markImported(
     .innerJoin(accounts, eq(accounts.id, transactions.accountId))
     .where(
       and(
-        eq(accounts.budgetId, budgetId),
+        eq(accounts.workspaceId, workspaceId),
         inArray(
           transactions.id,
           imported.map((i) => i.id),

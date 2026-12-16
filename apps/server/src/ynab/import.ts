@@ -6,7 +6,7 @@
 import type { MonthKey } from "@budget-budget/core";
 import { eq, sql } from "drizzle-orm";
 import { monthSummary } from "../budget-months/summary.ts";
-import { INCOME_CATEGORY_NAME } from "../budgets/routes.ts";
+import { INCOME_CATEGORY_NAME } from "../workspaces/routes.ts";
 import type { Database } from "../db/client.ts";
 import {
   accounts,

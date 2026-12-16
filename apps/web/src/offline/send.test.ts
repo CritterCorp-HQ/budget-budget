@@ -5,7 +5,7 @@ import { createBody, sendEntry } from "./send.ts";
 const entry = (input: Partial<QueuedEntry["input"]> = {}): QueuedEntry => ({
   id: "2d1f6e0e-6a39-4c58-a1b6-0c2f4b0e9d11",
   userId: "u1",
-  budgetId: "b1",
+  workspaceId: "b1",
   createdAt: 1,
   status: "pending",
   input: {
@@ -82,9 +82,9 @@ describe("sendEntry", () => {
     const mock = stubFetch(reply(201), reply(200));
     expect(await sendEntry(entry({ tagIds: ["t1", "t2"] }))).toEqual({ kind: "ok" });
     const [create, tags] = requests(mock);
-    expect(create).toMatchObject({ url: "/api/budgets/b1/transactions", method: "POST" });
+    expect(create).toMatchObject({ url: "/api/workspaces/b1/transactions", method: "POST" });
     expect(tags).toEqual({
-      url: "/api/budgets/b1/transactions/2d1f6e0e-6a39-4c58-a1b6-0c2f4b0e9d11/tags",
+      url: "/api/workspaces/b1/transactions/2d1f6e0e-6a39-4c58-a1b6-0c2f4b0e9d11/tags",
       method: "PUT",
       body: { tagIds: ["t1", "t2"] },
     });

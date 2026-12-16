@@ -32,17 +32,17 @@ export function useUserId(): string | undefined {
 export const useQueue = () => useSyncExternalStore(subscribeQueue, getQueue);
 
 /** The signed-in user's entries of one budget, optionally of one account, in entry order. */
-export function usePendingEntries(budgetId: string, accountId?: string): QueuedEntry[] {
+export function usePendingEntries(workspaceId: string, accountId?: string): QueuedEntry[] {
   const userId = useUserId();
   const queue = useQueue();
   return useMemo(
     () =>
       userId
-        ? entriesOf(queue, userId, budgetId).filter(
+        ? entriesOf(queue, userId, workspaceId).filter(
             (e) => accountId === undefined || e.input.accountId === accountId,
           )
         : [],
-    [queue, userId, budgetId, accountId],
+    [queue, userId, workspaceId, accountId],
   );
 }
 
@@ -57,7 +57,7 @@ export function useOfflineSync(userId: string | undefined) {
       send: sendEntry,
       onSynced: (entry) => {
         // The transaction now exists on the server: everything that shows it is out of date.
-        void client.invalidateQueries({ queryKey: ["budgets", entry.budgetId] });
+        void client.invalidateQueries({ queryKey: ["budgets", entry.workspaceId] });
       },
       isOnline,
       intervalMs: SYNC_INTERVAL_MS,
@@ -73,15 +73,15 @@ export function useOfflineSync(userId: string | undefined) {
  * into the queue. `onError` is called when it could be neither saved nor queued, or the server
  * refused it.
  */
-export function useEnterTransaction(budgetId: string) {
+export function useEnterTransaction(workspaceId: string) {
   const { t } = useTranslation();
-  const create = useCreateTransaction(budgetId);
+  const create = useCreateTransaction(workspaceId);
 
   const queue = async (id: string, input: TransactionInput) => {
     const userId = getCurrentUser();
     if (!userId) throw new Error("not signed in");
     const { repeat: _repeat, id: _id, ...entered } = input;
-    await enqueue({ id, userId, budgetId, input: entered });
+    await enqueue({ id, userId, workspaceId, input: entered });
     notifications.show({ message: t("offline.queued") });
     void triggerSync();
   };

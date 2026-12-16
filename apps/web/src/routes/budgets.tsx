@@ -23,17 +23,17 @@ import { YnabImport } from "./ynab-import.tsx";
 
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
 
-export function useBudgetId() {
-  const { budgetId } = useParams({ strict: false }) as { budgetId?: string };
-  if (!budgetId) throw new Error("budgetId missing in route");
-  return budgetId;
+export function useWorkspaceId() {
+  const { workspaceId } = useParams({ strict: false }) as { workspaceId?: string };
+  if (!workspaceId) throw new Error("workspaceId missing in route");
+  return workspaceId;
 }
 
 /** The current budget (from the URL) with the user's role in it. */
 export function useCurrentBudget() {
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const me = useQuery(meQuery);
-  return me.data?.budgets.find((b) => b.id === budgetId);
+  return me.data?.budgets.find((b) => b.id === workspaceId);
 }
 
 export function BudgetsPage() {
@@ -46,13 +46,13 @@ export function BudgetsPage() {
 
   const create = useMutation({
     mutationFn: async () => {
-      const res = await api.budgets.$post({ json: { name: name.trim(), currency } });
+      const res = await api.workspaces.$post({ json: { name: name.trim(), currency } });
       if (!res.ok) throw new Error(t("budgets.createFailed"));
       return res.json();
     },
     onSuccess: async (budget) => {
       await queryClient.invalidateQueries({ queryKey: ["me"] });
-      await navigate({ to: "/budgets/$budgetId", params: { budgetId: budget.id } });
+      await navigate({ to: "/workspaces/$workspaceId", params: { workspaceId: budget.id } });
     },
   });
 
@@ -86,7 +86,7 @@ export function BudgetsPage() {
             <Button
               variant="default"
               onClick={() =>
-                navigate({ to: "/budgets/$budgetId", params: { budgetId: budget.id } })
+                navigate({ to: "/workspaces/$workspaceId", params: { workspaceId: budget.id } })
               }
             >
               {t("budgets.open")}
@@ -140,17 +140,17 @@ export function BudgetsPage() {
   );
 }
 
-/** Frame of everything under `/budgets/$budgetId`: navigation (wide screens) next to the page. */
+/** Frame of everything under `/workspaces/$workspaceId`: navigation (wide screens) next to the page. */
 export function BudgetLayout() {
   const budget = useCurrentBudget();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   if (!budget) return null;
   // The navigation scrolls with the page: one scroll position, not two.
   return (
     <Flex gap="xl" align="flex-start" maw={1500} mx="auto">
       <Box w={260} visibleFrom="sm" style={{ flexShrink: 0 }}>
         <BudgetNav
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           name={budget.name}
           currency={budget.currency}
           canEdit={budget.role !== "viewer"}
@@ -166,7 +166,7 @@ export function BudgetLayout() {
 export function BudgetSettingsPage() {
   const { t } = useTranslation();
   const budget = useCurrentBudget();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState<string | null>(null);
@@ -174,8 +174,8 @@ export function BudgetSettingsPage() {
 
   const rename = useMutation({
     mutationFn: async (next: string) => {
-      const res = await api.budgets[":budgetId"].$patch({
-        param: { budgetId },
+      const res = await api.workspaces[":workspaceId"].$patch({
+        param: { workspaceId },
         json: { name: next },
       });
       if (!res.ok) throw new Error(t("members.failed"));
@@ -187,12 +187,12 @@ export function BudgetSettingsPage() {
   });
   const remove = useMutation({
     mutationFn: async () => {
-      const res = await api.budgets[":budgetId"].$delete({ param: { budgetId } });
+      const res = await api.workspaces[":workspaceId"].$delete({ param: { workspaceId } });
       if (!res.ok) throw new Error(t("members.failed"));
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["me"] });
-      await navigate({ to: "/budgets" });
+      await navigate({ to: "/workspaces" });
     },
   });
 

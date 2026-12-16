@@ -20,7 +20,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { categoriesQuery } from "../../budget-screen/data.ts";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
 import { colorAt, NONE_COLOR, useChartFormat } from "./chart-format.ts";
 import { type SpendingReport, spendingQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
@@ -92,7 +92,7 @@ function groupRows(report: SpendingReport, uncategorizedLabel: string) {
 
 export function SpendingTab() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const currency = useCurrentBudget()?.currency ?? "EUR";
   const { money, percent, monthShort } = useChartFormat();
   const [selection, setSelection] = useState<Selection>(() => initialSelection("default"));
@@ -101,8 +101,8 @@ export function SpendingTab() {
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [drill, setDrill] = useState<string | null>(null);
 
-  const accounts = useQuery(accountsQuery(budgetId, true));
-  const categoryList = useQuery(categoriesQuery(budgetId));
+  const accounts = useQuery(accountsQuery(workspaceId, true));
+  const categoryList = useQuery(categoriesQuery(workspaceId));
 
   // A selected group stands for all of its categories.
   const effectiveCategoryIds = useMemo(() => {
@@ -114,7 +114,7 @@ export function SpendingTab() {
   }, [categoryIds, groupIds, categoryList.data]);
 
   const query = useQuery(
-    spendingQuery(budgetId, selection.range, accountIds, effectiveCategoryIds),
+    spendingQuery(workspaceId, selection.range, accountIds, effectiveCategoryIds),
   );
   const report = query.data;
   const groups = useMemo(

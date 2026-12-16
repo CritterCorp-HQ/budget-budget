@@ -82,9 +82,9 @@ describe("enabling", () => {
     const client = setup();
     const owner = client();
     await owner.signUp("owner@example.com");
-    const budget = await json<{ id: string }>(await owner.post("/budgets", { name: "Home" }));
+    const budget = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
     const invite = await json<{ url: string }>(
-      await owner.post(`/budgets/${budget.id}/invitations`, {}),
+      await owner.post(`/workspaces/${budget.id}/invitations`, {}),
     );
     const member = client();
     await member.post(`/invitations/${invite.url.split("/").pop()}/sign-up`, {
@@ -125,8 +125,8 @@ describe("signing in with two-factor authentication", () => {
     // Half-authenticated is not authenticated, for any route.
     expect((await browser.get("/me")).status).toBe(401);
     expect((await browser.get("/account/security")).status).toBe(401);
-    expect((await browser.get("/budgets")).status).toBe(401);
-    expect((await browser.post("/budgets", { name: "x" })).status).toBe(401);
+    expect((await browser.get("/workspaces")).status).toBe(401);
+    expect((await browser.post("/workspaces", { name: "x" })).status).toBe(401);
     expect(await database.db.select().from(sessions)).toHaveLength(1); // only the setup session
 
     // A wrong code does not help, the right one completes the login.
@@ -227,9 +227,9 @@ describe("signing in with two-factor authentication", () => {
     const client = setup();
     const owner = client();
     await owner.signUp("owner@example.com");
-    const budget = await json<{ id: string }>(await owner.post("/budgets", { name: "Home" }));
+    const budget = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
     const invite = await json<{ url: string }>(
-      await owner.post(`/budgets/${budget.id}/invitations`, {}),
+      await owner.post(`/workspaces/${budget.id}/invitations`, {}),
     );
     await client().post(`/invitations/${invite.url.split("/").pop()}/sign-up`, {
       name: "Gerd",

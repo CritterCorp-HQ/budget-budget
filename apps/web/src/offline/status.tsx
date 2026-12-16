@@ -59,8 +59,8 @@ export function OfflineStatus() {
   if (!target) return <Badge {...common}>{text}</Badge>;
   return (
     <Link
-      to="/budgets/$budgetId/accounts/$accountId"
-      params={{ budgetId: target.budgetId, accountId: target.input.accountId }}
+      to="/workspaces/$workspaceId/accounts/$accountId"
+      params={{ workspaceId: target.workspaceId, accountId: target.input.accountId }}
       style={{ textDecoration: "none", flexShrink: 0 }}
     >
       <Badge {...common} style={{ cursor: "pointer", flexShrink: 0 }}>

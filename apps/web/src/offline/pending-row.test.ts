@@ -12,7 +12,7 @@ const accounts = [
 const entry = (input: Partial<QueuedEntry["input"]> = {}): QueuedEntry => ({
   id: "e1",
   userId: "u1",
-  budgetId: "b1",
+  workspaceId: "b1",
   createdAt: 1,
   status: "pending",
   input: {

@@ -26,17 +26,17 @@ import { Link } from "@tanstack/react-router";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type Tag, tagsQuery } from "../accounts/queries.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
 import { useTagMutations } from "./queries.ts";
 import { TagBadge } from "./tag-ui.tsx";
 
 export function TagsPage() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const budget = useCurrentBudget();
   const canEdit = budget?.role !== "viewer";
-  const tags = useQuery(tagsQuery(budgetId));
-  const mutations = useTagMutations(budgetId);
+  const tags = useQuery(tagsQuery(workspaceId));
+  const mutations = useTagMutations(workspaceId);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Tag | null>(null);
   const rows = tags.data?.tags ?? [];
@@ -69,7 +69,7 @@ export function TagsPage() {
             <TagRow
               // A change from elsewhere (another member renamed it) resets the inline fields.
               key={`${tag.id}:${tag.name}:${tag.color}`}
-              budgetId={budgetId}
+              workspaceId={workspaceId}
               tag={tag}
               canEdit={canEdit}
               onDelete={() => setDeleting(tag)}
@@ -78,7 +78,7 @@ export function TagsPage() {
         </Stack>
       )}
 
-      {creating && <NewTagDialog budgetId={budgetId} onClose={() => setCreating(false)} />}
+      {creating && <NewTagDialog workspaceId={workspaceId} onClose={() => setCreating(false)} />}
       <Modal
         opened={deleting !== null}
         onClose={() => setDeleting(null)}
@@ -139,18 +139,18 @@ function TagColorInput(props: {
 
 /** One tag with inline editing of name and colour (saved when leaving the field). */
 function TagRow({
-  budgetId,
+  workspaceId,
   tag,
   canEdit,
   onDelete,
 }: {
-  budgetId: string;
+  workspaceId: string;
   tag: Tag;
   canEdit: boolean;
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
-  const { update } = useTagMutations(budgetId);
+  const { update } = useTagMutations(workspaceId);
   const [name, setName] = useState(tag.name);
   const [color, setColor] = useState(tag.color);
   const [error, setError] = useState<string | null>(null);
@@ -197,8 +197,8 @@ function TagRow({
     <Anchor
       renderRoot={(props) => (
         <Link
-          to="/budgets/$budgetId/accounts"
-          params={{ budgetId }}
+          to="/workspaces/$workspaceId/accounts"
+          params={{ workspaceId }}
           search={{ tags: tag.id }}
           {...props}
         />
@@ -263,9 +263,9 @@ function TagRow({
 }
 
 /** "Neuer Tag": name and colour, the colour pre-filled at random. Mounted per use. */
-function NewTagDialog({ budgetId, onClose }: { budgetId: string; onClose: () => void }) {
+function NewTagDialog({ workspaceId, onClose }: { workspaceId: string; onClose: () => void }) {
   const { t } = useTranslation();
-  const { create } = useTagMutations(budgetId);
+  const { create } = useTagMutations(workspaceId);
   const [name, setName] = useState("");
   const [color, setColor] = useState(() => randomTagColor());
   const [error, setError] = useState<string | null>(null);

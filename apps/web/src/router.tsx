@@ -52,7 +52,7 @@ import { RegisterPage } from "./routes/accounts/register.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
 import { BankImportPage } from "./routes/bank/page.tsx";
 import { BudgetNav } from "./routes/budget-nav.tsx";
-import { BudgetLayout, BudgetSettingsPage, BudgetsPage } from "./routes/budgets.tsx";
+import { BudgetLayout, BudgetSettingsPage, BudgetsPage } from "./routes/workspaces.tsx";
 import { InvitePage } from "./routes/invite.tsx";
 import { MembersPage } from "./routes/members.tsx";
 import { ReportsPage } from "./routes/reports/page.tsx";
@@ -171,12 +171,12 @@ function AppLayout() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const me = useQuery(meQuery);
-  const { budgetId } = useParams({ strict: false }) as { budgetId?: string };
+  const { workspaceId } = useParams({ strict: false }) as { workspaceId?: string };
   const user = me.data?.user;
   const budgets = me.data?.budgets ?? [];
   const isOwner = user?.instanceRole === "owner";
   const available = useUpdateAvailable(isOwner);
-  const currentBudget = budgets.find((b) => b.id === budgetId);
+  const currentBudget = budgets.find((b) => b.id === workspaceId);
   // Entries made offline are sent from here (ADR 0030); signing out warns about unsent ones.
   const userId = useUserId();
   useOfflineSync(userId);
@@ -241,9 +241,9 @@ function AppLayout() {
                       {budgets.map((b) => (
                         <Menu.Item
                           key={b.id}
-                          rightSection={b.id === budgetId ? <IconCheck size={14} /> : null}
+                          rightSection={b.id === workspaceId ? <IconCheck size={14} /> : null}
                           onClick={() =>
-                            navigate({ to: "/budgets/$budgetId", params: { budgetId: b.id } })
+                            navigate({ to: "/workspaces/$workspaceId", params: { workspaceId: b.id } })
                           }
                         >
                           {b.name}
@@ -252,7 +252,7 @@ function AppLayout() {
                       {budgets.length > 0 && <Menu.Divider />}
                       <Menu.Item
                         leftSection={<IconPlus size={14} />}
-                        onClick={() => navigate({ to: "/budgets" })}
+                        onClick={() => navigate({ to: "/workspaces" })}
                       >
                         {t("shell.newBudget")}
                       </Menu.Item>
@@ -262,7 +262,7 @@ function AppLayout() {
                   <Menu.Divider />
                   <Menu.Item
                     component={Link}
-                    to="/budgets"
+                    to="/workspaces"
                     leftSection={<IconLayoutList size={14} />}
                   >
                     {t("shell.allBudgets")}
@@ -329,7 +329,7 @@ function AppLayout() {
         >
           <BudgetNav
             alwaysOpenAccounts
-            budgetId={currentBudget.id}
+            workspaceId={currentBudget.id}
             name={currentBudget.name}
             currency={currentBudget.currency}
             canEdit={currentBudget.role !== "viewer"}
@@ -363,25 +363,25 @@ const indexRoute = createRoute({
   path: "/",
   beforeLoad: ({ context: { me } }) => {
     const last = me.budgets.find((b) => b.id === readLastBudget()) ?? me.budgets[0];
-    if (last) throw redirect({ to: "/budgets/$budgetId", params: { budgetId: last.id } });
-    throw redirect({ to: "/budgets" });
+    if (last) throw redirect({ to: "/workspaces/$workspaceId", params: { workspaceId: last.id } });
+    throw redirect({ to: "/workspaces" });
   },
 });
 
 const budgetsRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: "/budgets",
+  path: "/workspaces",
   component: BudgetsPage,
 });
 
 const budgetRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: "/budgets/$budgetId",
+  path: "/workspaces/$workspaceId",
   // Fresh membership data, so a budget that was just created, left or deleted is handled.
   beforeLoad: async ({ params }) => {
     const me = await queryClient.fetchQuery(meQuery);
-    if (!me?.budgets.some((b) => b.id === params.budgetId)) throw redirect({ to: "/budgets" });
-    rememberBudget(params.budgetId);
+    if (!me?.budgets.some((b) => b.id === params.workspaceId)) throw redirect({ to: "/workspaces" });
+    rememberBudget(params.workspaceId);
   },
   component: BudgetLayout,
 });

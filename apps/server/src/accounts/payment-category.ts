@@ -14,7 +14,7 @@ type Tx = Pick<Database, "select" | "insert" | "update" | "delete" | "execute">;
 /** Creates the payment category of the account unless it exists. Returns its id. */
 export async function enablePaymentCategory(
   tx: Tx,
-  budgetId: string,
+  workspaceId: string,
   account: { id: string; name: string },
 ): Promise<string> {
   const [existing] = await tx
@@ -28,7 +28,7 @@ export async function enablePaymentCategory(
   const [sibling] = await tx
     .select({ groupId: categories.groupId })
     .from(categories)
-    .where(and(eq(categories.budgetId, budgetId), sql`${categories.paymentAccountId} is not null`))
+    .where(and(eq(categories.workspaceId, workspaceId), sql`${categories.paymentAccountId} is not null`))
     .limit(1);
   let groupId = sibling?.groupId ?? null;
   if (!groupId) {
@@ -36,7 +36,7 @@ export async function enablePaymentCategory(
       .select({ id: categoryGroups.id })
       .from(categoryGroups)
       .where(
-        and(eq(categoryGroups.budgetId, budgetId), eq(categoryGroups.name, PAYMENT_GROUP_NAME)),
+        and(eq(categoryGroups.workspaceId, workspaceId), eq(categoryGroups.name, PAYMENT_GROUP_NAME)),
       )
       .limit(1);
     groupId = named?.id ?? null;
@@ -45,10 +45,10 @@ export async function enablePaymentCategory(
     const [last] = await tx
       .select({ n: sql<number>`coalesce(max(${categoryGroups.sortOrder}) + 1, 0)::int` })
       .from(categoryGroups)
-      .where(eq(categoryGroups.budgetId, budgetId));
+      .where(eq(categoryGroups.workspaceId, workspaceId));
     const [group] = await tx
       .insert(categoryGroups)
-      .values({ budgetId, name: PAYMENT_GROUP_NAME, sortOrder: last?.n ?? 0 })
+      .values({ workspaceId, name: PAYMENT_GROUP_NAME, sortOrder: last?.n ?? 0 })
       .returning({ id: categoryGroups.id });
     if (!group) throw new Error("group insert returned no row");
     groupId = group.id;
@@ -60,7 +60,7 @@ export async function enablePaymentCategory(
   const [created] = await tx
     .insert(categories)
     .values({
-      budgetId,
+      workspaceId,
       groupId,
       name: account.name,
       sortOrder: order?.n ?? 0,

@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { budgetMembers, budgets, invitations, users } from "../db/schema.ts";
+import { workspaceMembers, workspaces, invitations, users } from "../db/schema.ts";
 
 export const INVITATION_TTL_DAYS = 7;
 
@@ -21,15 +21,15 @@ export async function findOpenInvitation(db: Pick<Database, "select">, token: st
   const [row] = await db
     .select({
       id: invitations.id,
-      budgetId: invitations.budgetId,
-      budgetName: budgets.name,
+      workspaceId: invitations.workspaceId,
+      budgetName: workspaces.name,
       role: invitations.role,
       email: invitations.email,
       expiresAt: invitations.expiresAt,
       inviterName: users.name,
     })
     .from(invitations)
-    .innerJoin(budgets, eq(budgets.id, invitations.budgetId))
+    .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
     .innerJoin(users, eq(users.id, invitations.createdBy))
     .where(
       and(
@@ -42,7 +42,7 @@ export async function findOpenInvitation(db: Pick<Database, "select">, token: st
 }
 
 export type AcceptResult =
-  | { ok: true; budgetId: string }
+  | { ok: true; workspaceId: string }
   | { ok: false; reason: "invalid" | "email_mismatch" };
 
 /**
@@ -69,13 +69,13 @@ export async function acceptInvitation(
     if (claimed.length === 0) return { ok: false, reason: "invalid" };
 
     await tx
-      .insert(budgetMembers)
-      .values({ budgetId: open.budgetId, userId: user.id, role: open.role })
+      .insert(workspaceMembers)
+      .values({ workspaceId: open.workspaceId, userId: user.id, role: open.role })
       .onConflictDoUpdate({
-        target: [budgetMembers.budgetId, budgetMembers.userId],
+        target: [workspaceMembers.workspaceId, workspaceMembers.userId],
         // owner > editor > viewer; enum order in PostgreSQL is declaration order (owner first).
-        set: { role: sql`least(${budgetMembers.role}, excluded.role)` },
+        set: { role: sql`least(${workspaceMembers.role}, excluded.role)` },
       });
-    return { ok: true, budgetId: open.budgetId };
+    return { ok: true, workspaceId: open.workspaceId };
   });
 }

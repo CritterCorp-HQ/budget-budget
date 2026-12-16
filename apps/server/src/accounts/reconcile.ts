@@ -13,13 +13,13 @@ import type { Tx } from "../transactions/payees.ts";
  */
 export async function bookAdjustment(
   tx: Tx,
-  input: { budgetId: string; accountId: string; onBudget: boolean; amount: number; memo: string },
+  input: { workspaceId: string; accountId: string; onBudget: boolean; amount: number; memo: string },
 ) {
   const [income] = input.onBudget
     ? await tx
         .select({ id: categories.id })
         .from(categories)
-        .where(and(eq(categories.budgetId, input.budgetId), eq(categories.kind, "income")))
+        .where(and(eq(categories.workspaceId, input.workspaceId), eq(categories.kind, "income")))
     : [];
   const [created] = await tx
     .insert(transactions)
@@ -66,7 +66,7 @@ export type ReconcileResult =
 export async function reconcileAccount(
   tx: Tx,
   input: {
-    budgetId: string;
+    workspaceId: string;
     accountId: string;
     onBudget: boolean;
     balance: number;
@@ -85,7 +85,7 @@ export async function reconcileAccount(
     difference === 0
       ? null
       : await bookAdjustment(tx, {
-          budgetId: input.budgetId,
+          workspaceId: input.workspaceId,
           accountId: input.accountId,
           onBudget: input.onBudget,
           amount: difference,

@@ -1,5 +1,5 @@
 import { Stack } from "@mantine/core";
-import { useBudgetId } from "../budgets.tsx";
+import { useWorkspaceId } from "../workspaces.tsx";
 import { ConnectionsSection } from "./connections.tsx";
 import { CredentialsSection } from "./credentials.tsx";
 import { useBankCredentials } from "./queries.ts";
@@ -10,7 +10,7 @@ import { useBankCredentials } from "./queries.ts";
  * it comes first; afterwards the connections are what matters and move to the top.
  */
 export function BankImportPage() {
-  const credentials = useBankCredentials(useBudgetId());
+  const credentials = useBankCredentials(useWorkspaceId());
   const connectionsFirst = Boolean(credentials.data?.credentials);
   return (
     <Stack gap="xl">

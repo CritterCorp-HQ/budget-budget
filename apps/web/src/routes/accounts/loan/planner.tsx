@@ -40,14 +40,14 @@ const DEFAULT_TAX = 26_375_000;
 const DEFAULT_RETURN = 5 * RATE_PER_PERCENT;
 
 export function Planner({
-  budgetId,
+  workspaceId,
   input,
   current,
   scenarioProjection,
   onScenario,
   currency,
 }: {
-  budgetId: string;
+  workspaceId: string;
   input: ProjectionInput;
   current: Projection;
   /** The projection of the scenario this reported, if any. */
@@ -66,7 +66,7 @@ export function Planner({
   const [returnText, setReturnText] = useState(rateInputText(DEFAULT_RETURN, locale));
   // The return can be taken from an investment or savings account (BB-30).
   const client = useQueryClient();
-  const accounts = useQuery(accountsQuery(budgetId));
+  const accounts = useQuery(accountsQuery(workspaceId));
   const investmentAccounts = (accounts.data?.accounts ?? []).filter(
     (a) => a.type === "investment" || a.type === "savings",
   );
@@ -77,7 +77,7 @@ export function Planner({
     setFromAccountNote(null);
     if (!accountId) return;
     try {
-      const view = await client.fetchQuery(investmentQuery(budgetId, accountId));
+      const view = await client.fetchQuery(investmentQuery(workspaceId, accountId));
       const used = usedReturn(view);
       if (used) setReturnText(rateInputText(used.rate, locale));
       else setFromAccountNote(t("loan.planner.fromAccountNone"));

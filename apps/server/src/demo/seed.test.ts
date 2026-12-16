@@ -63,30 +63,30 @@ describe("seedDemo", () => {
 
     const owner = client();
     await owner.post("/auth/sign-in/email", dataset.owner);
-    const budgets = (await (await owner.get("/budgets")).json()) as { id: string; name: string }[];
-    const household = budgets.find((b) => b.name === "Haushalt");
-    expect(budgets).toHaveLength(2);
+    const workspaces = (await (await owner.get("/workspaces")).json()) as { id: string; name: string }[];
+    const household = workspaces.find((b) => b.name === "Haushalt");
+    expect(workspaces).toHaveLength(2);
     if (!household) throw new Error("no household budget");
 
-    const month = (await (await owner.get(`/budgets/${household.id}/months/2026-08`)).json()) as {
+    const month = (await (await owner.get(`/workspaces/${household.id}/months/2026-08`)).json()) as {
       readyToAssign: number;
     };
     expect(month.readyToAssign).toBe(dataset.household.keep["2026-08"]);
 
     const review = (await (
-      await owner.get(`/budgets/${household.id}/transactions?review=true`)
+      await owner.get(`/workspaces/${household.id}/transactions?review=true`)
     ).json()) as { transactions: unknown[] };
     expect(review.transactions).toHaveLength(summary.toReview);
 
     const { accounts } = (await (
-      await owner.get(`/budgets/${household.id}/accounts?includeClosed=true`)
+      await owner.get(`/workspaces/${household.id}/accounts?includeClosed=true`)
     ).json()) as { accounts: { id: string; name: string; closedAt: string | null }[] };
     expect(accounts.find((a) => a.name === "Altes Sparbuch")?.closedAt).not.toBeNull();
 
     // The car loan has its terms, paid off from the monthly schedule into it.
     const loan = accounts.find((a) => a.name === "Autokredit");
     const view = (await (
-      await owner.get(`/budgets/${household.id}/accounts/${loan?.id}/loan`)
+      await owner.get(`/workspaces/${household.id}/accounts/${loan?.id}/loan`)
     ).json()) as {
       terms: { interestRate: number; paymentMode: string };
       schedules: { total: number };
@@ -97,12 +97,12 @@ describe("seedDemo", () => {
     // The ETF depot has an expected return and a plan target.
     const depot = accounts.find((a) => a.name === "ETF-Depot");
     const investment = (await (
-      await owner.get(`/budgets/${household.id}/accounts/${depot?.id}/investment`)
+      await owner.get(`/workspaces/${household.id}/accounts/${depot?.id}/investment`)
     ).json()) as { terms: { expectedReturn: number; targetKind: string } };
     expect(investment.terms).toMatchObject({ expectedReturn: 6_000_000, targetKind: "amount" });
 
     const members = (await (
-      await owner.get(`/budgets/${household.id}/members`)
+      await owner.get(`/workspaces/${household.id}/members`)
     ).json()) as unknown[];
     expect(members).toHaveLength(2);
   });

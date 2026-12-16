@@ -278,8 +278,8 @@ scheduled transactions and reports, the move and assign dialogs). The shared hel
 
 ## Budget screen and API
 
-The budget screen (`/budgets/:id`, `?month=YYYY-MM`) is the home screen. All routes below are
-under `/api/budgets/:budgetId`; reading needs the viewer role, writing the editor role. Ids in
+The budget screen (`/workspaces/:id`, `?month=YYYY-MM`) is the home screen. All routes below are
+under `/api/workspaces/:workspaceId`; reading needs the viewer role, writing the editor role. Ids in
 paths and bodies are always resolved inside the budget, so an id of another budget behaves like an
 unknown id (404, or 400 `invalid_reference` for ids in a body).
 

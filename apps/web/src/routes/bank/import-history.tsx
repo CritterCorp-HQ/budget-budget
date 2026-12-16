@@ -5,12 +5,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 
-const runsKey = (budgetId: string, connectionId: string) =>
-  ["budgets", budgetId, "bank", "runs", connectionId] as const;
+const runsKey = (workspaceId: string, connectionId: string) =>
+  ["budgets", workspaceId, "bank", "runs", connectionId] as const;
 
-async function fetchRuns(budgetId: string, connectionId: string) {
-  const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].runs.$get({
-    param: { budgetId, connectionId },
+async function fetchRuns(workspaceId: string, connectionId: string) {
+  const res = await api.workspaces[":workspaceId"].bank.connections[":connectionId"].runs.$get({
+    param: { workspaceId, connectionId },
   });
   if (!res.ok) throw new Error(String(res.status));
   return (await res.json()).runs;
@@ -27,12 +27,12 @@ const statusColor = { running: "blue", succeeded: "green", failed: "red" } as co
  * whole log (`title` names it) in a modal.
  */
 export function ImportHistory({
-  budgetId,
+  workspaceId,
   connectionId,
   limit,
   title,
 }: {
-  budgetId: string;
+  workspaceId: string;
   connectionId: string;
   limit?: number;
   title?: string;
@@ -40,8 +40,8 @@ export function ImportHistory({
   const { t } = useTranslation();
   const [fullOpen, full] = useDisclosure(false);
   const { data: runs, isError } = useQuery({
-    queryKey: runsKey(budgetId, connectionId),
-    queryFn: () => fetchRuns(budgetId, connectionId),
+    queryKey: runsKey(workspaceId, connectionId),
+    queryFn: () => fetchRuns(workspaceId, connectionId),
   });
   if (isError) return <Alert color="red">{t("bankSync.loadFailed")}</Alert>;
   if (!runs) return null;
@@ -119,20 +119,20 @@ function RunsTable({ runs }: { runs: Awaited<ReturnType<typeof fetchRuns>> }) {
 }
 
 /** Runs one sync with the user present; throws the HTTP status as message when it can't start. */
-export async function requestSync(budgetId: string, connectionId: string) {
-  const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].sync.$post({
-    param: { budgetId, connectionId },
+export async function requestSync(workspaceId: string, connectionId: string) {
+  const res = await api.workspaces[":workspaceId"].bank.connections[":connectionId"].sync.$post({
+    param: { workspaceId, connectionId },
   });
   if (!res.ok) throw new Error(String(res.status));
   return (await res.json()).run;
 }
 
 /** Starts a sync with the user present and refreshes what it changes. */
-export function useSyncNow(budgetId: string, connectionId: string) {
+export function useSyncNow(workspaceId: string, connectionId: string) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const sync = useMutation({
-    mutationFn: () => requestSync(budgetId, connectionId),
+    mutationFn: () => requestSync(workspaceId, connectionId),
     onSuccess: (run) => {
       if (run.status === "failed") {
         notifications.show({ color: "red", message: run.error ?? t("bankSync.failed") });
@@ -146,20 +146,20 @@ export function useSyncNow(budgetId: string, connectionId: string) {
         message: error.message === "409" ? t("bankSync.cannotSync") : t("bankSync.failed"),
       }),
     // A sync touches transactions, balances, the budget month and the connection itself.
-    onSettled: () => client.invalidateQueries({ queryKey: ["budgets", budgetId] }),
+    onSettled: () => client.invalidateQueries({ queryKey: ["budgets", workspaceId] }),
   });
   return sync;
 }
 
 export function SyncNowButton({
-  budgetId,
+  workspaceId,
   connectionId,
 }: {
-  budgetId: string;
+  workspaceId: string;
   connectionId: string;
 }) {
   const { t } = useTranslation();
-  const sync = useSyncNow(budgetId, connectionId);
+  const sync = useSyncNow(workspaceId, connectionId);
   return (
     <Button variant="light" loading={sync.isPending} onClick={() => sync.mutate()}>
       {t("bankSync.syncNow")}

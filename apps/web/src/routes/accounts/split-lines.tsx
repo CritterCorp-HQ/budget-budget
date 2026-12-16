@@ -6,7 +6,7 @@ import { Box, Group, Table, Text, UnstyledButton } from "@mantine/core";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
-import { useCurrentBudget } from "../budgets.tsx";
+import { useCurrentBudget } from "../workspaces.tsx";
 import type { TransactionRow } from "./queries.ts";
 
 type Line = TransactionRow["splits"][number];

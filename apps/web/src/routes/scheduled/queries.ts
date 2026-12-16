@@ -4,7 +4,7 @@ import type { InferRequestType, InferResponseType } from "hono/client";
 import { api } from "../../api.ts";
 import { ApiError } from "../accounts/queries.ts";
 
-const scheduledApi = api.budgets[":budgetId"]["scheduled-transactions"];
+const scheduledApi = api.workspaces[":workspaceId"]["scheduled-transactions"];
 
 export type ScheduleList = InferResponseType<typeof scheduledApi.$get, 200>;
 export type ScheduleRow = ScheduleList["scheduledTransactions"][number];
@@ -19,16 +19,16 @@ async function check<R extends Response>(res: R): Promise<R> {
   throw new ApiError(res.status, body.error);
 }
 
-const key = (budgetId: string) => ["budgets", budgetId, "scheduled"] as const;
+const key = (workspaceId: string) => ["budgets", workspaceId, "scheduled"] as const;
 
-export const scheduledQuery = (budgetId: string, accountId?: string | undefined) =>
+export const scheduledQuery = (workspaceId: string, accountId?: string | undefined) =>
   queryOptions({
-    queryKey: [...key(budgetId), { accountId: accountId ?? null }],
+    queryKey: [...key(workspaceId), { accountId: accountId ?? null }],
     queryFn: async () =>
       (await (
         await check(
           await scheduledApi.$get({
-            param: { budgetId },
+            param: { workspaceId },
             query: accountId ? { accountId } : {},
           }),
         )
@@ -36,42 +36,42 @@ export const scheduledQuery = (budgetId: string, accountId?: string | undefined)
     staleTime: 30_000,
   });
 
-export function useScheduledMutations(budgetId: string) {
+export function useScheduledMutations(workspaceId: string) {
   const client = useQueryClient();
   const done = async () => {
     // Entering an occurrence changes the register, the balances and the review count.
     await Promise.all([
-      client.invalidateQueries({ queryKey: key(budgetId) }),
-      client.invalidateQueries({ queryKey: ["budgets", budgetId, "transactions"] }),
-      client.invalidateQueries({ queryKey: ["budgets", budgetId, "transactions-to-review"] }),
-      client.invalidateQueries({ queryKey: ["budgets", budgetId, "accounts"] }),
-      client.invalidateQueries({ queryKey: ["budgets", budgetId, "payees"] }),
+      client.invalidateQueries({ queryKey: key(workspaceId) }),
+      client.invalidateQueries({ queryKey: ["budgets", workspaceId, "transactions"] }),
+      client.invalidateQueries({ queryKey: ["budgets", workspaceId, "transactions-to-review"] }),
+      client.invalidateQueries({ queryKey: ["budgets", workspaceId, "accounts"] }),
+      client.invalidateQueries({ queryKey: ["budgets", workspaceId, "payees"] }),
     ]);
   };
   return {
     create: useMutation({
       mutationFn: async (json: ScheduleInput) =>
-        (await check(await scheduledApi.$post({ param: { budgetId }, json }))).json(),
+        (await check(await scheduledApi.$post({ param: { workspaceId }, json }))).json(),
       onSettled: done,
     }),
     update: useMutation({
       mutationFn: async ({ id, ...json }: ScheduleChanges & { id: string }) =>
         (
           await check(
-            await scheduledApi[":scheduleId"].$patch({ param: { budgetId, scheduleId: id }, json }),
+            await scheduledApi[":scheduleId"].$patch({ param: { workspaceId, scheduleId: id }, json }),
           )
         ).json(),
       onSettled: done,
     }),
     remove: useMutation({
       mutationFn: async (id: string) =>
-        check(await scheduledApi[":scheduleId"].$delete({ param: { budgetId, scheduleId: id } })),
+        check(await scheduledApi[":scheduleId"].$delete({ param: { workspaceId, scheduleId: id } })),
       onSettled: done,
     }),
     skip: useMutation({
       mutationFn: async (id: string) =>
         check(
-          await scheduledApi[":scheduleId"].skip.$post({ param: { budgetId, scheduleId: id } }),
+          await scheduledApi[":scheduleId"].skip.$post({ param: { workspaceId, scheduleId: id } }),
         ),
       onSettled: done,
     }),
@@ -79,7 +79,7 @@ export function useScheduledMutations(budgetId: string) {
       mutationFn: async (id: string) =>
         check(
           await scheduledApi[":scheduleId"]["enter-now"].$post({
-            param: { budgetId, scheduleId: id },
+            param: { workspaceId, scheduleId: id },
           }),
         ),
       onSettled: done,

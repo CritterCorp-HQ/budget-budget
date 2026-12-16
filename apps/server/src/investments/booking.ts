@@ -62,7 +62,7 @@ export const accrualFrom = (
 async function bookAccount(tx: Tx, accountId: string, today: string): Promise<number> {
   await tx.execute(sql`select 1 from ${accounts} where ${accounts.id} = ${accountId} for update`);
   const [row] = await tx
-    .select({ budgetId: accounts.budgetId, onBudget: accounts.onBudget, terms: investmentTerms })
+    .select({ workspaceId: accounts.workspaceId, onBudget: accounts.onBudget, terms: investmentTerms })
     .from(accounts)
     .innerJoin(investmentTerms, eq(investmentTerms.accountId, accounts.id))
     .where(
@@ -75,7 +75,7 @@ async function bookAccount(tx: Tx, accountId: string, today: string): Promise<nu
       ),
     );
   if (!row || row.terms.expectedReturn === null) return 0;
-  const { budgetId, onBudget, terms } = row;
+  const { workspaceId, onBudget, terms } = row;
   const rate = row.terms.expectedReturn;
   const due = dueBookings(
     scheduleOf(terms),
@@ -100,13 +100,13 @@ async function bookAccount(tx: Tx, accountId: string, today: string): Promise<nu
       );
     const gain = returnFor(Math.max(0, sum?.balance ?? 0), rate, booking.days);
     if (gain === 0) continue;
-    const payeeId = await payeeByName(tx, budgetId, RETURN_PAYEE);
+    const payeeId = await payeeByName(tx, workspaceId, RETURN_PAYEE);
     // Like the balance adjustment: the income category in an on-budget account.
     const [income] = onBudget
       ? await tx
           .select({ id: categories.id })
           .from(categories)
-          .where(and(eq(categories.budgetId, budgetId), eq(categories.kind, "income")))
+          .where(and(eq(categories.workspaceId, workspaceId), eq(categories.kind, "income")))
       : [];
     const [created] = await tx
       .insert(transactions)
@@ -134,7 +134,7 @@ async function bookAccount(tx: Tx, accountId: string, today: string): Promise<nu
 
 export interface BookReturnOptions {
   today: string;
-  budgetId?: string | undefined;
+  workspaceId?: string | undefined;
   accountId?: string | undefined;
   log?: ReturnBookingLogger | undefined;
 }
@@ -147,7 +147,7 @@ export interface BookReturnOptions {
  */
 export async function bookDueReturns(
   db: Database,
-  { today, budgetId, accountId, log }: BookReturnOptions,
+  { today, workspaceId, accountId, log }: BookReturnOptions,
 ): Promise<number> {
   const candidates = await db
     .select({ id: accounts.id })
@@ -159,7 +159,7 @@ export async function bookDueReturns(
         isNull(accounts.closedAt),
         eq(investmentTerms.autoBooking, true),
         isNotNull(investmentTerms.expectedReturn),
-        budgetId ? eq(accounts.budgetId, budgetId) : undefined,
+        workspaceId ? eq(accounts.workspaceId, workspaceId) : undefined,
         accountId ? eq(accounts.id, accountId) : undefined,
       ),
     );

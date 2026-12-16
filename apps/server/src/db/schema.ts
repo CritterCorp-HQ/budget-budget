@@ -174,7 +174,7 @@ export const healthcheckAllowlist = pgTable("healthcheck_allowlist", {
 
 export const budgetingMethod = pgEnum("budgeting_method", ["zero_based_envelope"]);
 
-export const budgets = pgTable("budgets", {
+export const workspaces = pgTable("workspaces", {
   id: id(),
   name: text().notNull(),
   /** ISO 4217 code of the budget's main currency. */
@@ -186,19 +186,19 @@ export const budgets = pgTable("budgets", {
 
 export const memberRole = pgEnum("member_role", ["owner", "editor", "viewer"]);
 
-export const budgetMembers = pgTable(
-  "budget_members",
+export const workspaceMembers = pgTable(
+  "workspace_members",
   {
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
     userId: text()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: memberRole().notNull().default("editor"),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.budgetId, t.userId] })],
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
 );
 
 /** One-time link that lets a person join a budget (and sign up, once the instance is closed). */
@@ -206,9 +206,9 @@ export const invitations = pgTable(
   "invitations",
   {
     id: id(),
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
     role: memberRole().notNull(),
     /** If set, only this address (case-insensitive) can accept. */
     email: text(),
@@ -222,7 +222,7 @@ export const invitations = pgTable(
     acceptedBy: text().references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.budgetId)],
+  (t) => [index().on(t.workspaceId)],
 );
 
 /** What a personal API token may do (ADR 0027): `read` only GET/HEAD, `write` everything the user may. */
@@ -251,18 +251,18 @@ export const apiTokens = pgTable(
   (t) => [index().on(t.userId)],
 );
 
-/** The budgets a token may reach (never more than the user's memberships, checked per request). */
-export const apiTokenBudgets = pgTable(
-  "api_token_budgets",
+/** The workspaces a token may reach (never more than the user's memberships, checked per request). */
+export const apiTokenWorkspaces = pgTable(
+  "api_token_workspaces",
   {
     tokenId: uuid()
       .notNull()
       .references(() => apiTokens.id, { onDelete: "cascade" }),
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.tokenId, t.budgetId] })],
+  (t) => [primaryKey({ columns: [t.tokenId, t.workspaceId] })],
 );
 
 // --- Accounts ----------------------------------------------------------------
@@ -281,9 +281,9 @@ export const accounts = pgTable(
   "accounts",
   {
     id: id(),
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
     name: text().notNull(),
     type: accountType().notNull(),
     /** On-budget accounts feed "ready to assign"; tracking accounts only count towards net worth. */
@@ -294,7 +294,7 @@ export const accounts = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index().on(t.budgetId)],
+  (t) => [index().on(t.workspaceId)],
 );
 
 /**
@@ -430,9 +430,9 @@ export const investmentTerms = pgTable(
 
 export const categoryGroups = pgTable("category_groups", {
   id: id(),
-  budgetId: uuid()
+  workspaceId: uuid()
     .notNull()
-    .references(() => budgets.id, { onDelete: "cascade" }),
+    .references(() => workspaces.id, { onDelete: "cascade" }),
   name: text().notNull(),
   sortOrder: integer().notNull().default(0),
   hidden: boolean().notNull().default(false),
@@ -448,9 +448,9 @@ export const categories = pgTable(
   "categories",
   {
     id: id(),
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
     kind: categoryKind().notNull().default("regular"),
     /** Null only for the income category. */
     groupId: uuid().references(() => categoryGroups.id, { onDelete: "restrict" }),
@@ -485,7 +485,7 @@ export const categories = pgTable(
       "categories_debt_account_is_regular",
       sql`${t.debtAccountId} is null or (${t.kind} = 'regular' and ${t.paymentAccountId} is null)`,
     ),
-    uniqueIndex("categories_one_income_per_budget").on(t.budgetId).where(sql`${t.kind} = 'income'`),
+    uniqueIndex("categories_one_income_per_budget").on(t.workspaceId).where(sql`${t.kind} = 'income'`),
   ],
 );
 
@@ -553,15 +553,15 @@ export const payees = pgTable(
   "payees",
   {
     id: id(),
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
     name: text().notNull(),
     /** Category of the payee's latest categorized transaction, suggested on the next entry. */
     lastCategoryId: uuid().references(() => categories.id, { onDelete: "set null" }),
   },
   // Names are unique per budget, ignoring case ("REWE" and "Rewe" are the same payee).
-  (t) => [uniqueIndex("payees_budget_name_unique").on(t.budgetId, sql`lower(${t.name})`)],
+  (t) => [uniqueIndex("payees_budget_name_unique").on(t.workspaceId, sql`lower(${t.name})`)],
 );
 
 export const clearedState = pgEnum("cleared_state", ["uncleared", "cleared", "reconciled"]);
@@ -691,9 +691,9 @@ export const tags = pgTable(
   "tags",
   {
     id: id(),
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
     name: text().notNull(),
     /** Always `#rrggbb`, lower case. */
     color: text().notNull(),
@@ -701,7 +701,7 @@ export const tags = pgTable(
   },
   (t) => [
     // Names are unique per budget, ignoring case, like payees.
-    uniqueIndex("tags_budget_name_unique").on(t.budgetId, sql`lower(${t.name})`),
+    uniqueIndex("tags_budget_name_unique").on(t.workspaceId, sql`lower(${t.name})`),
     check("tags_color_hex", sql`${t.color} ~ '^#[0-9a-f]{6}$'`),
   ],
 );
@@ -733,9 +733,9 @@ export const scheduledTransactions = pgTable(
   "scheduled_transactions",
   {
     id: id(),
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
     accountId: uuid()
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
@@ -757,7 +757,7 @@ export const scheduledTransactions = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    index().on(t.budgetId),
+    index().on(t.workspaceId),
     index().on(t.accountId, t.nextDate),
     index().on(t.transferAccountId),
     check("scheduled_transactions_interval_check", sql`${t.frequencyInterval} >= 1`),
@@ -797,9 +797,9 @@ export const payeeRules = pgTable(
   "payee_rules",
   {
     id: id(),
-    budgetId: uuid()
+    workspaceId: uuid()
       .notNull()
-      .references(() => budgets.id, { onDelete: "cascade" }),
+      .references(() => workspaces.id, { onDelete: "cascade" }),
     sortOrder: integer().notNull().default(0),
     /** What the condition looks at: the bank's payee name or the remittance text (memo). */
     field: ruleField().notNull(),
@@ -815,17 +815,17 @@ export const payeeRules = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index().on(t.budgetId, t.sortOrder)],
+  (t) => [index().on(t.workspaceId, t.sortOrder)],
 );
 
 /** Credentials of an Enable Banking application, registered by the user (ADR 0005). */
 export const bankProviderCredentials = pgTable("bank_provider_credentials", {
   id: id(),
   /** One application per budget. */
-  budgetId: uuid()
+  workspaceId: uuid()
     .notNull()
     .unique()
-    .references(() => budgets.id, { onDelete: "cascade" }),
+    .references(() => workspaces.id, { onDelete: "cascade" }),
   provider: text().notNull().default("enable_banking"),
   applicationId: text().notNull(),
   /** Encrypted with SecretBox. */
@@ -856,9 +856,9 @@ export const syncSchedule = pgEnum("sync_schedule", [
  */
 export const bankConnections = pgTable("bank_connections", {
   id: id(),
-  budgetId: uuid()
+  workspaceId: uuid()
     .notNull()
-    .references(() => budgets.id, { onDelete: "cascade" }),
+    .references(() => workspaces.id, { onDelete: "cascade" }),
   credentialsId: uuid()
     .notNull()
     .references(() => bankProviderCredentials.id, { onDelete: "restrict" }),

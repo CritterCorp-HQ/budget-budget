@@ -25,7 +25,7 @@ export type TargetView = TargetDefinition & TargetStatus;
 
 export async function listTargets(
   db: Reader,
-  budgetId: string,
+  workspaceId: string,
 ): Promise<Map<string, TargetDefinition>> {
   const rows = await db
     .select({
@@ -39,7 +39,7 @@ export async function listTargets(
     })
     .from(categoryTargets)
     .innerJoin(categories, eq(categories.id, categoryTargets.categoryId))
-    .where(eq(categories.budgetId, budgetId));
+    .where(eq(categories.workspaceId, workspaceId));
   const targets = new Map<string, TargetDefinition>();
   for (const row of rows) {
     const { amount } = row;
@@ -106,11 +106,11 @@ async function assignedByMonth(db: Reader, categoryIds: string[]) {
  */
 export async function withTargets(
   db: Reader,
-  budgetId: string,
+  workspaceId: string,
   month: MonthKey,
   summary: MonthSummary,
 ) {
-  const targets = await listTargets(db, budgetId);
+  const targets = await listTargets(db, workspaceId);
   const longPeriod = [...targets]
     .filter(([, t]) => assignedWindowStart(t, month) !== null)
     .map(([id]) => id);

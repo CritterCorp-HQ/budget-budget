@@ -1,5 +1,5 @@
 /**
- * `/api/budgets/:budgetId/tags` and a transaction's tags
+ * `/api/workspaces/:workspaceId/tags` and a transaction's tags
  * (docs/domain/data-model.md#tags). Viewers read, editors write.
  *
  * Tags have no effect on anything: setting them does not approve a transaction and needs no
@@ -35,7 +35,7 @@ function isUniqueViolation(error: unknown) {
 
 export function tagRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -45,7 +45,7 @@ export function tagRoutes({
   const uuid = z.uuid();
 
   /** The budget's tags, alphabetical, each with the number of transactions that carry it. */
-  async function listTags(budgetId: string, tagId?: string) {
+  async function listTags(workspaceId: string, tagId?: string) {
     return db
       .select({
         id: tags.id,
@@ -54,17 +54,17 @@ export function tagRoutes({
         count: sql<number>`(select count(*)::int from ${transactionTags} where ${transactionTags.tagId} = ${tags.id})`,
       })
       .from(tags)
-      .where(and(eq(tags.budgetId, budgetId), tagId ? eq(tags.id, tagId) : undefined))
+      .where(and(eq(tags.workspaceId, workspaceId), tagId ? eq(tags.id, tagId) : undefined))
       .orderBy(asc(sql`lower(${tags.name})`), asc(tags.id));
   }
 
-  const nameInUse = async (budgetId: string, tagName: string, exceptId?: string) => {
+  const nameInUse = async (workspaceId: string, tagName: string, exceptId?: string) => {
     const [row] = await db
       .select({ id: tags.id })
       .from(tags)
       .where(
         and(
-          eq(tags.budgetId, budgetId),
+          eq(tags.workspaceId, workspaceId),
           sql`lower(${tags.name}) = lower(${tagName})`,
           exceptId ? ne(tags.id, exceptId) : undefined,
         ),
@@ -74,33 +74,33 @@ export function tagRoutes({
 
   return new Hono<SessionEnv>()
     .use("*", requireAccess)
-    .get("/:budgetId/tags", requireBudgetRole("viewer"), async (c) =>
-      c.json({ tags: await listTags(c.get("budget").id) }),
+    .get("/:workspaceId/tags", requireWorkspaceRole("viewer"), async (c) =>
+      c.json({ tags: await listTags(c.get("workspace").id) }),
     )
-    .post("/:budgetId/tags", requireBudgetRole("editor"), jsonBody(createTag), async (c) => {
-      const budgetId = c.get("budget").id;
+    .post("/:workspaceId/tags", requireWorkspaceRole("editor"), jsonBody(createTag), async (c) => {
+      const workspaceId = c.get("workspace").id;
       const input = c.req.valid("json");
       const [created] = await db
         .insert(tags)
-        .values({ budgetId, name: input.name, color: input.color ?? randomTagColor() })
+        .values({ workspaceId, name: input.name, color: input.color ?? randomTagColor() })
         .onConflictDoNothing()
         .returning({ id: tags.id });
       if (!created) return c.json(nameTaken, 409);
-      const [tag] = await listTags(budgetId, created.id);
+      const [tag] = await listTags(workspaceId, created.id);
       return c.json(tag, 201);
     })
     .patch(
-      "/:budgetId/tags/:tagId",
-      requireBudgetRole("editor"),
+      "/:workspaceId/tags/:tagId",
+      requireWorkspaceRole("editor"),
       jsonBody(updateTag),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const tagId = c.req.param("tagId");
         const input = c.req.valid("json");
         if (!uuid.safeParse(tagId).success) return c.json(notFound, 404);
-        const [existing] = await listTags(budgetId, tagId);
+        const [existing] = await listTags(workspaceId, tagId);
         if (!existing) return c.json(notFound, 404);
-        if (input.name !== undefined && (await nameInUse(budgetId, input.name, tagId))) {
+        if (input.name !== undefined && (await nameInUse(workspaceId, input.name, tagId))) {
           return c.json(nameTaken, 409);
         }
         try {
@@ -110,33 +110,33 @@ export function tagRoutes({
               ...(input.name !== undefined && { name: input.name }),
               ...(input.color !== undefined && { color: input.color }),
             })
-            .where(and(eq(tags.budgetId, budgetId), eq(tags.id, tagId)));
+            .where(and(eq(tags.workspaceId, workspaceId), eq(tags.id, tagId)));
         } catch (error) {
           // Lost a race with a concurrent rename to the same name.
           if (isUniqueViolation(error)) return c.json(nameTaken, 409);
           throw error;
         }
-        const [tag] = await listTags(budgetId, tagId);
+        const [tag] = await listTags(workspaceId, tagId);
         return c.json(tag);
       },
     )
-    .delete("/:budgetId/tags/:tagId", requireBudgetRole("editor"), async (c) => {
+    .delete("/:workspaceId/tags/:tagId", requireWorkspaceRole("editor"), async (c) => {
       const tagId = c.req.param("tagId");
       if (!uuid.safeParse(tagId).success) return c.json(notFound, 404);
       // The links go with it (cascade).
       const deleted = await db
         .delete(tags)
-        .where(and(eq(tags.budgetId, c.get("budget").id), eq(tags.id, tagId)))
+        .where(and(eq(tags.workspaceId, c.get("workspace").id), eq(tags.id, tagId)))
         .returning({ id: tags.id });
       if (deleted.length === 0) return c.json(notFound, 404);
       return c.body(null, 204);
     })
     .put(
-      "/:budgetId/transactions/:transactionId/tags",
-      requireBudgetRole("editor"),
+      "/:workspaceId/transactions/:transactionId/tags",
+      requireWorkspaceRole("editor"),
       jsonBody(setTags),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const transactionId = c.req.param("transactionId");
         const tagIds = [...new Set(c.req.valid("json").tagIds)];
         if (!uuid.safeParse(transactionId).success) return c.json(notFound, 404);
@@ -145,13 +145,13 @@ export function tagRoutes({
             .select({ id: transactions.id })
             .from(transactions)
             .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-            .where(and(eq(accounts.budgetId, budgetId), eq(transactions.id, transactionId)));
+            .where(and(eq(accounts.workspaceId, workspaceId), eq(transactions.id, transactionId)));
           if (!existing) return { failure: notFound, status: 404 as const };
           if (tagIds.length > 0) {
             const own = await tx
               .select({ id: tags.id })
               .from(tags)
-              .where(and(eq(tags.budgetId, budgetId), inArray(tags.id, tagIds)));
+              .where(and(eq(tags.workspaceId, workspaceId), inArray(tags.id, tagIds)));
             if (own.length !== tagIds.length) {
               return {
                 failure: { error: "invalid_reference" as const, field: "tagIds" as const },

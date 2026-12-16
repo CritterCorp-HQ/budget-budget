@@ -1,5 +1,5 @@
 /**
- * `/api/budgets/:budgetId/scheduled-transactions`: expected (recurring or future-dated)
+ * `/api/workspaces/:workspaceId/scheduled-transactions`: expected (recurring or future-dated)
  * transactions (docs/adr/0013-scheduled-transactions.md). Viewers read, editors write.
  *
  * Like the transaction routes, every id in a request is looked up within the budget: an id of
@@ -80,7 +80,7 @@ type Reference = "accountId" | "categoryId" | "payeeId";
 
 export function scheduledTransactionRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
   today = localToday,
   log,
 }: {
@@ -134,10 +134,10 @@ export function scheduledTransactionRoutes({
   });
 
   /** The schedule as the API shows it, or null once it is finished (deleted). */
-  async function findPresented(client: Database | Tx, budgetId: string, id: string) {
+  async function findPresented(client: Database | Tx, workspaceId: string, id: string) {
     if (!uuid.safeParse(id).success) return null;
     const [row] = await select(client).where(
-      and(eq(scheduledTransactions.budgetId, budgetId), eq(scheduledTransactions.id, id)),
+      and(eq(scheduledTransactions.workspaceId, workspaceId), eq(scheduledTransactions.id, id)),
     );
     return row ? present(row) : null;
   }
@@ -159,7 +159,7 @@ export function scheduledTransactionRoutes({
    */
   async function validate(
     tx: Tx,
-    budgetId: string,
+    workspaceId: string,
     f: Fields,
     {
       checkClosedAccount,
@@ -170,7 +170,7 @@ export function scheduledTransactionRoutes({
     | { failure: object; status: 400 | 409 }
     | { categoryId: string | null; payeeId: string | null; transferAccountId: string | null }
   > {
-    const account = await loadAccount(tx, budgetId, f.accountId);
+    const account = await loadAccount(tx, workspaceId, f.accountId);
     if (!account) return { failure: invalidReference("accountId"), status: 400 };
     if (checkClosedAccount && account.closed) {
       return { failure: { error: "account_closed" as const }, status: 409 };
@@ -179,14 +179,14 @@ export function scheduledTransactionRoutes({
       const [category] = await tx
         .select({ id: categories.id })
         .from(categories)
-        .where(and(eq(categories.budgetId, budgetId), eq(categories.id, f.categoryId)));
+        .where(and(eq(categories.workspaceId, workspaceId), eq(categories.id, f.categoryId)));
       if (!category) return { failure: invalidReference("categoryId"), status: 400 };
     }
     if (f.payeeId) {
       const [payee] = await tx
         .select({ id: payees.id })
         .from(payees)
-        .where(and(eq(payees.budgetId, budgetId), eq(payees.id, f.payeeId)));
+        .where(and(eq(payees.workspaceId, workspaceId), eq(payees.id, f.payeeId)));
       if (!payee) return { failure: invalidReference("payeeId"), status: 400 };
     }
     let categoryId = f.categoryId;
@@ -199,14 +199,14 @@ export function scheduledTransactionRoutes({
           transferAccountId,
           transferChanged,
         },
-        await loadDebtLinks(tx, budgetId),
+        await loadDebtLinks(tx, workspaceId),
       );
       if (!resolved.ok) return { failure: { error: resolved.error }, status: 400 };
       ({ categoryId, transferAccountId } = resolved);
     }
     let allowed = account.onBudget;
     if (transferAccountId) {
-      const target = await transferTarget(tx, budgetId, f.accountId, transferAccountId);
+      const target = await transferTarget(tx, workspaceId, f.accountId, transferAccountId);
       allowed = transferCategoryAllowed(account.onBudget, target.onBudget);
     }
     if (categoryId && !allowed) {
@@ -221,15 +221,15 @@ export function scheduledTransactionRoutes({
   return new Hono<SessionEnv>()
     .use("*", requireAccess)
     .get(
-      "/:budgetId/scheduled-transactions",
-      requireBudgetRole("viewer"),
+      "/:workspaceId/scheduled-transactions",
+      requireWorkspaceRole("viewer"),
       queryParams(listQuery),
       async (c) => {
         const { accountId } = c.req.valid("query");
         const rows = await select()
           .where(
             and(
-              eq(scheduledTransactions.budgetId, c.get("budget").id),
+              eq(scheduledTransactions.workspaceId, c.get("workspace").id),
               // The target account of a transfer sees the schedule too.
               accountId
                 ? or(
@@ -244,18 +244,18 @@ export function scheduledTransactionRoutes({
       },
     )
     .post(
-      "/:budgetId/scheduled-transactions",
-      requireBudgetRole("editor"),
+      "/:workspaceId/scheduled-transactions",
+      requireWorkspaceRole("editor"),
       jsonBody(createSchedule),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const input = c.req.valid("json");
         const once = input.frequency.unit === "once";
         const result = await db
           .transaction(async (tx) => {
             const checked = await validate(
               tx,
-              budgetId,
+              workspaceId,
               {
                 accountId: input.accountId,
                 transferAccountId: input.transferAccountId ?? null,
@@ -272,12 +272,12 @@ export function scheduledTransactionRoutes({
             const payeeId = checked.transferAccountId
               ? null
               : input.payeeName
-                ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
+                ? ((await payeeByName(tx, workspaceId, input.payeeName)) ?? null)
                 : checked.payeeId;
             const [created] = await tx
               .insert(scheduledTransactions)
               .values({
-                budgetId,
+                workspaceId,
                 accountId: input.accountId,
                 transferAccountId: checked.transferAccountId,
                 nextDate: input.date,
@@ -302,19 +302,19 @@ export function scheduledTransactionRoutes({
           scheduleId: result.id,
           log,
         });
-        return c.json({ schedule: await findPresented(db, budgetId, result.id), entered }, 201);
+        return c.json({ schedule: await findPresented(db, workspaceId, result.id), entered }, 201);
       },
     )
     .patch(
-      "/:budgetId/scheduled-transactions/:scheduleId",
-      requireBudgetRole("editor"),
+      "/:workspaceId/scheduled-transactions/:scheduleId",
+      requireWorkspaceRole("editor"),
       jsonBody(updateSchedule),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const input = c.req.valid("json");
         const result = await db
           .transaction(async (tx) => {
-            const existing = await lockSchedule(tx, budgetId, c.req.param("scheduleId"));
+            const existing = await lockSchedule(tx, workspaceId, c.req.param("scheduleId"));
             if (!existing) return { failure: notFound, status: 404 as const };
             const accountId = input.accountId ?? existing.accountId;
             const transferAccountId =
@@ -326,7 +326,7 @@ export function scheduledTransactionRoutes({
             }
             const checked = await validate(
               tx,
-              budgetId,
+              workspaceId,
               {
                 accountId,
                 transferAccountId,
@@ -346,7 +346,7 @@ export function scheduledTransactionRoutes({
             const payeeId = checked.transferAccountId
               ? null
               : input.payeeName
-                ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
+                ? ((await payeeByName(tx, workspaceId, input.payeeName)) ?? null)
                 : checked.payeeId;
             const unit = input.frequency?.unit ?? existing.frequencyUnit;
             const once = unit === "once";
@@ -384,12 +384,12 @@ export function scheduledTransactionRoutes({
           .catch(rejected);
         if ("failure" in result) return c.json(result.failure, result.status);
         const entered = await materializeDue(db, { today: today(), scheduleId: result.id, log });
-        return c.json({ schedule: await findPresented(db, budgetId, result.id), entered });
+        return c.json({ schedule: await findPresented(db, workspaceId, result.id), entered });
       },
     )
     .delete(
-      "/:budgetId/scheduled-transactions/:scheduleId",
-      requireBudgetRole("editor"),
+      "/:workspaceId/scheduled-transactions/:scheduleId",
+      requireWorkspaceRole("editor"),
       async (c) => {
         const id = c.req.param("scheduleId");
         if (!uuid.safeParse(id).success) return c.json(notFound, 404);
@@ -397,7 +397,7 @@ export function scheduledTransactionRoutes({
           .delete(scheduledTransactions)
           .where(
             and(
-              eq(scheduledTransactions.budgetId, c.get("budget").id),
+              eq(scheduledTransactions.workspaceId, c.get("workspace").id),
               eq(scheduledTransactions.id, id),
             ),
           )
@@ -406,28 +406,28 @@ export function scheduledTransactionRoutes({
       },
     )
     .post(
-      "/:budgetId/scheduled-transactions/:scheduleId/skip",
-      requireBudgetRole("editor"),
+      "/:workspaceId/scheduled-transactions/:scheduleId/skip",
+      requireWorkspaceRole("editor"),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const outcome = await db.transaction(async (tx) => {
-          const existing = await lockSchedule(tx, budgetId, c.req.param("scheduleId"));
+          const existing = await lockSchedule(tx, workspaceId, c.req.param("scheduleId"));
           if (!existing) return undefined;
           await advance(tx, existing);
           return existing.id;
         });
         if (!outcome) return c.json(notFound, 404);
-        return c.json({ schedule: await findPresented(db, budgetId, outcome) });
+        return c.json({ schedule: await findPresented(db, workspaceId, outcome) });
       },
     )
     .post(
-      "/:budgetId/scheduled-transactions/:scheduleId/enter-now",
-      requireBudgetRole("editor"),
+      "/:workspaceId/scheduled-transactions/:scheduleId/enter-now",
+      requireWorkspaceRole("editor"),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const result = await db
           .transaction(async (tx) => {
-            const existing = await lockSchedule(tx, budgetId, c.req.param("scheduleId"));
+            const existing = await lockSchedule(tx, workspaceId, c.req.param("scheduleId"));
             if (!existing) return { failure: notFound, status: 404 as const };
             // Entered with its scheduled date, like YNAB; a future date makes a future transaction.
             const entered = await enterOccurrence(tx, existing, existing.nextDate);
@@ -437,7 +437,7 @@ export function scheduledTransactionRoutes({
           .catch(rejected);
         if ("failure" in result) return c.json(result.failure, result.status);
         return c.json({
-          schedule: await findPresented(db, budgetId, result.id),
+          schedule: await findPresented(db, workspaceId, result.id),
           transactionId: result.transactionId,
         });
       },

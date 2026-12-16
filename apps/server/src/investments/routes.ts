@@ -1,5 +1,5 @@
 /**
- * `/api/budgets/:budgetId/accounts/:accountId/investment`: the terms of an investment or savings
+ * `/api/workspaces/:workspaceId/accounts/:accountId/investment`: the terms of an investment or savings
  * account and what its screen needs to project it (docs/domain/investments.md, ADR 0031). The
  * projection and the simulator themselves run in the web app on top of `@budget-budget/core`;
  * this returns the terms, the balance, the history, the historical return, where the open return
@@ -61,7 +61,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export function investmentRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
   today = localToday,
 }: {
   db: Database;
@@ -71,12 +71,12 @@ export function investmentRoutes({
   const uuid = z.uuid();
   const notFound = { error: "not_found" as const };
 
-  async function ownAccount(budgetId: string, id: string) {
+  async function ownAccount(workspaceId: string, id: string) {
     if (!uuid.safeParse(id).success) return undefined;
     const [row] = await db
       .select({ id: accounts.id, type: accounts.type, closedAt: accounts.closedAt })
       .from(accounts)
-      .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+      .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.id, id)));
     return row;
   }
   const isInvestment = (type: string) => INVESTMENT_ACCOUNT_TYPES.some((t) => t === type);
@@ -102,7 +102,7 @@ export function investmentRoutes({
   const isContribution = sql`(${transactions.transferTransactionId} is not null or ${transactions.startingBalance})`;
 
   async function investmentView(
-    budgetId: string,
+    workspaceId: string,
     account: NonNullable<Awaited<ReturnType<typeof ownAccount>>>,
   ) {
     const now = today();
@@ -181,32 +181,32 @@ export function investmentRoutes({
       /** Where the return not booked yet starts counting. */
       accruedFrom,
       terms: terms ? view(terms) : null,
-      schedules: await incomingSchedules(db, budgetId, account.id),
+      schedules: await incomingSchedules(db, workspaceId, account.id),
     };
   }
 
   return new Hono<SessionEnv>()
     .use("*", requireAccess)
-    .get("/:budgetId/accounts/:accountId/investment", requireBudgetRole("viewer"), async (c) => {
-      const budgetId = c.get("budget").id;
-      const account = await ownAccount(budgetId, c.req.param("accountId"));
+    .get("/:workspaceId/accounts/:accountId/investment", requireWorkspaceRole("viewer"), async (c) => {
+      const workspaceId = c.get("workspace").id;
+      const account = await ownAccount(workspaceId, c.req.param("accountId"));
       if (!account) return c.json(notFound, 404);
       if (!isInvestment(account.type)) return c.json({ error: "not_an_investment" as const }, 400);
-      return c.json(await investmentView(budgetId, account));
+      return c.json(await investmentView(workspaceId, account));
     })
     .put(
-      "/:budgetId/accounts/:accountId/investment",
-      requireBudgetRole("editor"),
+      "/:workspaceId/accounts/:accountId/investment",
+      requireWorkspaceRole("editor"),
       jsonBody(putTerms),
       async (c) => {
-        const budgetId = c.get("budget").id;
-        const account = await ownAccount(budgetId, c.req.param("accountId"));
+        const workspaceId = c.get("workspace").id;
+        const account = await ownAccount(workspaceId, c.req.param("accountId"));
         if (!account) return c.json(notFound, 404);
         if (!isInvestment(account.type))
           return c.json({ error: "not_an_investment" as const }, 400);
         const input = c.req.valid("json");
         if (input.savingsMode === "schedules") {
-          const schedules = await incomingSchedules(db, budgetId, account.id);
+          const schedules = await incomingSchedules(db, workspaceId, account.id);
           if (schedules.monthly.length === 0 || schedules.otherCount > 0) {
             return c.json({ error: "schedules_unavailable" as const }, 409);
           }
@@ -251,7 +251,7 @@ export function investmentRoutes({
               .where(eq(investmentTerms.accountId, account.id));
           }
         });
-        return c.json(await investmentView(budgetId, account));
+        return c.json(await investmentView(workspaceId, account));
       },
     );
 }

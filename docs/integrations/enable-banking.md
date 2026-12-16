@@ -57,7 +57,7 @@ step 2, **Remove**). Only budget owners see the wizard; other members get a read
 
 ### Credentials API
 
-`/api/budgets/:budgetId/bank/credentials` (code: `apps/server/src/bank/credentials-routes.ts`):
+`/api/workspaces/:workspaceId/bank/credentials` (code: `apps/server/src/bank/credentials-routes.ts`):
 
 - `GET` (viewer+): `{ credentials: { applicationId, createdAt, updatedAt } | null, redirectUrl }`.
   The key is never returned.
@@ -89,7 +89,7 @@ Then, per bank:
 
 ### Connections API
 
-Code: `apps/server/src/bank/connections-routes.ts`. All under `/api/budgets/:budgetId/bank` unless
+Code: `apps/server/src/bank/connections-routes.ts`. All under `/api/workspaces/:workspaceId/bank` unless
 noted; "editor" includes owners.
 
 | Endpoint                                                                                                        | Role    | Purpose                                                                                                                                                                                              |
@@ -111,7 +111,7 @@ Details:
 - The callback needs the user's session cookie (the browser returns logged in). The `state` is
   looked up among connections of budgets where the user is at least editor; an unknown state or
   missing rights just redirects to `/`. The state is single use. On success the connection becomes
-  `active`; the user lands on `/budgets/<id>/bank?connection=<id>`. On `error` or a rejected
+  `active`; the user lands on `/workspaces/<id>/bank?connection=<id>`. On `error` or a rejected
   session the redirect carries `bankError=<reason>`; a link that never completed is deleted, a
   renewal keeps its old session and status.
 - An `active` connection whose `valid_until` has passed is reported as `expired` even before a sync
@@ -243,7 +243,7 @@ Code: [`apps/server/src/bank/`](../../apps/server/src/bank/) (`sync.ts`, `mappin
 - **Schedule** (container time zone, plus a per-connection 0–14 minute offset): daily 06:00,
   twice daily 06:00/18:00, four times daily 00/06/12/18, or off. Rescheduled at startup and
   whenever the connection changes (`Importer.reschedule`); expired connections are unscheduled.
-- **API:** `POST /api/budgets/:id/bank/connections/:cid/sync` (editor; runs a user-present sync
+- **API:** `POST /api/workspaces/:id/bank/connections/:cid/sync` (editor; runs a user-present sync
   and returns `{ run }`, 409 when not active or already running) and
   `GET …/runs` (viewer; the last 20 runs).
 
@@ -282,7 +282,7 @@ Consequences for the rest of the system:
   `memo` still equals what the old mapping would have produced from their `import_data` get the
   purpose. Edited memos are left alone. Idempotent by comparison (no marker); the number of changed
   rows is logged.
-- `GET /api/budgets/:id/transactions/:tid/bank-details` (viewer; 404 for non-imported or foreign
+- `GET /api/workspaces/:id/transactions/:tid/bank-details` (viewer; 404 for non-imported or foreign
   ids) returns `{ purpose, details, extra, counterparty: { name, iban }, original }`; the register
   shows it in a popover on the bank icon.
 

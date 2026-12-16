@@ -1,5 +1,5 @@
 /**
- * `/api/budgets/:budgetId/rules`: payee and category rules for imported transactions
+ * `/api/workspaces/:workspaceId/rules`: payee and category rules for imported transactions
  * (docs/domain/data-model.md#rules). Viewers read and try rules out, editors write. The importer
  * applies them; this module only manages them.
  */
@@ -54,13 +54,13 @@ const tryRules = z.object({
 
 export function ruleRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
 }) {
   /** Rules in checking order, with the names of what they set. */
-  async function listRules(budgetId: string, ruleId?: string) {
+  async function listRules(workspaceId: string, ruleId?: string) {
     return db
       .select({
         id: payeeRules.id,
@@ -81,15 +81,15 @@ export function ruleRoutes({
       .leftJoin(payees, eq(payees.id, payeeRules.setPayeeId))
       .leftJoin(accounts, eq(accounts.id, payeeRules.setTransferAccountId))
       .leftJoin(categories, eq(categories.id, payeeRules.setCategoryId))
-      .where(and(eq(payeeRules.budgetId, budgetId), ruleId ? eq(payeeRules.id, ruleId) : undefined))
+      .where(and(eq(payeeRules.workspaceId, workspaceId), ruleId ? eq(payeeRules.id, ruleId) : undefined))
       .orderBy(asc(payeeRules.sortOrder), asc(payeeRules.createdAt), asc(payeeRules.id));
   }
 
-  async function ruleIdsInOrder(client: Database | Tx, budgetId: string) {
+  async function ruleIdsInOrder(client: Database | Tx, workspaceId: string) {
     const rows = await client
       .select({ id: payeeRules.id })
       .from(payeeRules)
-      .where(eq(payeeRules.budgetId, budgetId))
+      .where(eq(payeeRules.workspaceId, workspaceId))
       .orderBy(asc(payeeRules.sortOrder), asc(payeeRules.createdAt), asc(payeeRules.id));
     return rows.map((r) => r.id);
   }
@@ -99,37 +99,37 @@ export function ruleRoutes({
   const noAction = { error: "no_action" as const };
   const uuid = z.uuid();
 
-  const ownPayee = async (budgetId: string, id: string) =>
+  const ownPayee = async (workspaceId: string, id: string) =>
     (
       await db
         .select({ id: payees.id })
         .from(payees)
-        .where(and(eq(payees.budgetId, budgetId), eq(payees.id, id)))
+        .where(and(eq(payees.workspaceId, workspaceId), eq(payees.id, id)))
     ).length > 0;
-  const ownAccount = async (budgetId: string, id: string) =>
+  const ownAccount = async (workspaceId: string, id: string) =>
     (
       await db
         .select({ id: accounts.id })
         .from(accounts)
-        .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)))
+        .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.id, id)))
     ).length > 0;
   // Regular categories and the income category ("Ready to Assign") both belong to the budget.
-  const ownCategory = async (budgetId: string, id: string) =>
+  const ownCategory = async (workspaceId: string, id: string) =>
     (
       await db
         .select({ id: categories.id })
         .from(categories)
-        .where(and(eq(categories.budgetId, budgetId), eq(categories.id, id)))
+        .where(and(eq(categories.workspaceId, workspaceId), eq(categories.id, id)))
     ).length > 0;
 
   return (
     new Hono<SessionEnv>()
       .use("*", requireAccess)
-      .get("/:budgetId/rules", requireBudgetRole("viewer"), async (c) =>
-        c.json({ rules: await listRules(c.get("budget").id) }),
+      .get("/:workspaceId/rules", requireWorkspaceRole("viewer"), async (c) =>
+        c.json({ rules: await listRules(c.get("workspace").id) }),
       )
-      .post("/:budgetId/rules", requireBudgetRole("editor"), jsonBody(createRule), async (c) => {
-        const budgetId = c.get("budget").id;
+      .post("/:workspaceId/rules", requireWorkspaceRole("editor"), jsonBody(createRule), async (c) => {
+        const workspaceId = c.get("workspace").id;
         const input = c.req.valid("json");
         if (
           !input.setPayeeId &&
@@ -138,24 +138,24 @@ export function ruleRoutes({
           !input.setCategoryId
         )
           return c.json(noAction, 400);
-        if (input.setPayeeId && !(await ownPayee(budgetId, input.setPayeeId)))
+        if (input.setPayeeId && !(await ownPayee(workspaceId, input.setPayeeId)))
           return c.json(invalidReference, 400);
-        if (input.setTransferAccountId && !(await ownAccount(budgetId, input.setTransferAccountId)))
+        if (input.setTransferAccountId && !(await ownAccount(workspaceId, input.setTransferAccountId)))
           return c.json(invalidReference, 400);
-        if (input.setCategoryId && !(await ownCategory(budgetId, input.setCategoryId)))
+        if (input.setCategoryId && !(await ownCategory(workspaceId, input.setCategoryId)))
           return c.json(invalidReference, 400);
         const id = await db.transaction(async (tx) => {
           const setPayeeId = input.setPayeeName
-            ? ((await payeeByName(tx, budgetId, input.setPayeeName)) ?? null)
+            ? ((await payeeByName(tx, workspaceId, input.setPayeeName)) ?? null)
             : (input.setPayeeId ?? null);
           const [last] = await tx
             .select({ max: sql<number>`coalesce(max(${payeeRules.sortOrder}), -1)::int` })
             .from(payeeRules)
-            .where(eq(payeeRules.budgetId, budgetId));
+            .where(eq(payeeRules.workspaceId, workspaceId));
           const [created] = await tx
             .insert(payeeRules)
             .values({
-              budgetId,
+              workspaceId,
               sortOrder: (last?.max ?? -1) + 1,
               field: input.field,
               operator: input.operator,
@@ -169,27 +169,27 @@ export function ruleRoutes({
           if (!created) throw new Error("rule insert returned nothing");
           return created.id;
         });
-        const [rule] = await listRules(budgetId, id);
+        const [rule] = await listRules(workspaceId, id);
         return c.json(rule, 201);
       })
       // Before "/:ruleId" so "reorder" and "test" aren't read as ids.
       .post(
-        "/:budgetId/rules/reorder",
-        requireBudgetRole("editor"),
+        "/:workspaceId/rules/reorder",
+        requireWorkspaceRole("editor"),
         jsonBody(reorderRules),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const { ids } = c.req.valid("json");
           if (new Set(ids).size !== ids.length)
             return c.json({ error: "invalid_request" as const }, 400);
           const owned = await db
             .select({ id: payeeRules.id })
             .from(payeeRules)
-            .where(and(eq(payeeRules.budgetId, budgetId), inArray(payeeRules.id, ids)));
+            .where(and(eq(payeeRules.workspaceId, workspaceId), inArray(payeeRules.id, ids)));
           if (owned.length !== ids.length) return c.json(invalidReference, 400);
           // `ids` may be a subset: the listed rules take over each other's places.
           await db.transaction(async (tx) => {
-            const current = await ruleIdsInOrder(tx, budgetId);
+            const current = await ruleIdsInOrder(tx, workspaceId);
             const listed = new Set(ids);
             const queue = [...ids];
             const merged = current.map((id) => (listed.has(id) ? (queue.shift() ?? id) : id));
@@ -197,15 +197,15 @@ export function ruleRoutes({
               await tx
                 .update(payeeRules)
                 .set({ sortOrder: index })
-                .where(and(eq(payeeRules.budgetId, budgetId), eq(payeeRules.id, id)));
+                .where(and(eq(payeeRules.workspaceId, workspaceId), eq(payeeRules.id, id)));
             }
           });
-          return c.json({ rules: await ruleIdsInOrder(db, budgetId) });
+          return c.json({ rules: await ruleIdsInOrder(db, workspaceId) });
         },
       )
-      .post("/:budgetId/rules/test", requireBudgetRole("viewer"), jsonBody(tryRules), async (c) => {
+      .post("/:workspaceId/rules/test", requireWorkspaceRole("viewer"), jsonBody(tryRules), async (c) => {
         const input = c.req.valid("json");
-        const rules = await listRules(c.get("budget").id);
+        const rules = await listRules(c.get("workspace").id);
         const engine: Rule[] = rules.map((r) => ({
           id: r.id,
           field: r.field,
@@ -240,22 +240,22 @@ export function ruleRoutes({
         });
       })
       .patch(
-        "/:budgetId/rules/:ruleId",
-        requireBudgetRole("editor"),
+        "/:workspaceId/rules/:ruleId",
+        requireWorkspaceRole("editor"),
         jsonBody(updateRule),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const id = c.req.param("ruleId");
           const input = c.req.valid("json");
-          const [existing] = uuid.safeParse(id).success ? await listRules(budgetId, id) : [];
+          const [existing] = uuid.safeParse(id).success ? await listRules(workspaceId, id) : [];
           if (!existing) return c.json(notFound, 404);
-          if (input.setPayeeId && !(await ownPayee(budgetId, input.setPayeeId)))
+          if (input.setPayeeId && !(await ownPayee(workspaceId, input.setPayeeId)))
             return c.json(invalidReference, 400);
-          if (input.setCategoryId && !(await ownCategory(budgetId, input.setCategoryId)))
+          if (input.setCategoryId && !(await ownCategory(workspaceId, input.setCategoryId)))
             return c.json(invalidReference, 400);
           if (
             input.setTransferAccountId &&
-            !(await ownAccount(budgetId, input.setTransferAccountId))
+            !(await ownAccount(workspaceId, input.setTransferAccountId))
           )
             return c.json(invalidReference, 400);
           const payeeTouched =
@@ -272,7 +272,7 @@ export function ruleRoutes({
           if (!keepsPayee && !keepsCategory) return c.json(noAction, 400);
           await db.transaction(async (tx) => {
             const setPayeeId = input.setPayeeName
-              ? ((await payeeByName(tx, budgetId, input.setPayeeName)) ?? null)
+              ? ((await payeeByName(tx, workspaceId, input.setPayeeName)) ?? null)
               : payeeTouched
                 ? (input.setPayeeId ?? null)
                 : undefined;
@@ -290,18 +290,18 @@ export function ruleRoutes({
                 }),
                 ...(categoryTouched && { setCategoryId: input.setCategoryId ?? null }),
               })
-              .where(and(eq(payeeRules.budgetId, budgetId), eq(payeeRules.id, id)));
+              .where(and(eq(payeeRules.workspaceId, workspaceId), eq(payeeRules.id, id)));
           });
-          const [rule] = await listRules(budgetId, id);
+          const [rule] = await listRules(workspaceId, id);
           return c.json(rule);
         },
       )
-      .delete("/:budgetId/rules/:ruleId", requireBudgetRole("editor"), async (c) => {
+      .delete("/:workspaceId/rules/:ruleId", requireWorkspaceRole("editor"), async (c) => {
         const id = c.req.param("ruleId");
         if (!uuid.safeParse(id).success) return c.json(notFound, 404);
         const deleted = await db
           .delete(payeeRules)
-          .where(and(eq(payeeRules.budgetId, c.get("budget").id), eq(payeeRules.id, id)))
+          .where(and(eq(payeeRules.workspaceId, c.get("workspace").id), eq(payeeRules.id, id)))
           .returning({ id: payeeRules.id });
         if (deleted.length === 0) return c.json(notFound, 404);
         return c.body(null, 204);

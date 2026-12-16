@@ -32,7 +32,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
 import { ImportHistory, requestSync, SyncNowButton, useSyncNow } from "./import-history.tsx";
 import {
   aspspsQuery,
@@ -71,11 +71,11 @@ const canEdit = (role: string | undefined) => role === "owner" || role === "edit
 /** Bank connections of the budget: link, map accounts, renew access, schedule, Healthchecks. */
 export function ConnectionsSection() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const budget = useCurrentBudget();
-  const credentials = useBankCredentials(budgetId);
+  const credentials = useBankCredentials(workspaceId);
   const ready = Boolean(credentials.data?.credentials);
-  const connections = useBankConnections(budgetId, ready);
+  const connections = useBankConnections(workspaceId, ready);
   const [linkOpen, link] = useDisclosure(false);
   const [callback, setCallback] = useState(readCallbackParams);
   const editable = canEdit(budget?.role);
@@ -149,15 +149,15 @@ export function ConnectionsSection() {
 
 function LinkModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const [country, setCountry] = useState("DE");
   const [search, setSearch] = useState("");
-  const banks = useQuery({ ...aspspsQuery(budgetId, country), enabled: opened });
+  const banks = useQuery({ ...aspspsQuery(workspaceId, country), enabled: opened });
 
   const start = useMutation({
     mutationFn: async (bank: { name: string; country: string }) => {
-      const res = await api.budgets[":budgetId"].bank.connections.$post({
-        param: { budgetId },
+      const res = await api.workspaces[":workspaceId"].bank.connections.$post({
+        param: { workspaceId },
         json: { aspspName: bank.name, aspspCountry: bank.country },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -237,7 +237,7 @@ function ConnectionList({
   highlighted: string | null;
 }) {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
   const importable = connections.filter(canImport);
 
@@ -247,7 +247,7 @@ function ConnectionList({
       let succeeded = 0;
       for (const connection of importable) {
         try {
-          const run = await requestSync(budgetId, connection.id);
+          const run = await requestSync(workspaceId, connection.id);
           if (run.status !== "failed") succeeded++;
         } catch {
           // Counted as failed; the row shows the reason once the list reloads.
@@ -260,7 +260,7 @@ function ConnectionList({
         color: succeeded === total ? "green" : "red",
         message: t("bankConnections.importAllDone", { succeeded, total }),
       }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["budgets", budgetId] }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["budgets", workspaceId] }),
   });
 
   return (
@@ -343,9 +343,9 @@ function ConnectionRow({
 }) {
   const { t } = useTranslation();
   const { date, dateTime } = useFormat();
-  const budgetId = useBudgetId();
-  const reauthorize = useReauthorize(budgetId);
-  const sync = useSyncNow(budgetId, connection.id);
+  const workspaceId = useWorkspaceId();
+  const reauthorize = useReauthorize(workspaceId);
+  const sync = useSyncNow(workspaceId, connection.id);
   const blocker = importBlocker(connection);
   // A connection that just came back from the bank opens: its accounts need mapping.
   const [open, setOpen] = useState(highlighted);
@@ -534,20 +534,20 @@ function ConnectionDetails({
 }) {
   const { t } = useTranslation();
   const { date } = useFormat();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const [confirming, confirm] = useDisclosure(false);
   const queryClient = useQueryClient();
 
   const remove = useMutation({
     mutationFn: async () => {
-      const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].$delete({
-        param: { budgetId, connectionId: connection.id },
+      const res = await api.workspaces[":workspaceId"].bank.connections[":connectionId"].$delete({
+        param: { workspaceId, connectionId: connection.id },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     },
     onSuccess: async () => {
       confirm.close();
-      await queryClient.invalidateQueries({ queryKey: bankRoot(budgetId) });
+      await queryClient.invalidateQueries({ queryKey: bankRoot(workspaceId) });
     },
   });
 
@@ -567,7 +567,7 @@ function ConnectionDetails({
       {editable && (
         <Group>
           {connection.status === "active" && (
-            <SyncNowButton budgetId={budgetId} connectionId={connection.id} />
+            <SyncNowButton workspaceId={workspaceId} connectionId={connection.id} />
           )}
           <Button variant="subtle" color="red" onClick={confirm.open}>
             {t("bankConnections.remove")}
@@ -577,7 +577,7 @@ function ConnectionDetails({
       <Stack gap="xs">
         <Text fw={500}>{t("bankConnections.recentRuns")}</Text>
         <ImportHistory
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           connectionId={connection.id}
           limit={3}
           title={t("bankConnections.historyTitle", { bank: connection.aspspName })}
@@ -666,9 +666,9 @@ function MappingRow({
 }) {
   const { t } = useTranslation();
   const { calendarDate } = useFormat();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
-  const accounts = useQuery(accountsQuery(budgetId));
+  const accounts = useQuery(accountsQuery(workspaceId));
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState(bankAccount.name ?? bankAccount.iban ?? "");
   const [newType, setNewType] = useState("checking");
@@ -676,10 +676,10 @@ function MappingRow({
 
   const save = useMutation({
     mutationFn: async (json: MapBody) => {
-      const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].accounts[
+      const res = await api.workspaces[":workspaceId"].bank.connections[":connectionId"].accounts[
         ":bankAccountId"
       ].$put({
-        param: { budgetId, connectionId: connection.id, bankAccountId: bankAccount.id },
+        param: { workspaceId, connectionId: connection.id, bankAccountId: bankAccount.id },
         // The server validates the body; the type here is the union of both shapes.
         json: json as never,
       });
@@ -687,9 +687,9 @@ function MappingRow({
     },
     onSuccess: async (_data, variables) => {
       setCreating(false);
-      await queryClient.invalidateQueries({ queryKey: bankRoot(budgetId) });
+      await queryClient.invalidateQueries({ queryKey: bankRoot(workspaceId) });
       if ("create" in variables) {
-        await queryClient.invalidateQueries({ queryKey: ["budgets", budgetId, "accounts"] });
+        await queryClient.invalidateQueries({ queryKey: ["budgets", workspaceId, "accounts"] });
       }
     },
   });
@@ -812,7 +812,7 @@ function MappingRow({
 
 function SettingsForm({ connection, editable }: { connection: BankConnection; editable: boolean }) {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
   const [url, setUrl] = useState(connection.healthcheckUrl ?? "");
   const [pingResult, setPingResult] = useState<"ok" | "failed" | "rejected" | null>(null);
@@ -822,8 +822,8 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
       syncSchedule?: (typeof SCHEDULES)[number];
       healthcheckUrl?: string | null;
     }) => {
-      const res = await api.budgets[":budgetId"].bank.connections[":connectionId"].$patch({
-        param: { budgetId, connectionId: connection.id },
+      const res = await api.workspaces[":workspaceId"].bank.connections[":connectionId"].$patch({
+        param: { workspaceId, connectionId: connection.id },
         json,
       });
       if (!res.ok) {
@@ -831,14 +831,14 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
         throw new Error(body?.error ?? `HTTP ${res.status}`);
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: bankRoot(budgetId) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: bankRoot(workspaceId) }),
   });
 
   const ping = useMutation({
     mutationFn: async () => {
-      const res = await api.budgets[":budgetId"].bank.connections[":connectionId"][
+      const res = await api.workspaces[":workspaceId"].bank.connections[":connectionId"][
         "test-ping"
-      ].$post({ param: { budgetId, connectionId: connection.id } });
+      ].$post({ param: { workspaceId, connectionId: connection.id } });
       if (!res.ok) return setPingResult("failed");
       setPingResult((await res.json()).result);
     },

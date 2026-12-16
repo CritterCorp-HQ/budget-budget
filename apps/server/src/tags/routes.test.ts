@@ -25,26 +25,26 @@ interface Row {
   tags: { id: string; name: string; color: string }[];
 }
 
-const tagPath = (budgetId: string, suffix = "") => `/budgets/${budgetId}/tags${suffix}`;
+const tagPath = (workspaceId: string, suffix = "") => `/workspaces/${workspaceId}/tags${suffix}`;
 
-async function createTag(w: World, name: string, budgetId = w.home, color?: string) {
-  const res = await w.owner.post(tagPath(budgetId), color ? { name, color } : { name });
+async function createTag(w: World, name: string, workspaceId = w.home, color?: string) {
+  const res = await w.owner.post(tagPath(workspaceId), color ? { name, color } : { name });
   expect(res.status).toBe(201);
   return json<Tag>(res);
 }
 
-async function account(w: World, budgetId = w.home, type = "checking", name = "Giro") {
-  const res = await w.owner.post(`/budgets/${budgetId}/accounts`, { name, type });
+async function account(w: World, workspaceId = w.home, type = "checking", name = "Giro") {
+  const res = await w.owner.post(`/workspaces/${workspaceId}/accounts`, { name, type });
   return (await json<{ id: string }>(res)).id;
 }
 
 async function addTransaction(
   w: World,
-  budgetId: string,
+  workspaceId: string,
   accountId: string,
   body: Record<string, unknown> = {},
 ) {
-  const res = await w.owner.post(`/budgets/${budgetId}/transactions`, {
+  const res = await w.owner.post(`/workspaces/${workspaceId}/transactions`, {
     accountId,
     date: "2026-03-01",
     amount: -100,
@@ -54,13 +54,13 @@ async function addTransaction(
   return json<Row>(res);
 }
 
-const setTags = (w: World, transactionId: string, tagIds: string[], budgetId = w.home) =>
-  w.owner.put(`/budgets/${budgetId}/transactions/${transactionId}/tags`, { tagIds });
+const setTags = (w: World, transactionId: string, tagIds: string[], workspaceId = w.home) =>
+  w.owner.put(`/workspaces/${workspaceId}/transactions/${transactionId}/tags`, { tagIds });
 
 const list = async (w: World, query = "") =>
   (
     await json<{ transactions: Row[] }>(
-      await w.owner.get(`/budgets/${w.home}/transactions${query}`),
+      await w.owner.get(`/workspaces/${w.home}/transactions${query}`),
     )
   ).transactions;
 
@@ -146,7 +146,7 @@ describe("managing tags", () => {
     );
 
     // Deleting a transaction drops its links.
-    expect((await w.owner.delete(`/budgets/${w.home}/transactions/${a.id}`)).status).toBe(204);
+    expect((await w.owner.delete(`/workspaces/${w.home}/transactions/${a.id}`)).status).toBe(204);
     expect((await json<{ tags: Tag[] }>(await w.owner.get(tagPath(w.home)))).tags[0]?.count).toBe(
       1,
     );
@@ -168,7 +168,7 @@ describe("tag permissions and budget scoping", () => {
     const viewerTags = await json<{ tags: Tag[] }>(await w.viewer.get(tagPath(w.home)));
     expect(viewerTags.tags).toHaveLength(1);
     const viewerList = await json<{ transactions: Row[] }>(
-      await w.viewer.get(`/budgets/${w.home}/transactions?tags=${tag.id}`),
+      await w.viewer.get(`/workspaces/${w.home}/transactions?tags=${tag.id}`),
     );
     expect(viewerList.transactions.map((t) => t.id)).toEqual([tx.id]);
     expect(viewerList.transactions[0]?.tags[0]?.name).toBe("Urlaub");
@@ -177,7 +177,7 @@ describe("tag permissions and budget scoping", () => {
     expect((await w.viewer.patch(tagPath(w.home, `/${tag.id}`), { name: "x" })).status).toBe(403);
     expect((await w.viewer.delete(tagPath(w.home, `/${tag.id}`))).status).toBe(403);
     expect(
-      (await w.viewer.put(`/budgets/${w.home}/transactions/${tx.id}/tags`, { tagIds: [] })).status,
+      (await w.viewer.put(`/workspaces/${w.home}/transactions/${tx.id}/tags`, { tagIds: [] })).status,
     ).toBe(403);
     // Nothing changed.
     expect((await list(w))[0]?.tags.map((t) => t.name)).toEqual(["Urlaub"]);
@@ -185,7 +185,7 @@ describe("tag permissions and budget scoping", () => {
     expect((await w.editor.post(tagPath(w.home), { name: "Reise" })).status).toBe(201);
     expect(
       (
-        await w.editor.put(`/budgets/${w.home}/transactions/${tx.id}/tags`, {
+        await w.editor.put(`/workspaces/${w.home}/transactions/${tx.id}/tags`, {
           tagIds: [tag.id],
         })
       ).status,
@@ -193,7 +193,7 @@ describe("tag permissions and budget scoping", () => {
     expect((await w.editor.delete(tagPath(w.home, `/${tag.id}`))).status).toBe(204);
   });
 
-  it("keeps tags of other budgets out of reach", async () => {
+  it("keeps tags of other workspaces out of reach", async () => {
     const w = await createWorld(database);
     const mine = await createTag(w, "Urlaub");
     const foreign = await createTag(w, "Fremd", w.other);
@@ -244,7 +244,7 @@ describe("setting a transaction's tags", () => {
     expect((await json<{ tags: unknown[] }>(await setTags(w, tx.id, []))).tags).toEqual([]);
     expect((await list(w))[0]?.tags).toEqual([]);
 
-    expect((await w.owner.put(`/budgets/${w.home}/transactions/${tx.id}/tags`, {})).status).toBe(
+    expect((await w.owner.put(`/workspaces/${w.home}/transactions/${tx.id}/tags`, {})).status).toBe(
       400,
     );
     expect((await setTags(w, "00000000-0000-4000-8000-000000000000", [])).status).toBe(404);
@@ -265,13 +265,13 @@ describe("setting a transaction's tags", () => {
     expect(
       (
         await json<{ count: number }>(
-          await w.owner.get(`/budgets/${w.home}/transactions/review-count`),
+          await w.owner.get(`/workspaces/${w.home}/transactions/review-count`),
         )
       ).count,
     ).toBe(1);
 
     // The normal update, in contrast, does approve.
-    await w.owner.patch(`/budgets/${w.home}/transactions/${tx.id}`, { memo: "x" });
+    await w.owner.patch(`/workspaces/${w.home}/transactions/${tx.id}`, { memo: "x" });
     expect((await list(w))[0]).toMatchObject({ approved: true });
   });
 
@@ -309,7 +309,7 @@ describe("setting a transaction's tags", () => {
     const tag = await createTag(w, "Urlaub");
     const tx = await addTransaction(w, w.home, await account(w));
     await setTags(w, tx.id, [tag.id]);
-    const res = await w.owner.patch(`/budgets/${w.home}/transactions/${tx.id}`, {
+    const res = await w.owner.patch(`/workspaces/${w.home}/transactions/${tx.id}`, {
       memo: "neu",
       amount: -500,
     });
@@ -354,7 +354,7 @@ describe("listing and searching with tags", () => {
     expect(await ids(`?tags=${steuer.id}&review=true`)).toEqual([b.id]);
     expect(await ids(`?tags=${other.id}&review=true`)).toEqual([]);
 
-    expect((await w.owner.get(`/budgets/${w.home}/transactions?tags=nope`)).status).toBe(400);
+    expect((await w.owner.get(`/workspaces/${w.home}/transactions?tags=nope`)).status).toBe(400);
   });
 
   it("matches tag names in the free-text search", async () => {
@@ -368,12 +368,12 @@ describe("listing and searching with tags", () => {
   it("pages with a tag filter", async () => {
     const { w, urlaub, a, b } = await fixture();
     const first = await json<{ transactions: Row[]; nextCursor: string | null }>(
-      await w.owner.get(`/budgets/${w.home}/transactions?tags=${urlaub.id}&limit=1`),
+      await w.owner.get(`/workspaces/${w.home}/transactions?tags=${urlaub.id}&limit=1`),
     );
     expect(first.transactions.map((t) => t.id)).toEqual([a.id]);
     const second = await json<{ transactions: Row[] }>(
       await w.owner.get(
-        `/budgets/${w.home}/transactions?tags=${urlaub.id}&limit=1&cursor=${first.nextCursor}`,
+        `/workspaces/${w.home}/transactions?tags=${urlaub.id}&limit=1&cursor=${first.nextCursor}`,
       ),
     );
     expect(second.transactions.map((t) => t.id)).toEqual([b.id]);

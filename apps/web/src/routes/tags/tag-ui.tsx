@@ -19,7 +19,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type KeyboardEvent, type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { tagsQuery, useSetTransactionTags } from "../accounts/queries.ts";
-import { useBudgetId } from "../budgets.tsx";
+import { useWorkspaceId } from "../workspaces.tsx";
 import { useTagMutations } from "./queries.ts";
 
 export interface TagRef {
@@ -107,9 +107,9 @@ export function TagField({
   inPopover?: boolean;
 } & Omit<MultiSelectProps, "data" | "value" | "onChange">) {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
-  const tags = useQuery(tagsQuery(budgetId));
-  const { create } = useTagMutations(budgetId);
+  const workspaceId = useWorkspaceId();
+  const tags = useQuery(tagsQuery(workspaceId));
+  const { create } = useTagMutations(workspaceId);
   const [search, setSearch] = useState("");
   const list = tags.data?.tags ?? [];
   const colorOf = new Map(list.map((tag) => [tag.id, tag.color]));
@@ -202,8 +202,8 @@ export function RowTags({
   onFilter: (tagId: string) => void;
 }) {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
-  const setTags = useSetTransactionTags(budgetId);
+  const workspaceId = useWorkspaceId();
+  const setTags = useSetTransactionTags(workspaceId);
   const [opened, setOpened] = useState(false);
   const shown = tags.slice(0, VISIBLE_TAGS);
   const hidden = tags.length - shown.length;
@@ -323,8 +323,8 @@ export function TagFilter({
   onChange: (ids: string[]) => void;
 } & Omit<MultiSelectProps, "data" | "value" | "onChange">) {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
-  const tags = useQuery(tagsQuery(budgetId));
+  const workspaceId = useWorkspaceId();
+  const tags = useQuery(tagsQuery(workspaceId));
   const list = tags.data?.tags ?? [];
   const colorOf = new Map(list.map((tag) => [tag.id, tag.color]));
   return (

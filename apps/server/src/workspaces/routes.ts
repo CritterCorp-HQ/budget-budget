@@ -1,5 +1,5 @@
 /**
- * `/api/budgets`: budgets, their members and invitations (docs/domain/data-model.md#users-and-sharing).
+ * `/api/workspaces`: workspaces, their members and invitations (docs/domain/data-model.md#users-and-sharing).
  *
  * Roles: any member reads; only owners rename/delete the budget and manage members and
  * invitations. Every budget keeps at least one owner.
@@ -11,8 +11,8 @@ import { INVITATION_TTL_DAYS, newInvitationToken } from "../auth/invitations.ts"
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
-  budgetMembers,
-  budgets,
+  workspaceMembers,
+  workspaces,
   categories,
   invitations,
   memberRole,
@@ -46,7 +46,7 @@ export const INCOME_CATEGORY_NAME = "Ready to Assign";
 export function budgetRoutes({
   db,
   appUrl,
-  mw: { requireAccess, noToken, requireBudgetRole },
+  mw: { requireAccess, noToken, requireWorkspaceRole },
 }: {
   db: Database;
   appUrl: string;
@@ -56,35 +56,35 @@ export function budgetRoutes({
 
   return (
     new Hono<SessionEnv>()
-      // API tokens (ADR 0027) may read budgets, only those they list. Creating, renaming,
+      // API tokens (ADR 0027) may read workspaces, only those they list. Creating, renaming,
       // deleting and sharing are for the signed-in user: every route but the two reads has `noToken`.
       .use("*", requireAccess)
       .get("/", async (c) => {
-        const tokenBudgets = c.get("apiToken")?.budgetIds;
+        const tokenWorkspaces = c.get("apiToken")?.workspaceIds;
         const rows = await db
           .select({
-            id: budgets.id,
-            name: budgets.name,
-            currency: budgets.currency,
-            role: budgetMembers.role,
+            id: workspaces.id,
+            name: workspaces.name,
+            currency: workspaces.currency,
+            role: workspaceMembers.role,
           })
-          .from(budgetMembers)
-          .innerJoin(budgets, eq(budgets.id, budgetMembers.budgetId))
+          .from(workspaceMembers)
+          .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
           .where(
             and(
-              eq(budgetMembers.userId, c.get("user").id),
-              tokenBudgets
-                ? tokenBudgets.length > 0
-                  ? inArray(budgets.id, tokenBudgets)
+              eq(workspaceMembers.userId, c.get("user").id),
+              tokenWorkspaces
+                ? tokenWorkspaces.length > 0
+                  ? inArray(workspaces.id, tokenWorkspaces)
                   : sql`false`
                 : undefined,
             ),
           )
-          .orderBy(asc(budgets.createdAt));
+          .orderBy(asc(workspaces.createdAt));
         return c.json(rows);
       })
-      .get("/:budgetId", requireBudgetRole("viewer"), (c) =>
-        c.json({ ...c.get("budget"), role: c.get("role") }),
+      .get("/:workspaceId", requireWorkspaceRole("viewer"), (c) =>
+        c.json({ ...c.get("workspace"), role: c.get("role") }),
       )
       .post("/", noToken, jsonBody(createBudget), async (c) => {
         const input = c.req.valid("json");
@@ -92,78 +92,78 @@ export function budgetRoutes({
         // One transaction: a budget never exists without its owner and its income category.
         const budget = await db.transaction(async (tx) => {
           const [created] = await tx
-            .insert(budgets)
+            .insert(workspaces)
             .values({ name: input.name, currency: input.currency })
-            .returning({ id: budgets.id, name: budgets.name, currency: budgets.currency });
+            .returning({ id: workspaces.id, name: workspaces.name, currency: workspaces.currency });
           if (!created) throw new Error("budget insert returned no row");
-          await tx.insert(budgetMembers).values({ budgetId: created.id, userId, role: "owner" });
+          await tx.insert(workspaceMembers).values({ workspaceId: created.id, userId, role: "owner" });
           await tx
             .insert(categories)
-            .values({ budgetId: created.id, kind: "income", name: INCOME_CATEGORY_NAME });
+            .values({ workspaceId: created.id, kind: "income", name: INCOME_CATEGORY_NAME });
           return created;
         });
         return c.json({ ...budget, role: "owner" as const }, 201);
       })
       .patch(
-        "/:budgetId",
+        "/:workspaceId",
         noToken,
-        requireBudgetRole("owner"),
+        requireWorkspaceRole("owner"),
         jsonBody(renameBudget),
         async (c) => {
-          const budget = c.get("budget");
+          const budget = c.get("workspace");
           const { name } = c.req.valid("json");
-          await db.update(budgets).set({ name }).where(eq(budgets.id, budget.id));
+          await db.update(workspaces).set({ name }).where(eq(workspaces.id, budget.id));
           return c.json({ ...budget, name, role: c.get("role") });
         },
       )
-      .delete("/:budgetId", noToken, requireBudgetRole("owner"), async (c) => {
-        await db.delete(budgets).where(eq(budgets.id, c.get("budget").id));
+      .delete("/:workspaceId", noToken, requireWorkspaceRole("owner"), async (c) => {
+        await db.delete(workspaces).where(eq(workspaces.id, c.get("workspace").id));
         return c.body(null, 204);
       })
 
       // --- Members ---------------------------------------------------------------
-      .get("/:budgetId/members", noToken, requireBudgetRole("viewer"), async (c) => {
+      .get("/:workspaceId/members", noToken, requireWorkspaceRole("viewer"), async (c) => {
         const rows = await db
           .select({
             userId: users.id,
             name: users.name,
             email: users.email,
-            role: budgetMembers.role,
+            role: workspaceMembers.role,
           })
-          .from(budgetMembers)
-          .innerJoin(users, eq(users.id, budgetMembers.userId))
-          .where(eq(budgetMembers.budgetId, c.get("budget").id))
-          .orderBy(asc(budgetMembers.createdAt));
+          .from(workspaceMembers)
+          .innerJoin(users, eq(users.id, workspaceMembers.userId))
+          .where(eq(workspaceMembers.workspaceId, c.get("workspace").id))
+          .orderBy(asc(workspaceMembers.createdAt));
         return c.json(rows);
       })
       .patch(
-        "/:budgetId/members/:userId",
+        "/:workspaceId/members/:userId",
         noToken,
-        requireBudgetRole("owner"),
+        requireWorkspaceRole("owner"),
         jsonBody(changeRole),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const userId = c.req.param("userId");
           const next = c.req.valid("json").role;
           const result = await db.transaction(async (tx) => {
             // Serializes concurrent owner changes of one budget.
-            await tx.execute(sql`select 1 from budgets where id = ${budgetId} for update`);
+            await tx.execute(sql`select 1 from workspaces where id = ${workspaceId} for update`);
             const [member] = await tx
-              .select({ role: budgetMembers.role })
-              .from(budgetMembers)
-              .where(and(eq(budgetMembers.budgetId, budgetId), eq(budgetMembers.userId, userId)));
+              .select({ role: workspaceMembers.role })
+              .from(workspaceMembers)
+              .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)));
             if (!member) return "not_found" as const;
             if (
               member.role === "owner" &&
               next !== "owner" &&
-              (await ownerCount(tx, budgetId)) <= 1
+              (await ownerCount(tx, workspaceId)) <= 1
             ) {
               return "last_owner" as const;
             }
             await tx
-              .update(budgetMembers)
+              .update(workspaceMembers)
               .set({ role: next })
-              .where(and(eq(budgetMembers.budgetId, budgetId), eq(budgetMembers.userId, userId)));
+              .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)));
             return "ok" as const;
           });
           if (result === "not_found") return c.json({ error: "not_found" as const }, 404);
@@ -172,25 +172,25 @@ export function budgetRoutes({
         },
       )
       // Owners remove anyone; everyone may remove themselves (leave the budget).
-      .delete("/:budgetId/members/:userId", noToken, requireBudgetRole("viewer"), async (c) => {
-        const budgetId = c.get("budget").id;
+      .delete("/:workspaceId/members/:userId", noToken, requireWorkspaceRole("viewer"), async (c) => {
+        const workspaceId = c.get("workspace").id;
         const userId = c.req.param("userId");
         if (userId !== c.get("user").id && c.get("role") !== "owner") {
           return c.json({ error: "forbidden" as const }, 403);
         }
         const result = await db.transaction(async (tx) => {
-          await tx.execute(sql`select 1 from budgets where id = ${budgetId} for update`);
+          await tx.execute(sql`select 1 from workspaces where id = ${workspaceId} for update`);
           const [member] = await tx
-            .select({ role: budgetMembers.role })
-            .from(budgetMembers)
-            .where(and(eq(budgetMembers.budgetId, budgetId), eq(budgetMembers.userId, userId)));
+            .select({ role: workspaceMembers.role })
+            .from(workspaceMembers)
+            .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)));
           if (!member) return "not_found" as const;
-          if (member.role === "owner" && (await ownerCount(tx, budgetId)) <= 1) {
+          if (member.role === "owner" && (await ownerCount(tx, workspaceId)) <= 1) {
             return "last_owner" as const;
           }
           await tx
-            .delete(budgetMembers)
-            .where(and(eq(budgetMembers.budgetId, budgetId), eq(budgetMembers.userId, userId)));
+            .delete(workspaceMembers)
+            .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)));
           return "ok" as const;
         });
         if (result === "not_found") return c.json({ error: "not_found" as const }, 404);
@@ -199,7 +199,7 @@ export function budgetRoutes({
       })
 
       // --- Invitations (owner only) ----------------------------------------------
-      .get("/:budgetId/invitations", noToken, requireBudgetRole("owner"), async (c) => {
+      .get("/:workspaceId/invitations", noToken, requireWorkspaceRole("owner"), async (c) => {
         const rows = await db
           .select({
             id: invitations.id,
@@ -211,7 +211,7 @@ export function budgetRoutes({
           .from(invitations)
           .where(
             and(
-              eq(invitations.budgetId, c.get("budget").id),
+              eq(invitations.workspaceId, c.get("workspace").id),
               sql`${invitations.acceptedAt} is null and ${invitations.expiresAt} > now()`,
             ),
           )
@@ -219,9 +219,9 @@ export function budgetRoutes({
         return c.json(rows);
       })
       .post(
-        "/:budgetId/invitations",
+        "/:workspaceId/invitations",
         noToken,
-        requireBudgetRole("owner"),
+        requireWorkspaceRole("owner"),
         jsonBody(createInvitation),
         async (c) => {
           const input = c.req.valid("json");
@@ -230,7 +230,7 @@ export function budgetRoutes({
           const [created] = await db
             .insert(invitations)
             .values({
-              budgetId: c.get("budget").id,
+              workspaceId: c.get("workspace").id,
               role: input.role,
               email: input.email ?? null,
               tokenHash,
@@ -248,9 +248,9 @@ export function budgetRoutes({
         },
       )
       .delete(
-        "/:budgetId/invitations/:invitationId",
+        "/:workspaceId/invitations/:invitationId",
         noToken,
-        requireBudgetRole("owner"),
+        requireWorkspaceRole("owner"),
         async (c) => {
           const invitationId = c.req.param("invitationId");
           if (!/^[0-9a-f-]{36}$/i.test(invitationId))
@@ -258,7 +258,7 @@ export function budgetRoutes({
           const deleted = await db
             .delete(invitations)
             .where(
-              and(eq(invitations.id, invitationId), eq(invitations.budgetId, c.get("budget").id)),
+              and(eq(invitations.id, invitationId), eq(invitations.workspaceId, c.get("workspace").id)),
             )
             .returning({ id: invitations.id });
           if (deleted.length === 0) return c.json({ error: "not_found" as const }, 404);
@@ -268,10 +268,10 @@ export function budgetRoutes({
   );
 }
 
-async function ownerCount(tx: Pick<Database, "select">, budgetId: string) {
+async function ownerCount(tx: Pick<Database, "select">, workspaceId: string) {
   const [row] = await tx
     .select({ n: sql<number>`count(*)::int` })
-    .from(budgetMembers)
-    .where(and(eq(budgetMembers.budgetId, budgetId), eq(budgetMembers.role, "owner")));
+    .from(workspaceMembers)
+    .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.role, "owner")));
   return row?.n ?? 0;
 }

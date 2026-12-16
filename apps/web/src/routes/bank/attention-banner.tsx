@@ -2,16 +2,16 @@ import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
 import { bankAttentionQuery, useReauthorize } from "./queries.ts";
 
 /** Budget screen banner: bank access expires within 14 days or has expired. */
 export function BankAttentionBanner() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const budget = useCurrentBudget();
-  const attention = useQuery(bankAttentionQuery(budgetId));
-  const reauthorize = useReauthorize(budgetId);
+  const attention = useQuery(bankAttentionQuery(workspaceId));
+  const reauthorize = useReauthorize(workspaceId);
   const items = attention.data?.connections ?? [];
   if (items.length === 0) return null;
   const canRenew = budget?.role === "owner" || budget?.role === "editor";

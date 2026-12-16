@@ -31,12 +31,12 @@ export async function budgetWorld(
   const owner = client();
   await owner.signUp("owner@example.com", "Olga");
   const createBudget = async (name: string) =>
-    json<{ id: string }>(await owner.post("/budgets", { name }));
+    json<{ id: string }>(await owner.post("/workspaces", { name }));
   const budget = await createBudget("Home");
 
   async function join(role: "owner" | "editor" | "viewer", email: string): Promise<TestClient> {
     const invite = await json<{ url: string }>(
-      await owner.post(`/budgets/${budget.id}/invitations`, { role }),
+      await owner.post(`/workspaces/${budget.id}/invitations`, { role }),
     );
     const person = client();
     const res = await person.post(`/invitations/${invite.url.split("/").pop()}/sign-up`, {
@@ -50,27 +50,27 @@ export async function budgetWorld(
 
   /** Creates a group with categories through the API and returns the resulting ids. */
   async function seed<const T extends Record<string, readonly string[]>>(
-    budgetId: string,
+    workspaceId: string,
     groups: T,
   ) {
     const ids: Record<string, string> = {};
     for (const [groupName, names] of Object.entries(groups)) {
       let list = await json<CategoryList>(
-        await owner.post(`/budgets/${budgetId}/category-groups`, { name: groupName }),
+        await owner.post(`/workspaces/${workspaceId}/category-groups`, { name: groupName }),
       );
       const group = list.groups.find((g) => g.name === groupName);
       if (!group) throw new Error("group missing");
       ids[groupName] = group.id;
       for (const name of names) {
         list = await json<CategoryList>(
-          await owner.post(`/budgets/${budgetId}/categories`, { groupId: group.id, name }),
+          await owner.post(`/workspaces/${workspaceId}/categories`, { groupId: group.id, name }),
         );
         const category = list.groups.flatMap((g) => g.categories).find((x) => x.name === name);
         if (!category) throw new Error("category missing");
         ids[name] = category.id;
       }
     }
-    const income = (await json<CategoryList>(await owner.get(`/budgets/${budgetId}/categories`)))
+    const income = (await json<CategoryList>(await owner.get(`/workspaces/${workspaceId}/categories`)))
       .income.id;
     ids.income = income;
     return ids as Record<keyof T | T[keyof T][number] | "income", string>;

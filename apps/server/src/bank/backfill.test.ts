@@ -31,7 +31,7 @@ describe("backfillReadableMemos", () => {
   it("rewrites untouched memos, keeps edited ones and is idempotent", async () => {
     const w = await createWorld(database);
     const { id: accountId } = await json<{ id: string }>(
-      await w.owner.post(`/budgets/${w.home}/accounts`, { name: "Giro", type: "checking" }),
+      await w.owner.post(`/workspaces/${w.home}/accounts`, { name: "Giro", type: "checking" }),
     );
     const row = (importId: string | null, memo: string | null, importData: Transaction | null) => ({
       accountId,
@@ -74,7 +74,7 @@ describe("backfillReadableMemos", () => {
   it("handles more rows than one batch", async () => {
     const w = await createWorld(database);
     const { id: accountId } = await json<{ id: string }>(
-      await w.owner.post(`/budgets/${w.home}/accounts`, { name: "Giro", type: "checking" }),
+      await w.owner.post(`/workspaces/${w.home}/accounts`, { name: "Giro", type: "checking" }),
     );
     await database.db.insert(transactions).values(
       Array.from({ length: 1100 }, (_, i) => ({

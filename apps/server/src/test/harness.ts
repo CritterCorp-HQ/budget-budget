@@ -42,10 +42,10 @@ export async function createTestDatabase() {
     db,
     /** The raw PGlite handle, for DDL and assertions on stored data. */
     client,
-    /** Empties all data (keeps the schema). Cascades from users and budgets reach everything. */
+    /** Empties all data (keeps the schema). Cascades from users and workspaces reach everything. */
     async reset() {
       await client.exec(
-        "truncate table users, budgets, verifications, sign_in_attempts, healthcheck_allowlist cascade",
+        "truncate table users, workspaces, verifications, sign_in_attempts, healthcheck_allowlist cascade",
       );
     },
     close: () => client.close(),

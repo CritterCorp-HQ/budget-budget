@@ -36,7 +36,7 @@ export interface EnableDebtResult {
  */
 export async function enableDebtCategory(
   tx: Tx,
-  budgetId: string,
+  workspaceId: string,
   categoryId: string,
   accountId: string,
 ): Promise<{ ok: true; result: EnableDebtResult } | { ok: false; error: EnableDebtFailure }> {
@@ -49,7 +49,7 @@ export async function enableDebtCategory(
     .where(
       and(
         eq(categories.id, categoryId),
-        eq(categories.budgetId, budgetId),
+        eq(categories.workspaceId, workspaceId),
         eq(categories.kind, "regular"),
       ),
     );
@@ -59,7 +59,7 @@ export async function enableDebtCategory(
   const [account] = await tx
     .select({ onBudget: accounts.onBudget, closedAt: accounts.closedAt })
     .from(accounts)
-    .where(and(eq(accounts.id, accountId), eq(accounts.budgetId, budgetId)));
+    .where(and(eq(accounts.id, accountId), eq(accounts.workspaceId, workspaceId)));
   if (!account) return { ok: false, error: "account_not_found" };
   if (account.onBudget) return { ok: false, error: "not_a_tracking_account" };
   if (account.closedAt) return { ok: false, error: "account_closed" };
@@ -84,7 +84,7 @@ export async function enableDebtCategory(
 
   // Only on-budget accounts of this budget are touched: an account that was switched to
   // tracking may still hold categorized history, and the loan itself must not link to itself.
-  const onBudget = sql`(select ${accounts.id} from ${accounts} where ${accounts.onBudget} and ${accounts.budgetId} = ${budgetId})`;
+  const onBudget = sql`(select ${accounts.id} from ${accounts} where ${accounts.onBudget} and ${accounts.workspaceId} = ${workspaceId})`;
 
   // Transactions in the category that are not transfers (oldest first, so the result doesn't
   // depend on the order they come out of the database).
@@ -100,7 +100,7 @@ export async function enableDebtCategory(
       ),
     )
     .orderBy(asc(transactions.date), asc(transactions.createdAt), asc(transactions.id));
-  for (const row of loose) await linkTransfer(tx, budgetId, row.id, accountId);
+  for (const row of loose) await linkTransfer(tx, workspaceId, row.id, accountId);
 
   // Transfers of on-budget accounts to the account all carry the category.
   const half = sql`(select ${transactions.id} from ${transactions} where ${transactions.accountId} = ${accountId})`;
@@ -131,15 +131,15 @@ export async function enableDebtCategory(
 
   await tx.execute(sql`
     update scheduled_transactions set transfer_account_id = ${accountId}, payee_id = null
-    where budget_id = ${budgetId} and category_id = ${categoryId} and transfer_account_id is null
+    where workspace_id = ${workspaceId} and category_id = ${categoryId} and transfer_account_id is null
       and account_id in ${onBudget}`);
   await tx.execute(sql`
     update scheduled_transactions set category_id = ${categoryId}
-    where budget_id = ${budgetId} and transfer_account_id = ${accountId}
+    where workspace_id = ${workspaceId} and transfer_account_id = ${accountId}
       and category_id is distinct from ${categoryId} and account_id in ${onBudget}`);
   await tx.execute(sql`
     update scheduled_transactions set category_id = null
-    where budget_id = ${budgetId} and category_id = ${categoryId}
+    where workspace_id = ${workspaceId} and category_id = ${categoryId}
       and transfer_account_id is not null and transfer_account_id <> ${accountId}`);
 
   return {

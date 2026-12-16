@@ -46,13 +46,13 @@ export interface RuleDraft {
 
 /** Creates a rule, or edits `rule`. Mounted fresh per use (keyed by the caller), so state starts clean. */
 export function RuleDialog({
-  budgetId,
+  workspaceId,
   currency,
   rule,
   draft,
   onClose,
 }: {
-  budgetId: string;
+  workspaceId: string;
   currency: string;
   rule?: RuleRow | undefined;
   draft?: RuleDraft | undefined;
@@ -60,10 +60,10 @@ export function RuleDialog({
 }) {
   const { t } = useTranslation();
   const { parseMoney, locale, money } = useFormat();
-  const mutations = useRuleMutations(budgetId);
-  const categories: CategoryList | undefined = useQuery(entryCategoriesQuery(budgetId)).data;
-  const payees: Payee[] | undefined = useQuery(payeesQuery(budgetId)).data?.payees;
-  const accounts = useQuery(accountsQuery(budgetId, true)).data?.accounts;
+  const mutations = useRuleMutations(workspaceId);
+  const categories: CategoryList | undefined = useQuery(entryCategoriesQuery(workspaceId)).data;
+  const payees: Payee[] | undefined = useQuery(payeesQuery(workspaceId)).data?.payees;
+  const accounts = useQuery(accountsQuery(workspaceId, true)).data?.accounts;
   const transferLabel = (name: string) => t("transactions.transferOption", { account: name });
 
   const [field, setField] = useState<(typeof RULE_FIELDS)[number]>(
@@ -200,7 +200,7 @@ export function RuleDialog({
       size="lg"
     >
       {savedId ? (
-        <ApplyPanel budgetId={budgetId} currency={currency} ruleId={savedId} onClose={onClose} />
+        <ApplyPanel workspaceId={workspaceId} currency={currency} ruleId={savedId} onClose={onClose} />
       ) : (
         <form onSubmit={submit}>
           <Stack>

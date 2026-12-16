@@ -7,17 +7,17 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { type MonthData, monthKey, monthsKey } from "./data.ts";
 
-const budgetApi = api.budgets[":budgetId"];
+const budgetApi = api.workspaces[":workspaceId"];
 
 export type TargetView = NonNullable<MonthData["categories"][string]["target"]>;
 export type TargetInput = InferRequestType<
   (typeof budgetApi.categories)[":categoryId"]["target"]["$put"]
 >["json"];
 
-export function useTargetActions(budgetId: string, month: MonthKey) {
+export function useTargetActions(workspaceId: string, month: MonthKey) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const reloadMonths = () => queryClient.invalidateQueries({ queryKey: monthsKey(budgetId) });
+  const reloadMonths = () => queryClient.invalidateQueries({ queryKey: monthsKey(workspaceId) });
   const failed = () => {
     notifications.show({ color: "red", message: t("budgetScreen.actionFailed") });
     void reloadMonths();
@@ -27,7 +27,7 @@ export function useTargetActions(budgetId: string, month: MonthKey) {
     /** Resolves to true on success. */
     saveTarget: async (categoryId: string, json: TargetInput): Promise<boolean> => {
       const res = await budgetApi.categories[":categoryId"].target.$put({
-        param: { budgetId, categoryId },
+        param: { workspaceId, categoryId },
         json,
       });
       if (!res.ok) return false;
@@ -36,7 +36,7 @@ export function useTargetActions(budgetId: string, month: MonthKey) {
     },
     removeTarget: async (categoryId: string): Promise<boolean> => {
       const res = await budgetApi.categories[":categoryId"].target.$delete({
-        param: { budgetId, categoryId },
+        param: { workspaceId, categoryId },
       });
       // 404: already gone.
       if (!res.ok && res.status !== 404) return false;
@@ -49,13 +49,13 @@ export function useTargetActions(budgetId: string, month: MonthKey) {
      */
     assignNeeded: async (categoryIds?: string[], withinAvailable?: boolean) => {
       const res = await budgetApi.months[":month"]["assign-needed"].$post({
-        param: { budgetId, month },
+        param: { workspaceId, month },
         json: { ...(categoryIds && { categoryIds }), ...(withinAvailable && { withinAvailable }) },
       });
       if (!res.ok) return failed();
-      queryClient.setQueryData(monthKey(budgetId, month), (await res.json()) as MonthData);
+      queryClient.setQueryData(monthKey(workspaceId, month), (await res.json()) as MonthData);
       void queryClient.invalidateQueries({
-        queryKey: monthsKey(budgetId),
+        queryKey: monthsKey(workspaceId),
         predicate: (q) => q.queryKey[3] !== month,
       });
     },

@@ -15,7 +15,7 @@ export const ynabCurrencyFormat = z
   .object({ iso_code: z.string(), decimal_digits: z.number().int().optional() })
   .nullish();
 
-/** One entry of `GET /plans` (formerly `/budgets`). */
+/** One entry of `GET /plans` (formerly `/workspaces`). */
 export const ynabBudgetSummary = z.object({
   id: z.string(),
   name: z.string(),

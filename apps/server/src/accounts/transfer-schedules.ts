@@ -12,7 +12,7 @@ import { scheduledTransactions } from "../db/schema.ts";
  */
 export async function incomingSchedules(
   db: Pick<Database, "select">,
-  budgetId: string,
+  workspaceId: string,
   accountId: string,
 ) {
   const rows = await db
@@ -27,7 +27,7 @@ export async function incomingSchedules(
     .from(scheduledTransactions)
     .where(
       and(
-        eq(scheduledTransactions.budgetId, budgetId),
+        eq(scheduledTransactions.workspaceId, workspaceId),
         isNotNull(scheduledTransactions.transferAccountId),
         // Money flowing into the account: from another account (outflow there) or entered in the
         // account's own register (inflow here).

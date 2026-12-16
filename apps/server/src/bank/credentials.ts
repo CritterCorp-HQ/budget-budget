@@ -22,12 +22,12 @@ export interface BankDeps {
  */
 export async function loadEnableBankingClient(
   { db, secrets, fetch }: BankDeps,
-  budgetId: string,
+  workspaceId: string,
 ): Promise<EnableBankingClient | null> {
   const [row] = await db
     .select()
     .from(bankProviderCredentials)
-    .where(eq(bankProviderCredentials.budgetId, budgetId));
+    .where(eq(bankProviderCredentials.workspaceId, workspaceId));
   if (!row) return null;
   return new EnableBankingClient(
     { applicationId: row.applicationId, privateKeyPem: secrets.open(row.privateKeySealed) },

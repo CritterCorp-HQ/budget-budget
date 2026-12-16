@@ -23,9 +23,9 @@ export function scheduleView(schedule: ScheduleRow, viewAccountId: string | unde
   };
 }
 
-export function useScheduleControls(budgetId: string, currency: string, defaultAccountId?: string) {
+export function useScheduleControls(workspaceId: string, currency: string, defaultAccountId?: string) {
   const { t } = useTranslation();
-  const mutations = useScheduledMutations(budgetId);
+  const mutations = useScheduledMutations(workspaceId);
   // `"new"`: adding, a schedule: editing it.
   const [editing, setEditing] = useState<ScheduleRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<ScheduleRow | null>(null);
@@ -94,7 +94,7 @@ export function useScheduleControls(budgetId: string, currency: string, defaultA
       {editing !== null && (
         <ScheduleDialog
           key={editing === "new" ? "new" : editing.id}
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           currency={currency}
           schedule={editing === "new" ? undefined : editing}
           defaultAccountId={defaultAccountId}

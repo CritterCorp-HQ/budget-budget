@@ -21,7 +21,7 @@ interface Tx {
 }
 
 async function setup(w: World) {
-  const base = `/budgets/${w.home}`;
+  const base = `/workspaces/${w.home}`;
   const mk = async (name: string, type: string) =>
     (await json<{ id: string }>(await w.owner.post(`${base}/accounts`, { name, type }))).id;
   const checking = await mk("Giro", "checking");
@@ -30,7 +30,7 @@ async function setup(w: World) {
   const [income] = await database.db
     .select({ id: categories.id })
     .from(categories)
-    .where(and(eq(categories.budgetId, w.home), eq(categories.kind, "income")));
+    .where(and(eq(categories.workspaceId, w.home), eq(categories.kind, "income")));
   const add = async (accountId: string, body: Record<string, unknown> = {}) => {
     const res = await w.owner.post(`${base}/transactions`, {
       accountId,
@@ -136,7 +136,7 @@ describe("reconciling", () => {
 
     expect((await s.reconcile(s.checking, { balance: 0 }, w.viewer)).status).toBe(403);
     expect((await s.reconcile(s.checking, { balance: 0 }, w.outsider)).status).toBe(404);
-    const foreign = await w.owner.post(`/budgets/${w.other}/accounts/${s.checking}/reconcile`, {
+    const foreign = await w.owner.post(`/workspaces/${w.other}/accounts/${s.checking}/reconcile`, {
       balance: 0,
     });
     expect(foreign.status).toBe(404);

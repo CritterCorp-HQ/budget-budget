@@ -32,7 +32,7 @@ export function ApiTokensCard() {
   const me = useQuery(meQuery);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
-  const [budgetIds, setBudgetIds] = useState<string[]>([]);
+  const [workspaceIds, setBudgetIds] = useState<string[]>([]);
   const [scope, setScope] = useState<"read" | "write">("read");
   const [expiresInDays, setExpiresInDays] = useState<string>("");
   /** The plain token of the one just created: lives in this state only and is never fetched again. */
@@ -54,7 +54,7 @@ export function ApiTokensCard() {
         json: {
           name: name.trim(),
           scope,
-          budgetIds,
+          workspaceIds,
           ...(expiresInDays && { expiresInDays: Number(expiresInDays) }),
         },
       });
@@ -82,7 +82,7 @@ export function ApiTokensCard() {
   const budgets = me.data?.budgets ?? [];
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (name.trim() && budgetIds.length > 0) create.mutate();
+    if (name.trim() && workspaceIds.length > 0) create.mutate();
   };
   const error = create.error ?? revoke.error;
 
@@ -211,7 +211,7 @@ export function ApiTokensCard() {
               <MultiSelect
                 label={t("account.apiTokens.budgets")}
                 data={budgets.map((b) => ({ value: b.id, label: b.name }))}
-                value={budgetIds}
+                value={workspaceIds}
                 nothingFoundMessage={t("account.apiTokens.noBudgets")}
                 required
                 onChange={setBudgetIds}
@@ -245,7 +245,7 @@ export function ApiTokensCard() {
                 <Button
                   type="submit"
                   loading={create.isPending}
-                  disabled={!name.trim() || budgetIds.length === 0}
+                  disabled={!name.trim() || workspaceIds.length === 0}
                 >
                   {t("account.apiTokens.submit")}
                 </Button>

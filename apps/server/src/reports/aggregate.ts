@@ -32,12 +32,12 @@ const endOf = (to: MonthKey) => `${addMonths(to, 1)}-01`;
  */
 export async function categoryActivity(
   db: Reader,
-  budgetId: string,
+  workspaceId: string,
   range: { from: MonthKey; to: MonthKey; accountIds?: readonly string[] | undefined },
 ): Promise<SpendingRow[]> {
   const month = monthOf(transactions.date);
   const accountScope = and(
-    eq(accounts.budgetId, budgetId),
+    eq(accounts.workspaceId, workspaceId),
     eq(accounts.onBudget, true),
     range.accountIds?.length ? inArray(accounts.id, [...range.accountIds]) : undefined,
     gte(transactions.date, `${range.from}-01`),
@@ -83,7 +83,7 @@ export async function categoryActivity(
 /** Sum of all transactions per account and month up to the end of `to`, in every account. */
 export async function accountMonthTotals(
   db: Reader,
-  budgetId: string,
+  workspaceId: string,
   to: MonthKey,
 ): Promise<AccountMonthAmount[]> {
   const month = monthOf(transactions.date);
@@ -95,7 +95,7 @@ export async function accountMonthTotals(
     })
     .from(transactions)
     .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-    .where(and(eq(accounts.budgetId, budgetId), lt(transactions.date, endOf(to))))
+    .where(and(eq(accounts.workspaceId, workspaceId), lt(transactions.date, endOf(to))))
     .groupBy(transactions.accountId, month);
 }
 
@@ -113,11 +113,11 @@ const RUNWAY_EXCLUDED_TYPES = ["savings", "investment", "loan"] as const;
  */
 export async function availableMoney(
   db: Reader,
-  budgetId: string,
+  workspaceId: string,
   { to, today, accountIds }: { to: MonthKey; today: string; accountIds: readonly string[] },
 ): Promise<{ months: MonthlyAmount[]; today: number }> {
   const scope = and(
-    eq(accounts.budgetId, budgetId),
+    eq(accounts.workspaceId, workspaceId),
     eq(accounts.onBudget, true),
     accountIds.length
       ? inArray(accounts.id, [...accountIds])
@@ -143,12 +143,12 @@ export async function availableMoney(
 /** The month of the budget's first transaction in any account; null while there is none. */
 export async function firstTransactionMonth(
   db: Reader,
-  budgetId: string,
+  workspaceId: string,
 ): Promise<MonthKey | null> {
   const [row] = await db
     .select({ month: sql<MonthKey | null>`to_char(min(${transactions.date}), 'YYYY-MM')` })
     .from(transactions)
     .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-    .where(eq(accounts.budgetId, budgetId));
+    .where(eq(accounts.workspaceId, workspaceId));
   return row?.month ?? null;
 }

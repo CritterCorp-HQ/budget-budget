@@ -19,23 +19,23 @@ import { persisted } from "../../offline/cache.ts";
 import type { Repeat } from "../scheduled/frequency.ts";
 
 export type AccountList = InferResponseType<
-  (typeof api.budgets)[":budgetId"]["accounts"]["$get"],
+  (typeof api.workspaces)[":workspaceId"]["accounts"]["$get"],
   200
 >;
 export type Account = AccountList["accounts"][number];
 export type CategoryList = InferResponseType<
-  (typeof api.budgets)[":budgetId"]["categories"]["$get"],
+  (typeof api.workspaces)[":workspaceId"]["categories"]["$get"],
   200
 >;
 export type Payee = InferResponseType<
-  (typeof api.budgets)[":budgetId"]["payees"]["$get"],
+  (typeof api.workspaces)[":workspaceId"]["payees"]["$get"],
   200
 >["payees"][number];
-export type TagList = InferResponseType<(typeof api.budgets)[":budgetId"]["tags"]["$get"], 200>;
+export type TagList = InferResponseType<(typeof api.workspaces)[":workspaceId"]["tags"]["$get"], 200>;
 /** A tag of the budget with the number of transactions that carry it. */
 export type Tag = TagList["tags"][number];
 export type TransactionPage = InferResponseType<
-  (typeof api.budgets)[":budgetId"]["transactions"]["$get"],
+  (typeof api.workspaces)[":workspaceId"]["transactions"]["$get"],
   200
 >;
 export type TransactionRow = TransactionPage["transactions"][number];
@@ -75,32 +75,32 @@ async function getJson<T>(path: string, params: Record<string, string | boolean 
   return (await res.json()) as T;
 }
 
-const root = (budgetId: string) => ["budgets", budgetId] as const;
-const transactionsRoot = (budgetId: string) => [...root(budgetId), "transactions"] as const;
+const root = (workspaceId: string) => ["budgets", workspaceId] as const;
+const transactionsRoot = (workspaceId: string) => [...root(workspaceId), "transactions"] as const;
 
 // The four queries the new-transaction form needs are kept for offline use (ADR 0030): they run
 // even without a connection (`networkMode: "always"`) and then answer from the saved copy.
-export const accountsQuery = (budgetId: string, includeClosed = false) => {
-  const queryKey = [...root(budgetId), "accounts", { includeClosed }];
+export const accountsQuery = (workspaceId: string, includeClosed = false) => {
+  const queryKey = [...root(workspaceId), "accounts", { includeClosed }];
   return queryOptions({
     queryKey,
     queryFn: () =>
       persisted(queryKey, () =>
-        getJson<AccountList>(`/api/budgets/${budgetId}/accounts`, { includeClosed }),
+        getJson<AccountList>(`/api/workspaces/${workspaceId}/accounts`, { includeClosed }),
       ),
     staleTime: 30_000,
     networkMode: "always",
   });
 };
 
-export const entryCategoriesQuery = (budgetId: string) => {
-  const queryKey = [...root(budgetId), "categories", "list"];
+export const entryCategoriesQuery = (workspaceId: string) => {
+  const queryKey = [...root(workspaceId), "categories", "list"];
   return queryOptions({
     queryKey,
     queryFn: () =>
       persisted(queryKey, async () =>
         (
-          await check(await api.budgets[":budgetId"].categories.$get({ param: { budgetId } }))
+          await check(await api.workspaces[":workspaceId"].categories.$get({ param: { workspaceId } }))
         ).json(),
       ),
     staleTime: 60_000,
@@ -108,21 +108,21 @@ export const entryCategoriesQuery = (budgetId: string) => {
   });
 };
 
-export const payeesQuery = (budgetId: string) => {
-  const queryKey = [...root(budgetId), "payees"];
+export const payeesQuery = (workspaceId: string) => {
+  const queryKey = [...root(workspaceId), "payees"];
   return queryOptions({
     queryKey,
     queryFn: () =>
       persisted(queryKey, async () =>
-        (await check(await api.budgets[":budgetId"].payees.$get({ param: { budgetId } }))).json(),
+        (await check(await api.workspaces[":workspaceId"].payees.$get({ param: { workspaceId } }))).json(),
       ),
     staleTime: 60_000,
     networkMode: "always",
   });
 };
 
-export const tagsQuery = (budgetId: string) => {
-  const queryKey = [...root(budgetId), "tags"];
+export const tagsQuery = (workspaceId: string) => {
+  const queryKey = [...root(workspaceId), "tags"];
   return queryOptions({
     queryKey,
     queryFn: () =>
@@ -130,7 +130,7 @@ export const tagsQuery = (budgetId: string) => {
         queryKey,
         async () =>
           (await (
-            await check(await api.budgets[":budgetId"].tags.$get({ param: { budgetId } }))
+            await check(await api.workspaces[":workspaceId"].tags.$get({ param: { workspaceId } }))
           ).json()) as TagList,
       ),
     staleTime: 60_000,
@@ -139,22 +139,22 @@ export const tagsQuery = (budgetId: string) => {
 };
 
 /** Without `accountId` the count covers all accounts. */
-export const toReviewCountQuery = (budgetId: string, accountId?: string) =>
+export const toReviewCountQuery = (workspaceId: string, accountId?: string) =>
   queryOptions({
-    queryKey: [...root(budgetId), "transactions-to-review", accountId ?? "all"],
+    queryKey: [...root(workspaceId), "transactions-to-review", accountId ?? "all"],
     queryFn: () =>
-      getJson<{ count: number }>(`/api/budgets/${budgetId}/transactions/review-count`, {
+      getJson<{ count: number }>(`/api/workspaces/${workspaceId}/transactions/review-count`, {
         accountId,
       }),
     staleTime: 30_000,
   });
 
-export const transactionsQuery = (budgetId: string, filters: TransactionFilters) =>
+export const transactionsQuery = (workspaceId: string, filters: TransactionFilters) =>
   ({
-    queryKey: [...transactionsRoot(budgetId), filters],
+    queryKey: [...transactionsRoot(workspaceId), filters],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }: { pageParam: string | undefined }) =>
-      getJson<TransactionPage>(`/api/budgets/${budgetId}/transactions`, {
+      getJson<TransactionPage>(`/api/workspaces/${workspaceId}/transactions`, {
         accountId: filters.accountId,
         review: filters.review || undefined,
         q: filters.q,
@@ -172,12 +172,12 @@ type Snapshot = [readonly unknown[], Pages | undefined][];
 
 function editCaches(
   client: QueryClient,
-  budgetId: string,
+  workspaceId: string,
   edit: (pages: Pages, filters: TransactionFilters) => Pages,
 ): Snapshot {
   const snapshot: Snapshot = [];
   for (const [key, data] of client.getQueriesData<Pages>({
-    queryKey: transactionsRoot(budgetId),
+    queryKey: transactionsRoot(workspaceId),
   })) {
     snapshot.push([key, data]);
     if (data) client.setQueryData<Pages>(key, edit(data, (key[3] ?? {}) as TransactionFilters));
@@ -232,40 +232,40 @@ export interface TransactionInput {
   repeat?: Repeat | null | undefined;
 }
 
-function useRefreshAfter(budgetId: string) {
+function useRefreshAfter(workspaceId: string) {
   const client = useQueryClient();
   return (touchedPayees: boolean, touchedTags = false) => {
     const invalidations = [
-      client.invalidateQueries({ queryKey: transactionsRoot(budgetId) }),
-      client.invalidateQueries({ queryKey: [...root(budgetId), "transactions-to-review"] }),
-      client.invalidateQueries({ queryKey: [...root(budgetId), "accounts"] }),
+      client.invalidateQueries({ queryKey: transactionsRoot(workspaceId) }),
+      client.invalidateQueries({ queryKey: [...root(workspaceId), "transactions-to-review"] }),
+      client.invalidateQueries({ queryKey: [...root(workspaceId), "accounts"] }),
       // The balance of a loan account feeds its projection.
-      client.invalidateQueries({ queryKey: [...root(budgetId), "loan"] }),
+      client.invalidateQueries({ queryKey: [...root(workspaceId), "loan"] }),
       // The same for the balance and history of an investment or savings account.
-      client.invalidateQueries({ queryKey: [...root(budgetId), "investment"] }),
+      client.invalidateQueries({ queryKey: [...root(workspaceId), "investment"] }),
     ];
     // The tags' usage counts change with the links.
     if (touchedTags) {
-      invalidations.push(client.invalidateQueries({ queryKey: tagsQuery(budgetId).queryKey }));
+      invalidations.push(client.invalidateQueries({ queryKey: tagsQuery(workspaceId).queryKey }));
     }
     // Payees (and what they remember) only change when someone typed a name or picked a category.
     if (touchedPayees) {
-      invalidations.push(client.invalidateQueries({ queryKey: payeesQuery(budgetId).queryKey }));
+      invalidations.push(client.invalidateQueries({ queryKey: payeesQuery(workspaceId).queryKey }));
     }
     return Promise.all(invalidations);
   };
 }
 
 /** Looks the typed payee up in the cached list (case-insensitive) so the new row shows its name. */
-function findPayee(client: QueryClient, budgetId: string, name: string | null) {
+function findPayee(client: QueryClient, workspaceId: string, name: string | null) {
   if (!name) return null;
-  const list: Payee[] = client.getQueryData(payeesQuery(budgetId).queryKey)?.payees ?? [];
+  const list: Payee[] = client.getQueryData(payeesQuery(workspaceId).queryKey)?.payees ?? [];
   return list.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? null;
 }
 
-function accountInfo(client: QueryClient, budgetId: string, accountId: string) {
+function accountInfo(client: QueryClient, workspaceId: string, accountId: string) {
   for (const [, data] of client.getQueriesData<AccountList>({
-    queryKey: [...root(budgetId), "accounts"],
+    queryKey: [...root(workspaceId), "accounts"],
   })) {
     const found = data?.accounts.find((a) => a.id === accountId);
     if (found) return found;
@@ -274,33 +274,33 @@ function accountInfo(client: QueryClient, budgetId: string, accountId: string) {
 }
 
 /** Sets the tags of a transaction: its own endpoint, so nothing else about it changes. */
-async function putTags(budgetId: string, transactionId: string, tagIds: string[]) {
+async function putTags(workspaceId: string, transactionId: string, tagIds: string[]) {
   await check(
-    await api.budgets[":budgetId"].transactions[":transactionId"].tags.$put({
-      param: { budgetId, transactionId },
+    await api.workspaces[":workspaceId"].transactions[":transactionId"].tags.$put({
+      param: { workspaceId, transactionId },
       json: { tagIds },
     }),
   );
 }
 
 /** The tags of the budget by id, as far as they are cached, alphabetical, for optimistic rows. */
-function cachedTags(client: QueryClient, budgetId: string, ids: readonly string[]) {
-  const known = client.getQueryData(tagsQuery(budgetId).queryKey)?.tags ?? [];
+function cachedTags(client: QueryClient, workspaceId: string, ids: readonly string[]) {
+  const known = client.getQueryData(tagsQuery(workspaceId).queryKey)?.tags ?? [];
   return ids
     .flatMap((id) => known.find((tag) => tag.id === id) ?? [])
     .map(({ id, name, color }) => ({ id, name, color }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function useCreateTransaction(budgetId: string) {
+export function useCreateTransaction(workspaceId: string) {
   const client = useQueryClient();
-  const refresh = useRefreshAfter(budgetId);
+  const refresh = useRefreshAfter(workspaceId);
   return useMutation({
     mutationFn: async (input: TransactionInput) => {
       const created = await (
         await check(
-          await api.budgets[":budgetId"].transactions.$post({
-            param: { budgetId },
+          await api.workspaces[":workspaceId"].transactions.$post({
+            param: { workspaceId },
             json: {
               ...(input.id && { id: input.id }),
               accountId: input.accountId,
@@ -317,16 +317,16 @@ export function useCreateTransaction(budgetId: string) {
           }),
         )
       ).json();
-      if (input.tagIds?.length) await putTags(budgetId, created.id, input.tagIds);
+      if (input.tagIds?.length) await putTags(workspaceId, created.id, input.tagIds);
       return created;
     },
     onMutate: async (input) => {
-      await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
-      const account = accountInfo(client, budgetId, input.accountId);
+      await client.cancelQueries({ queryKey: transactionsRoot(workspaceId) });
+      const account = accountInfo(client, workspaceId, input.accountId);
       const transferAccount = input.transferAccountId
-        ? accountInfo(client, budgetId, input.transferAccountId)
+        ? accountInfo(client, workspaceId, input.transferAccountId)
         : undefined;
-      const payee = input.transferAccountId ? null : findPayee(client, budgetId, input.payeeName);
+      const payee = input.transferAccountId ? null : findPayee(client, workspaceId, input.payeeName);
       const row: TransactionRow = {
         id: `pending-${crypto.randomUUID()}`,
         accountId: input.accountId,
@@ -342,7 +342,7 @@ export function useCreateTransaction(budgetId: string) {
           payeeId: null,
           payeeName: null,
         })),
-        tags: cachedTags(client, budgetId, input.tagIds ?? []),
+        tags: cachedTags(client, workspaceId, input.tagIds ?? []),
         memo: input.memo,
         cleared: "uncleared",
         isTransfer: Boolean(input.transferAccountId),
@@ -356,7 +356,7 @@ export function useCreateTransaction(budgetId: string) {
         interest: false,
         returnBooking: false,
       };
-      return editCaches(client, budgetId, (pages, filters) => {
+      return editCaches(client, workspaceId, (pages, filters) => {
         if (filters.accountId && filters.accountId !== row.accountId) return pages;
         if (filters.q || filters.tags?.length) return pages; // can't tell cheaply; the refetch decides
         if (filters.review && account?.onBudget === false) return pages;
@@ -369,9 +369,9 @@ export function useCreateTransaction(budgetId: string) {
   });
 }
 
-export function useUpdateTransaction(budgetId: string) {
+export function useUpdateTransaction(workspaceId: string) {
   const client = useQueryClient();
-  const refresh = useRefreshAfter(budgetId);
+  const refresh = useRefreshAfter(workspaceId);
   return useMutation({
     mutationFn: async ({
       id,
@@ -388,8 +388,8 @@ export function useUpdateTransaction(budgetId: string) {
       const { payeeName, repeat: _repeat, tagIds, ...rest } = patch;
       const updated = await (
         await check(
-          await api.budgets[":budgetId"].transactions[":transactionId"].$patch({
-            param: { budgetId, transactionId: id },
+          await api.workspaces[":workspaceId"].transactions[":transactionId"].$patch({
+            param: { workspaceId, transactionId: id },
             json: {
               ...rest,
               // `payeeName: null` clears the payee; a name finds or creates it.
@@ -399,23 +399,23 @@ export function useUpdateTransaction(budgetId: string) {
           }),
         )
       ).json();
-      if (tagIds !== undefined) await putTags(budgetId, id, tagIds);
+      if (tagIds !== undefined) await putTags(workspaceId, id, tagIds);
       return updated;
     },
     onMutate: async ({ id, patch }) => {
-      await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
-      return editCaches(client, budgetId, (pages) =>
+      await client.cancelQueries({ queryKey: transactionsRoot(workspaceId) });
+      return editCaches(client, workspaceId, (pages) =>
         mapRows(pages, (row) => {
           if (row.id !== id) return row;
           const payee =
             patch.payeeName === undefined
               ? undefined
-              : findPayee(client, budgetId, patch.payeeName);
+              : findPayee(client, workspaceId, patch.payeeName);
           const account = patch.accountId
-            ? accountInfo(client, budgetId, patch.accountId)
+            ? accountInfo(client, workspaceId, patch.accountId)
             : undefined;
           const transferAccount = patch.transferAccountId
-            ? accountInfo(client, budgetId, patch.transferAccountId)
+            ? accountInfo(client, workspaceId, patch.transferAccountId)
             : undefined;
           return {
             ...row,
@@ -428,7 +428,7 @@ export function useUpdateTransaction(budgetId: string) {
             ...(patch.date !== undefined && { date: patch.date }),
             ...(patch.amount !== undefined && { amount: patch.amount }),
             ...(patch.memo !== undefined && { memo: patch.memo }),
-            ...(patch.tagIds !== undefined && { tags: cachedTags(client, budgetId, patch.tagIds) }),
+            ...(patch.tagIds !== undefined && { tags: cachedTags(client, workspaceId, patch.tagIds) }),
             ...(patch.categoryId !== undefined && { categoryId: patch.categoryId }),
             ...(patch.splits !== undefined && {
               splits: (patch.splits ?? []).map((line, index) => ({
@@ -474,16 +474,16 @@ export function useUpdateTransaction(budgetId: string) {
  * Sets a transaction's tags from the list row, without the form. Tags have no effect on the
  * transaction, so this neither approves it nor asks to unlock a reconciled one.
  */
-export function useSetTransactionTags(budgetId: string) {
+export function useSetTransactionTags(workspaceId: string) {
   const client = useQueryClient();
-  const refresh = useRefreshAfter(budgetId);
+  const refresh = useRefreshAfter(workspaceId);
   return useMutation({
     mutationFn: async ({ id, tagIds }: { id: string; tagIds: string[] }) =>
-      putTags(budgetId, id, tagIds),
+      putTags(workspaceId, id, tagIds),
     onMutate: async ({ id, tagIds }) => {
-      await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
-      const tags = cachedTags(client, budgetId, tagIds);
-      return editCaches(client, budgetId, (pages) =>
+      await client.cancelQueries({ queryKey: transactionsRoot(workspaceId) });
+      const tags = cachedTags(client, workspaceId, tagIds);
+      return editCaches(client, workspaceId, (pages) =>
         mapRows(pages, (row) => (row.id === id ? { ...row, tags } : row)),
       );
     },
@@ -493,23 +493,23 @@ export function useSetTransactionTags(budgetId: string) {
 }
 
 /** Approves rows (the check button, or "approve all" in the review filter). */
-export function useApproveTransactions(budgetId: string) {
+export function useApproveTransactions(workspaceId: string) {
   const client = useQueryClient();
-  const refresh = useRefreshAfter(budgetId);
+  const refresh = useRefreshAfter(workspaceId);
   return useMutation({
     mutationFn: async (ids: string[]) =>
       (
         await check(
-          await api.budgets[":budgetId"].transactions.approve.$post({
-            param: { budgetId },
+          await api.workspaces[":workspaceId"].transactions.approve.$post({
+            param: { workspaceId },
             json: { ids },
           }),
         )
       ).json(),
     onMutate: async (ids) => {
-      await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
+      await client.cancelQueries({ queryKey: transactionsRoot(workspaceId) });
       const approving = new Set(ids);
-      return editCaches(client, budgetId, (pages) =>
+      return editCaches(client, workspaceId, (pages) =>
         mapRows(pages, (row) => (approving.has(row.id) ? { ...row, approved: true } : row)),
       );
     },
@@ -518,21 +518,21 @@ export function useApproveTransactions(budgetId: string) {
   });
 }
 
-export function useDeleteTransaction(budgetId: string) {
+export function useDeleteTransaction(workspaceId: string) {
   const client = useQueryClient();
-  const refresh = useRefreshAfter(budgetId);
+  const refresh = useRefreshAfter(workspaceId);
   return useMutation({
     mutationFn: async ({ id, unlockReconciled }: { id: string; unlockReconciled?: boolean }) => {
       await check(
-        await api.budgets[":budgetId"].transactions[":transactionId"].$delete({
-          param: { budgetId, transactionId: id },
+        await api.workspaces[":workspaceId"].transactions[":transactionId"].$delete({
+          param: { workspaceId, transactionId: id },
           ...(unlockReconciled && { query: { unlockReconciled: "true" } }),
         }),
       );
     },
     onMutate: async ({ id }) => {
-      await client.cancelQueries({ queryKey: transactionsRoot(budgetId) });
-      return editCaches(client, budgetId, (pages) =>
+      await client.cancelQueries({ queryKey: transactionsRoot(workspaceId) });
+      return editCaches(client, workspaceId, (pages) =>
         mapRows(pages, (row) => (row.id === id ? null : row)),
       );
     },
@@ -542,11 +542,11 @@ export function useDeleteTransaction(budgetId: string) {
   });
 }
 
-export function useAccountMutations(budgetId: string) {
+export function useAccountMutations(workspaceId: string) {
   const client = useQueryClient();
-  const refresh = () => client.invalidateQueries({ queryKey: root(budgetId) });
-  const param = (accountId: string) => ({ budgetId, accountId });
-  const account = api.budgets[":budgetId"].accounts;
+  const refresh = () => client.invalidateQueries({ queryKey: root(workspaceId) });
+  const param = (accountId: string) => ({ workspaceId, accountId });
+  const account = api.workspaces[":workspaceId"].accounts;
   return {
     create: useMutation({
       mutationFn: async (input: {
@@ -558,7 +558,7 @@ export function useAccountMutations(budgetId: string) {
         (
           await check(
             await account.$post({
-              param: { budgetId },
+              param: { workspaceId },
               json: {
                 name: input.name,
                 type: input.type,
@@ -630,15 +630,15 @@ export function reorderedAccounts<T extends { id: string }>(accounts: T[], ids: 
 type AccountsSnapshot = [readonly unknown[], AccountList | undefined][];
 
 /** Drag-and-drop reordering: the new order shows at once, a failure restores the old one. */
-export function useReorderAccounts(budgetId: string) {
+export function useReorderAccounts(workspaceId: string) {
   const client = useQueryClient();
   const { t } = useTranslation();
-  const prefix = [...root(budgetId), "accounts"];
+  const prefix = [...root(workspaceId), "accounts"];
   const mutation = useMutation({
     mutationFn: async ({ ids }: { ids: string[]; before: AccountsSnapshot }) =>
       check(
-        await api.budgets[":budgetId"].accounts.reorder.$post({
-          param: { budgetId },
+        await api.workspaces[":workspaceId"].accounts.reorder.$post({
+          param: { workspaceId },
           json: { ids },
         }),
       ),

@@ -1,5 +1,5 @@
 /**
- * `/api/budgets/:budgetId/accounts`: manual (and later synced) accounts with their balances
+ * `/api/workspaces/:workspaceId/accounts`: manual (and later synced) accounts with their balances
  * (docs/domain/data-model.md#accounts). Viewers read, editors write.
  */
 import { INVESTMENT_ACCOUNT_TYPES } from "@budget-budget/core";
@@ -58,7 +58,7 @@ const isInvestmentType = (type: string | undefined) =>
 
 export function accountRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
   today = localToday,
 }: {
   db: Database;
@@ -66,7 +66,7 @@ export function accountRoutes({
   today?: Today | undefined;
 }) {
   /** Accounts of the budget with total and cleared balance (cleared includes reconciled). */
-  async function listAccounts(budgetId: string, accountId?: string) {
+  async function listAccounts(workspaceId: string, accountId?: string) {
     const rows = await db
       .select({
         id: accounts.id,
@@ -97,7 +97,7 @@ export function accountRoutes({
       .leftJoin(transactions, eq(transactions.accountId, accounts.id))
       .leftJoin(bankAccounts, eq(bankAccounts.accountId, accounts.id))
       .where(
-        and(eq(accounts.budgetId, budgetId), accountId ? eq(accounts.id, accountId) : undefined),
+        and(eq(accounts.workspaceId, workspaceId), accountId ? eq(accounts.id, accountId) : undefined),
       )
       .groupBy(accounts.id, bankAccounts.id)
       .orderBy(asc(accounts.sortOrder), asc(accounts.name), asc(accounts.createdAt));
@@ -120,7 +120,7 @@ export function accountRoutes({
   }
 
   /** Whether the account belongs to the budget. */
-  async function ownAccount(budgetId: string, id: string) {
+  async function ownAccount(workspaceId: string, id: string) {
     const [row] = await db
       .select({
         id: accounts.id,
@@ -130,7 +130,7 @@ export function accountRoutes({
         closedAt: accounts.closedAt,
       })
       .from(accounts)
-      .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+      .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.id, id)));
     return row;
   }
 
@@ -140,8 +140,8 @@ export function accountRoutes({
   return (
     new Hono<SessionEnv>()
       .use("*", requireAccess)
-      .get("/:budgetId/accounts", requireBudgetRole("viewer"), async (c) => {
-        const all = await listAccounts(c.get("budget").id);
+      .get("/:workspaceId/accounts", requireWorkspaceRole("viewer"), async (c) => {
+        const all = await listAccounts(c.get("workspace").id);
         const sum = (onBudget: boolean) =>
           all.filter((a) => a.onBudget === onBudget).reduce((total, a) => total + a.balance, 0);
         // Closed accounts are hidden unless asked for, but their balances still count.
@@ -152,22 +152,22 @@ export function accountRoutes({
         });
       })
       .post(
-        "/:budgetId/accounts",
-        requireBudgetRole("editor"),
+        "/:workspaceId/accounts",
+        requireWorkspaceRole("editor"),
         jsonBody(createAccount),
         async (c) => {
-          const budget = c.get("budget");
+          const budget = c.get("workspace");
           const input = c.req.valid("json");
           const onBudget = input.onBudget ?? defaultOnBudget(input.type);
           const id = await db.transaction(async (tx) => {
             const [last] = await tx
               .select({ max: sql<number>`coalesce(max(${accounts.sortOrder}), -1)::int` })
               .from(accounts)
-              .where(eq(accounts.budgetId, budget.id));
+              .where(eq(accounts.workspaceId, budget.id));
             const [created] = await tx
               .insert(accounts)
               .values({
-                budgetId: budget.id,
+                workspaceId: budget.id,
                 name: input.name,
                 type: input.type,
                 onBudget,
@@ -183,7 +183,7 @@ export function accountRoutes({
                 ? await tx
                     .select({ id: categories.id })
                     .from(categories)
-                    .where(and(eq(categories.budgetId, budget.id), eq(categories.kind, "income")))
+                    .where(and(eq(categories.workspaceId, budget.id), eq(categories.kind, "income")))
                 : [];
               await tx.insert(transactions).values({
                 accountId: created.id,
@@ -202,18 +202,18 @@ export function accountRoutes({
       )
       // Before "/:accountId" so "reorder" isn't read as an id.
       .post(
-        "/:budgetId/accounts/reorder",
-        requireBudgetRole("editor"),
+        "/:workspaceId/accounts/reorder",
+        requireWorkspaceRole("editor"),
         jsonBody(reorderAccounts),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const { ids } = c.req.valid("json");
           if (new Set(ids).size !== ids.length)
             return c.json({ error: "invalid_request" as const }, 400);
           const owned = await db
             .select({ id: accounts.id })
             .from(accounts)
-            .where(and(eq(accounts.budgetId, budgetId), inArray(accounts.id, ids)));
+            .where(and(eq(accounts.workspaceId, workspaceId), inArray(accounts.id, ids)));
           if (owned.length !== ids.length)
             return c.json({ error: "invalid_reference" as const }, 400);
           // `ids` may be a subset (one section of the navigation, no closed accounts): the listed
@@ -222,7 +222,7 @@ export function accountRoutes({
             const current = await tx
               .select({ id: accounts.id })
               .from(accounts)
-              .where(eq(accounts.budgetId, budgetId))
+              .where(eq(accounts.workspaceId, workspaceId))
               .orderBy(asc(accounts.sortOrder), asc(accounts.name), asc(accounts.createdAt));
             const listed = new Set(ids);
             const queue = [...ids];
@@ -233,21 +233,21 @@ export function accountRoutes({
               await tx
                 .update(accounts)
                 .set({ sortOrder: index })
-                .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+                .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.id, id)));
             }
           });
-          return c.json({ accounts: (await listAccounts(budgetId)).map((a) => a.id) });
+          return c.json({ accounts: (await listAccounts(workspaceId)).map((a) => a.id) });
         },
       )
       .patch(
-        "/:budgetId/accounts/:accountId",
-        requireBudgetRole("editor"),
+        "/:workspaceId/accounts/:accountId",
+        requireWorkspaceRole("editor"),
         jsonBody(updateAccount),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const id = c.req.param("accountId");
           const input = c.req.valid("json");
-          const existing = uuid.safeParse(id).success ? await ownAccount(budgetId, id) : undefined;
+          const existing = uuid.safeParse(id).success ? await ownAccount(workspaceId, id) : undefined;
           if (!existing) return c.json(notFound, 404);
           if (input.onBudget !== undefined && input.onBudget !== existing.onBudget) {
             // Categorized transactions would suddenly count as tracking (or vice versa).
@@ -289,7 +289,7 @@ export function accountRoutes({
               await tx
                 .update(accounts)
                 .set(changes)
-                .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+                .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.id, id)));
             }
             // An account that becomes a loan again doesn't owe interest for the time in between.
             if (input.type === "loan" && existing.type !== "loan") {
@@ -300,7 +300,7 @@ export function accountRoutes({
               await restartReturnAccrual(tx, id, today());
             }
             if (input.paymentCategory === true) {
-              await enablePaymentCategory(tx, budgetId, { id, name: input.name ?? existing.name });
+              await enablePaymentCategory(tx, workspaceId, { id, name: input.name ?? existing.name });
             } else if (input.paymentCategory === false) {
               await disablePaymentCategory(tx, id);
             } else if (linked && input.name !== undefined) {
@@ -311,19 +311,19 @@ export function accountRoutes({
                 .where(and(eq(categories.id, linked.id), eq(categories.name, existing.name)));
             }
           });
-          const [account] = await listAccounts(budgetId, id);
+          const [account] = await listAccounts(workspaceId, id);
           return c.json(account);
         },
       )
       // Books the difference to the bank's balance as a cleared, approved transaction (ADR 0011).
       .post(
-        "/:budgetId/accounts/:accountId/balance-adjustment",
-        requireBudgetRole("editor"),
+        "/:workspaceId/accounts/:accountId/balance-adjustment",
+        requireWorkspaceRole("editor"),
         jsonBody(balanceAdjustment),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const id = c.req.param("accountId");
-          const existing = uuid.safeParse(id).success ? await ownAccount(budgetId, id) : undefined;
+          const existing = uuid.safeParse(id).success ? await ownAccount(workspaceId, id) : undefined;
           if (!existing) return c.json(notFound, 404);
           if (existing.closedAt) return c.json({ error: "account_closed" as const }, 409);
           const memo = c.req.valid("json").memo ?? "Balance adjustment";
@@ -344,7 +344,7 @@ export function accountRoutes({
             const difference = row.bankBalance - row.cleared;
             if (difference === 0) return false;
             await bookAdjustment(tx, {
-              budgetId,
+              workspaceId,
               accountId: id,
               onBudget: existing.onBudget,
               amount: difference,
@@ -353,25 +353,25 @@ export function accountRoutes({
             return true;
           });
           if (!booked) return c.json({ error: "no_difference" as const }, 409);
-          const [account] = await listAccounts(budgetId, id);
+          const [account] = await listAccounts(workspaceId, id);
           return c.json(account, 201);
         },
       )
       // Confirms the cleared balance against the bank: cleared transactions become reconciled.
       .post(
-        "/:budgetId/accounts/:accountId/reconcile",
-        requireBudgetRole("editor"),
+        "/:workspaceId/accounts/:accountId/reconcile",
+        requireWorkspaceRole("editor"),
         jsonBody(reconcile),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const id = c.req.param("accountId");
           const input = c.req.valid("json");
-          const existing = uuid.safeParse(id).success ? await ownAccount(budgetId, id) : undefined;
+          const existing = uuid.safeParse(id).success ? await ownAccount(workspaceId, id) : undefined;
           if (!existing) return c.json(notFound, 404);
           if (existing.closedAt) return c.json({ error: "account_closed" as const }, 409);
           const result = await db.transaction(async (tx) => {
             const outcome = await reconcileAccount(tx, {
-              budgetId,
+              workspaceId,
               accountId: id,
               onBudget: existing.onBudget,
               balance: input.balance,
@@ -413,20 +413,20 @@ export function accountRoutes({
           });
         },
       )
-      .post("/:budgetId/accounts/:accountId/close", requireBudgetRole("editor"), (c) =>
-        setClosed(c.get("budget").id, c.req.param("accountId"), true).then((account) =>
+      .post("/:workspaceId/accounts/:accountId/close", requireWorkspaceRole("editor"), (c) =>
+        setClosed(c.get("workspace").id, c.req.param("accountId"), true).then((account) =>
           account ? c.json(account) : c.json(notFound, 404),
         ),
       )
-      .post("/:budgetId/accounts/:accountId/reopen", requireBudgetRole("editor"), (c) =>
-        setClosed(c.get("budget").id, c.req.param("accountId"), false).then((account) =>
+      .post("/:workspaceId/accounts/:accountId/reopen", requireWorkspaceRole("editor"), (c) =>
+        setClosed(c.get("workspace").id, c.req.param("accountId"), false).then((account) =>
           account ? c.json(account) : c.json(notFound, 404),
         ),
       )
-      .delete("/:budgetId/accounts/:accountId", requireBudgetRole("editor"), async (c) => {
-        const budgetId = c.get("budget").id;
+      .delete("/:workspaceId/accounts/:accountId", requireWorkspaceRole("editor"), async (c) => {
+        const workspaceId = c.get("workspace").id;
         const id = c.req.param("accountId");
-        if (!uuid.safeParse(id).success || !(await ownAccount(budgetId, id))) {
+        if (!uuid.safeParse(id).success || !(await ownAccount(workspaceId, id))) {
           return c.json(notFound, 404);
         }
         // Accounts with history are closed, not deleted: the history stays (and keeps counting).
@@ -436,7 +436,7 @@ export function accountRoutes({
           .delete(accounts)
           .where(
             and(
-              eq(accounts.budgetId, budgetId),
+              eq(accounts.workspaceId, workspaceId),
               eq(accounts.id, id),
               notExists(
                 db
@@ -454,19 +454,19 @@ export function accountRoutes({
       })
   );
 
-  async function setClosed(budgetId: string, id: string, closed: boolean) {
-    if (!uuid.safeParse(id).success || !(await ownAccount(budgetId, id))) return undefined;
+  async function setClosed(workspaceId: string, id: string, closed: boolean) {
+    if (!uuid.safeParse(id).success || !(await ownAccount(workspaceId, id))) return undefined;
     await db.transaction(async (tx) => {
       await tx
         .update(accounts)
         .set({ closedAt: closed ? new Date() : null })
-        .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+        .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.id, id)));
       // No interest is booked for the time an account was closed.
       if (!closed) {
         await restartAccrual(tx, id, today());
         await restartReturnAccrual(tx, id, today());
       }
     });
-    return (await listAccounts(budgetId, id))[0];
+    return (await listAccounts(workspaceId, id))[0];
   }
 }

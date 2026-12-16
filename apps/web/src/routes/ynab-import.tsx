@@ -305,11 +305,11 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
               </Button>
               <Button
                 onClick={async () => {
-                  if (!result.budgetId) return;
+                  if (!result.workspaceId) return;
                   onClose();
                   await navigate({
-                    to: "/budgets/$budgetId",
-                    params: { budgetId: result.budgetId },
+                    to: "/workspaces/$workspaceId",
+                    params: { workspaceId: result.workspaceId },
                   });
                 }}
               >

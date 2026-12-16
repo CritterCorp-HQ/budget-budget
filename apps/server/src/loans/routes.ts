@@ -1,5 +1,5 @@
 /**
- * `/api/budgets/:budgetId/accounts/:accountId/loan`: the terms of a loan account and what the
+ * `/api/workspaces/:workspaceId/accounts/:accountId/loan`: the terms of a loan account and what the
  * loan screen needs to project it (docs/domain/loans.md, ADR 0029). The projection and the
  * planner themselves run in the web app on top of `@budget-budget/core`; this returns the terms,
  * the balance, where the open interest starts and the monthly payments from schedules.
@@ -51,7 +51,7 @@ const putTerms = z
 
 export function loanRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
   today = localToday,
 }: {
   db: Database;
@@ -61,7 +61,7 @@ export function loanRoutes({
   const uuid = z.uuid();
   const notFound = { error: "not_found" as const };
 
-  async function ownAccount(budgetId: string, id: string) {
+  async function ownAccount(workspaceId: string, id: string) {
     if (!uuid.safeParse(id).success) return undefined;
     const [row] = await db
       .select({
@@ -71,12 +71,12 @@ export function loanRoutes({
         closedAt: accounts.closedAt,
       })
       .from(accounts)
-      .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+      .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.id, id)));
     return row;
   }
 
-  const paymentSchedules = (budgetId: string, accountId: string) =>
-    incomingSchedules(db, budgetId, accountId);
+  const paymentSchedules = (workspaceId: string, accountId: string) =>
+    incomingSchedules(db, workspaceId, accountId);
 
   const view = (row: typeof loanTerms.$inferSelect) => ({
     interestRate: row.interestRate,
@@ -91,7 +91,7 @@ export function loanRoutes({
   });
 
   async function loanView(
-    budgetId: string,
+    workspaceId: string,
     account: NonNullable<Awaited<ReturnType<typeof ownAccount>>>,
   ) {
     const now = today();
@@ -104,7 +104,7 @@ export function loanRoutes({
       .select({ id: bankAccounts.id })
       .from(bankAccounts)
       .where(eq(bankAccounts.accountId, account.id));
-    const schedules = await paymentSchedules(budgetId, account.id);
+    const schedules = await paymentSchedules(workspaceId, account.id);
     let from: string | null = null;
     if (terms) {
       const regularly = bookingDateOnOrBefore(scheduleOf(terms), now);
@@ -127,25 +127,25 @@ export function loanRoutes({
 
   return new Hono<SessionEnv>()
     .use("*", requireAccess)
-    .get("/:budgetId/accounts/:accountId/loan", requireBudgetRole("viewer"), async (c) => {
-      const budgetId = c.get("budget").id;
-      const account = await ownAccount(budgetId, c.req.param("accountId"));
+    .get("/:workspaceId/accounts/:accountId/loan", requireWorkspaceRole("viewer"), async (c) => {
+      const workspaceId = c.get("workspace").id;
+      const account = await ownAccount(workspaceId, c.req.param("accountId"));
       if (!account) return c.json(notFound, 404);
       if (account.type !== "loan") return c.json({ error: "not_a_loan" as const }, 400);
-      return c.json(await loanView(budgetId, account));
+      return c.json(await loanView(workspaceId, account));
     })
     .put(
-      "/:budgetId/accounts/:accountId/loan",
-      requireBudgetRole("editor"),
+      "/:workspaceId/accounts/:accountId/loan",
+      requireWorkspaceRole("editor"),
       jsonBody(putTerms),
       async (c) => {
-        const budgetId = c.get("budget").id;
-        const account = await ownAccount(budgetId, c.req.param("accountId"));
+        const workspaceId = c.get("workspace").id;
+        const account = await ownAccount(workspaceId, c.req.param("accountId"));
         if (!account) return c.json(notFound, 404);
         if (account.type !== "loan") return c.json({ error: "not_a_loan" as const }, 400);
         const input = c.req.valid("json");
         if (input.paymentMode === "schedules") {
-          const schedules = await paymentSchedules(budgetId, account.id);
+          const schedules = await paymentSchedules(workspaceId, account.id);
           if (schedules.monthly.length === 0 || schedules.otherCount > 0) {
             return c.json({ error: "schedules_unavailable" as const }, 409);
           }
@@ -186,7 +186,7 @@ export function loanRoutes({
               .where(eq(loanTerms.accountId, account.id));
           }
         });
-        return c.json(await loanView(budgetId, account));
+        return c.json(await loanView(workspaceId, account));
       },
     );
 }

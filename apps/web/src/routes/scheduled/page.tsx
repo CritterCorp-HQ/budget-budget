@@ -1,11 +1,11 @@
-/** `/budgets/$budgetId/scheduled`: all scheduled (recurring and future-dated) transactions. */
+/** `/workspaces/$workspaceId/scheduled`: all scheduled (recurring and future-dated) transactions. */
 import { categoryLabel } from "@budget-budget/core";
 import { Alert, Badge, Button, Group, Skeleton, Stack, Table, Text, Title } from "@mantine/core";
 import { IconArrowsExchange, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
 import { scheduleView, useScheduleControls } from "./controls.tsx";
 import { useFrequencyLabel } from "./labels.ts";
 import { scheduledQuery } from "./queries.ts";
@@ -14,12 +14,12 @@ export function ScheduledPage() {
   const { t } = useTranslation();
   const { money, calendarDate } = useFormat();
   const frequencyLabel = useFrequencyLabel();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const budget = useCurrentBudget();
   const currency = budget?.currency ?? "EUR";
   const canEdit = budget?.role !== "viewer";
-  const query = useQuery(scheduledQuery(budgetId));
-  const controls = useScheduleControls(budgetId, currency);
+  const query = useQuery(scheduledQuery(workspaceId));
+  const controls = useScheduleControls(workspaceId, currency);
   const rows = query.data?.scheduledTransactions ?? [];
 
   return (

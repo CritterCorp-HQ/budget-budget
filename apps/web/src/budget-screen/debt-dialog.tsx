@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { accountsQuery } from "../routes/accounts/queries.ts";
-import { useBudgetId } from "../routes/budgets.tsx";
+import { useWorkspaceId } from "../routes/workspaces.tsx";
 
 export interface DebtCategory {
   id: string;
@@ -53,8 +53,8 @@ function DebtForm({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
-  const accounts = useQuery(accountsQuery(budgetId));
+  const workspaceId = useWorkspaceId();
+  const accounts = useQuery(accountsQuery(workspaceId));
   const [accountId, setAccountId] = useState<string | null>(category.debtAccountId);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

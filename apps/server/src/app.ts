@@ -16,10 +16,10 @@ import { bankDetailsRoutes } from "./bank/details-routes.ts";
 import { createInProcessImporter, type Importer } from "./bank/importer.ts";
 import { syncRoutes } from "./bank/sync-routes.ts";
 import { budgetMonthRoutes } from "./budget-months/routes.ts";
-import { budgetRoutes } from "./budgets/routes.ts";
+import { budgetRoutes } from "./workspaces/routes.ts";
 import { categoryRoutes } from "./categories/routes.ts";
 import type { Database } from "./db/client.ts";
-import { budgetMembers, budgets, users } from "./db/schema.ts";
+import { workspaceMembers, workspaces, users } from "./db/schema.ts";
 import type { HealthchecksDeps } from "./integrations/healthchecks/healthchecks.ts";
 import { investmentRoutes } from "./investments/routes.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
@@ -163,7 +163,7 @@ export function createApi({
           );
           const accepted = await acceptInvitation(db, response.user, token);
           const res = c.json(
-            { budgetId: accepted.ok ? accepted.budgetId : null },
+            { workspaceId: accepted.ok ? accepted.workspaceId : null },
             accepted.ok ? 201 : 409,
           );
           for (const cookie of headers.getSetCookie()) res.headers.append("set-cookie", cookie);
@@ -184,22 +184,22 @@ export function createApi({
         if (!result.ok) {
           return c.json({ error: result.reason }, result.reason === "invalid" ? 404 : 403);
         }
-        return c.json({ budgetId: result.budgetId });
+        return c.json({ workspaceId: result.workspaceId });
       })
       .get("/me", requireSession, async (c) => {
         const user = c.get("user");
         const memberships = await db
           .select({
-            id: budgets.id,
-            name: budgets.name,
-            currency: budgets.currency,
-            role: budgetMembers.role,
+            id: workspaces.id,
+            name: workspaces.name,
+            currency: workspaces.currency,
+            role: workspaceMembers.role,
           })
-          .from(budgetMembers)
-          .innerJoin(budgets, eq(budgets.id, budgetMembers.budgetId))
-          .where(eq(budgetMembers.userId, user.id))
-          .orderBy(budgets.createdAt);
-        return c.json({ user, budgets: memberships });
+          .from(workspaceMembers)
+          .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+          .where(eq(workspaceMembers.userId, user.id))
+          .orderBy(workspaces.createdAt);
+        return c.json({ user, workspaces: memberships });
       })
       // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
       // better-auth (`/api/auth/two-factor/*`, ADR 0021).
@@ -234,22 +234,22 @@ export function createApi({
       // Personal API tokens (ADR 0027).
       .route("/account/tokens", apiTokenRoutes({ db, requireSession }))
       .route("/admin", admin)
-      .route("/budgets", budgetRoutes({ db, appUrl, mw }))
-      .route("/budgets", categoryRoutes({ db, mw }))
-      .route("/budgets", budgetMonthRoutes({ db, mw }))
-      .route("/budgets", targetRoutes({ db, mw }))
-      .route("/budgets", reportRoutes({ db, mw, today }))
-      .route("/budgets", accountRoutes({ db, mw, today }))
-      .route("/budgets", loanRoutes({ db, mw, today }))
-      .route("/budgets", investmentRoutes({ db, mw, today }))
-      .route("/budgets", transactionRoutes({ db, mw }))
-      .route("/budgets", tagRoutes({ db, mw }))
-      .route("/budgets", scheduledTransactionRoutes({ db, mw, today }))
-      .route("/budgets", bankDetailsRoutes({ db, mw }))
-      .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
-      .route("/budgets", ruleRoutes({ db, mw }))
-      .route("/budgets", ruleApplyRoutes({ db, mw }))
-      // Full paths inside: /budgets/:budgetId/bank/connections… and /bank/callback.
+      .route("/workspaces", budgetRoutes({ db, appUrl, mw }))
+      .route("/workspaces", categoryRoutes({ db, mw }))
+      .route("/workspaces", budgetMonthRoutes({ db, mw }))
+      .route("/workspaces", targetRoutes({ db, mw }))
+      .route("/workspaces", reportRoutes({ db, mw, today }))
+      .route("/workspaces", accountRoutes({ db, mw, today }))
+      .route("/workspaces", loanRoutes({ db, mw, today }))
+      .route("/workspaces", investmentRoutes({ db, mw, today }))
+      .route("/workspaces", transactionRoutes({ db, mw }))
+      .route("/workspaces", tagRoutes({ db, mw }))
+      .route("/workspaces", scheduledTransactionRoutes({ db, mw, today }))
+      .route("/workspaces", bankDetailsRoutes({ db, mw }))
+      .route("/workspaces", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
+      .route("/workspaces", ruleRoutes({ db, mw }))
+      .route("/workspaces", ruleApplyRoutes({ db, mw }))
+      // Full paths inside: /workspaces/:workspaceId/bank/connections… and /bank/callback.
       .route(
         "/",
         bankConnectionRoutes({
@@ -262,7 +262,7 @@ export function createApi({
           mw,
         }),
       )
-      .route("/budgets", syncRoutes({ db, importer: bankImporter, mw }))
+      .route("/workspaces", syncRoutes({ db, importer: bankImporter, mw }))
       .route("/ynab", ynabRoutes({ db, fetch, today, mw }))
   );
 }

@@ -17,7 +17,7 @@ const names = (list: CategoryList) =>
 describe("managing groups and categories", () => {
   it("creates, renames, hides and orders groups and categories", async () => {
     const { owner, budget } = await budgetWorld(database);
-    const base = `/budgets/${budget.id}`;
+    const base = `/workspaces/${budget.id}`;
     let res = await owner.post(`${base}/category-groups`, { name: "  Fixkosten " });
     expect(res.status).toBe(201);
     await owner.post(`${base}/category-groups`, { name: "Alltag" });
@@ -79,7 +79,7 @@ describe("managing groups and categories", () => {
 
   it("moves a category to a position, within its group or into another", async () => {
     const { owner, budget } = await budgetWorld(database);
-    const base = `/budgets/${budget.id}`;
+    const base = `/workspaces/${budget.id}`;
     await owner.post(`${base}/category-groups`, { name: "G1" });
     await owner.post(`${base}/category-groups`, { name: "G2" });
     let list = await json<CategoryList>(await owner.get(`${base}/categories`));
@@ -122,7 +122,7 @@ describe("managing groups and categories", () => {
   it("deletes empty groups only", async () => {
     const { owner, budget, seed } = await budgetWorld(database);
     const ids = await seed(budget.id, { Voll: ["A"], Leer: [] });
-    const base = `/budgets/${budget.id}/category-groups`;
+    const base = `/workspaces/${budget.id}/category-groups`;
     const full = await owner.delete(`${base}/${ids.Voll}`);
     expect(full.status).toBe(409);
     expect(await full.json()).toEqual({ error: "group_not_empty" });
@@ -133,7 +133,7 @@ describe("managing groups and categories", () => {
 
   it("offers a starter set once, in the requested language", async () => {
     const { owner, budget } = await budgetWorld(database);
-    const url = `/budgets/${budget.id}/categories/starter`;
+    const url = `/workspaces/${budget.id}/categories/starter`;
     const res = await owner.post(url, { language: "en" });
     expect(res.status).toBe(201);
     const list = await json<CategoryList>(res);
@@ -145,7 +145,7 @@ describe("managing groups and categories", () => {
   it("protects the income category", async () => {
     const { owner, budget, seed } = await budgetWorld(database);
     const ids = await seed(budget.id, { G: ["A"] });
-    const base = `/budgets/${budget.id}`;
+    const base = `/workspaces/${budget.id}`;
     const income = ids.income;
     expect((await owner.patch(`${base}/categories/${income}`, { name: "x" })).status).toBe(404);
     expect((await owner.patch(`${base}/categories/${income}`, { hidden: true })).status).toBe(404);
@@ -162,7 +162,7 @@ describe("managing groups and categories", () => {
 
   it("rejects invalid input", async () => {
     const { owner, budget } = await budgetWorld(database);
-    const base = `/budgets/${budget.id}`;
+    const base = `/workspaces/${budget.id}`;
     expect((await owner.post(`${base}/category-groups`, { name: "  " })).status).toBe(400);
     expect((await owner.post(`${base}/category-groups`, {})).status).toBe(400);
     expect((await owner.patch(`${base}/category-groups/not-a-uuid`, { name: "x" })).status).toBe(
@@ -176,9 +176,9 @@ describe("category icons", () => {
   it("sets, changes and clears an emoji, rejecting anything else", async () => {
     const { owner, budget, seed } = await budgetWorld(database);
     const ids = await seed(budget.id, { G: ["Miete"] });
-    const url = `/budgets/${budget.id}/categories/${ids.Miete}`;
+    const url = `/workspaces/${budget.id}/categories/${ids.Miete}`;
     const icon = async () =>
-      (await json<CategoryList>(await owner.get(`/budgets/${budget.id}/categories`))).groups[0]
+      (await json<CategoryList>(await owner.get(`/workspaces/${budget.id}/categories`))).groups[0]
         ?.categories[0]?.icon;
 
     expect(await icon()).toBeNull();
@@ -204,7 +204,7 @@ describe("category icons", () => {
       Fix: ["🏠 Miete", "Strom", "🚗Auto", "👨‍👩‍👧   Kinder", "🛒 Essen", "🎁"],
       Spaß: ["🎬 Kino"],
     });
-    const base = `/budgets/${budget.id}`;
+    const base = `/workspaces/${budget.id}`;
     // Already has an icon: stays as is.
     await owner.patch(`${base}/categories/${ids["🛒 Essen"]}`, { icon: "🍎" });
 
@@ -239,7 +239,7 @@ describe("roles", () => {
     const ids = await seed(budget.id, { G: ["A", "B"] });
     const viewer = await join("viewer", "viewer@example.com");
     const editor = await join("editor", "editor@example.com");
-    const base = `/budgets/${budget.id}`;
+    const base = `/workspaces/${budget.id}`;
 
     expect((await viewer.get(`${base}/categories`)).status).toBe(200);
     const writes: [string, string, unknown?][] = [
@@ -266,13 +266,13 @@ describe("roles", () => {
   });
 });
 
-describe("ids of other budgets", () => {
+describe("ids of other workspaces", () => {
   it("are never accepted", async () => {
     const { owner, budget, createBudget, seed } = await budgetWorld(database);
     const other = await createBudget("Other");
     const mine = await seed(budget.id, { G: ["A", "B"] });
     const theirs = await seed(other.id, { Fremd: ["X", "Y"] });
-    const base = `/budgets/${budget.id}`;
+    const base = `/workspaces/${budget.id}`;
 
     // Path ids
     expect(
@@ -311,7 +311,7 @@ describe("ids of other budgets", () => {
     ).toBe(400);
 
     // Nothing of the other budget changed
-    const list = await json<CategoryList>(await owner.get(`/budgets/${other.id}/categories`));
+    const list = await json<CategoryList>(await owner.get(`/workspaces/${other.id}/categories`));
     expect(names(list)).toEqual([["Fremd", ["X", "Y"]]]);
     const mineList = await json<CategoryList>(await owner.get(`${base}/categories`));
     expect(names(mineList)).toEqual([["G", ["A", "B"]]]);
@@ -324,7 +324,7 @@ describe("deleting a category", () => {
     const ids = await world.seed(world.budget.id, { G: ["Old", "New", "Unused"] });
     const [account] = await database.db
       .insert(accounts)
-      .values({ budgetId: world.budget.id, name: "Giro", type: "checking", currency: "EUR" })
+      .values({ workspaceId: world.budget.id, name: "Giro", type: "checking", currency: "EUR" })
       .returning({ id: accounts.id });
     if (!account) throw new Error("setup");
     return { ...world, ids, accountId: account.id };
@@ -332,7 +332,7 @@ describe("deleting a category", () => {
 
   it("deletes an unused category right away", async () => {
     const { owner, budget, ids } = await setup();
-    const res = await owner.delete(`/budgets/${budget.id}/categories/${ids.Unused}`);
+    const res = await owner.delete(`/workspaces/${budget.id}/categories/${ids.Unused}`);
     expect(res.status).toBe(200);
     expect(names(await json<CategoryList>(res))).toEqual([["G", ["Old", "New"]]]);
   });
@@ -342,7 +342,7 @@ describe("deleting a category", () => {
     await database.db
       .insert(transactions)
       .values({ accountId, date: "2026-11-02", amount: -500, categoryId: ids.Old });
-    const url = `/budgets/${budget.id}/categories/${ids.Old}`;
+    const url = `/workspaces/${budget.id}/categories/${ids.Old}`;
     const res = await owner.delete(url);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "replacement_required" });
@@ -370,7 +370,7 @@ describe("deleting a category", () => {
     ]);
 
     const res = await owner.delete(
-      `/budgets/${budget.id}/categories/${ids.Old}?replacementId=${ids.New}`,
+      `/workspaces/${budget.id}/categories/${ids.Old}?replacementId=${ids.New}`,
     );
     expect(res.status).toBe(200);
     expect(names(await json<CategoryList>(res))).toEqual([["G", ["New", "Unused"]]]);
@@ -393,7 +393,7 @@ describe("deleting a category", () => {
       .insert(transactions)
       .values({ accountId, date: "2026-11-02", amount: -500, categoryId: ids.Old });
     const res = await owner.delete(
-      `/budgets/${budget.id}/categories/${ids.Old}?replacementId=${ids.Old}`,
+      `/workspaces/${budget.id}/categories/${ids.Old}?replacementId=${ids.Old}`,
     );
     expect(res.status).toBe(400);
     expect(await database.db.select().from(transactions)).toHaveLength(1);

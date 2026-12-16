@@ -9,7 +9,7 @@ import { RowTags, TagBadge, type TagRef } from "./tag-ui.tsx";
 // The first render of Mantine components is slow on a busy machine.
 vi.setConfig({ testTimeout: 20_000 });
 
-vi.mock("../budgets.tsx", () => ({ useBudgetId: () => "budget-1" }));
+vi.mock("../workspaces.tsx", () => ({ useWorkspaceId: () => "budget-1" }));
 
 const tag = (name: string, color = "#228be6"): TagRef => ({ id: `id-${name}`, name, color });
 const stored = [
@@ -25,10 +25,10 @@ const fakeFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   const method = init?.method ?? "GET";
   const body = init?.body ? JSON.parse(String(init.body)) : undefined;
   calls.push({ method, path, body });
-  if (path === "/api/budgets/budget-1/tags" && method === "GET") {
+  if (path === "/api/workspaces/budget-1/tags" && method === "GET") {
     return respond(200, { tags: stored });
   }
-  if (path === "/api/budgets/budget-1/tags" && method === "POST") {
+  if (path === "/api/workspaces/budget-1/tags" && method === "POST") {
     return respond(201, { id: "id-new", name: body.name, color: "#40c057", count: 0 });
   }
   if (path.endsWith("/tags") && method === "PUT") return respond(200, { tags: [] });
@@ -118,7 +118,7 @@ describe("RowTags", () => {
     await waitFor(() =>
       expect(calls).toContainEqual({
         method: "PUT",
-        path: "/api/budgets/budget-1/transactions/tx-1/tags",
+        path: "/api/workspaces/budget-1/transactions/tx-1/tags",
         body: { tagIds: ["id-Steuer", "id-Urlaub"] },
       }),
     );
@@ -135,14 +135,14 @@ describe("RowTags", () => {
     await waitFor(() =>
       expect(calls).toContainEqual({
         method: "POST",
-        path: "/api/budgets/budget-1/tags",
+        path: "/api/workspaces/budget-1/tags",
         body: { name: "Neu" },
       }),
     );
     await waitFor(() =>
       expect(calls).toContainEqual({
         method: "PUT",
-        path: "/api/budgets/budget-1/transactions/tx-1/tags",
+        path: "/api/workspaces/budget-1/transactions/tx-1/tags",
         body: { tagIds: ["id-new"] },
       }),
     );

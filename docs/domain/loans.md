@@ -15,7 +15,7 @@ account screen and stops interest booking; changing it back restores everything.
 
 ## Loan terms
 
-`GET` / `PUT /api/budgets/:budgetId/accounts/:accountId/loan` (viewers read, editors write; 400
+`GET` / `PUT /api/workspaces/:workspaceId/accounts/:accountId/loan` (viewers read, editors write; 400
 `not_a_loan` for other account types). `GET` returns
 
 - `terms` (or `null`): `interestRate` (millionths of a percent, 3.45 % = `3450000`), `ratePeriod`

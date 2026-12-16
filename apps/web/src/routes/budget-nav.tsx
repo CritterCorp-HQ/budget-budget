@@ -18,13 +18,13 @@ import { AccountsNav } from "./accounts/accounts-nav.tsx";
 type Section = "bank" | "scheduled" | "rules" | "tags" | "members" | "settings";
 
 export function BudgetNav({
-  budgetId,
+  workspaceId,
   name,
   currency,
   canEdit,
   alwaysOpenAccounts = false,
 }: {
-  budgetId: string;
+  workspaceId: string;
   name: string;
   currency: string;
   canEdit: boolean;
@@ -33,19 +33,19 @@ export function BudgetNav({
   const { t } = useTranslation();
   // Subscribes to navigation; reading `router.state` directly wouldn't re-render the links.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const base = `/budgets/${budgetId}`;
+  const base = `/workspaces/${workspaceId}`;
   const overviewActive = pathname === base || pathname === `${base}/`;
   const isActive = (path: string) => pathname === `${base}/${path}`;
 
   const link = (
     label: string,
     icon: ReactNode,
-    to: "/budgets/$budgetId" | `/budgets/$budgetId/${Section | "reports"}`,
+    to: "/workspaces/$workspaceId" | `/workspaces/$workspaceId/${Section | "reports"}`,
     active: boolean,
   ) => (
     <NavLink
       renderRoot={(props) => (
-        <Link to={to} params={{ budgetId }} activeOptions={{ exact: true }} {...props} />
+        <Link to={to} params={{ workspaceId }} activeOptions={{ exact: true }} {...props} />
       )}
       label={label}
       leftSection={icon}
@@ -60,15 +60,15 @@ export function BudgetNav({
       <Title order={4} px="sm" mb={4} lineClamp={2}>
         {name}
       </Title>
-      {link(t("budget.overview"), icon(IconPigMoney), "/budgets/$budgetId", overviewActive)}
+      {link(t("budget.overview"), icon(IconPigMoney), "/workspaces/$workspaceId", overviewActive)}
       {link(
         t("budget.reports"),
         icon(IconChartBar),
-        "/budgets/$budgetId/reports",
+        "/workspaces/$workspaceId/reports",
         isActive("reports"),
       )}
       <AccountsNav
-        budgetId={budgetId}
+        workspaceId={workspaceId}
         currency={currency}
         canEdit={canEdit}
         alwaysOpen={alwaysOpenAccounts}
@@ -81,27 +81,27 @@ export function BudgetNav({
         {link(
           t("budget.scheduled"),
           icon(IconCalendarRepeat),
-          "/budgets/$budgetId/scheduled",
+          "/workspaces/$workspaceId/scheduled",
           isActive("scheduled"),
         )}
         {link(
           t("budget.bank"),
           icon(IconBuildingBank),
-          "/budgets/$budgetId/bank",
+          "/workspaces/$workspaceId/bank",
           isActive("bank"),
         )}
-        {link(t("budget.rules"), icon(IconFilter), "/budgets/$budgetId/rules", isActive("rules"))}
-        {link(t("budget.tags"), icon(IconTags), "/budgets/$budgetId/tags", isActive("tags"))}
+        {link(t("budget.rules"), icon(IconFilter), "/workspaces/$workspaceId/rules", isActive("rules"))}
+        {link(t("budget.tags"), icon(IconTags), "/workspaces/$workspaceId/tags", isActive("tags"))}
         {link(
           t("budget.members"),
           icon(IconUsers),
-          "/budgets/$budgetId/members",
+          "/workspaces/$workspaceId/members",
           isActive("members"),
         )}
         {link(
           t("budget.settings"),
           icon(IconSettings),
-          "/budgets/$budgetId/settings",
+          "/workspaces/$workspaceId/settings",
           isActive("settings"),
         )}
       </Box>

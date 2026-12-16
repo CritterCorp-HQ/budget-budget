@@ -4,7 +4,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import type { InferResponseType } from "hono/client";
 import { api } from "../../../api.ts";
 
-const investmentApi = api.budgets[":budgetId"].accounts[":accountId"].investment;
+const investmentApi = api.workspaces[":workspaceId"].accounts[":accountId"].investment;
 
 export type InvestmentView = InferResponseType<(typeof investmentApi)["$get"], 200>;
 export type InvestmentTerms = NonNullable<InvestmentView["terms"]>;
@@ -32,32 +32,32 @@ export class InvestmentApiError extends Error {
 }
 
 /** Marked with the budget so that every change of the budget's data refreshes it. */
-const investmentKey = (budgetId: string, accountId: string) =>
-  ["budgets", budgetId, "investment", accountId] as const;
+const investmentKey = (workspaceId: string, accountId: string) =>
+  ["budgets", workspaceId, "investment", accountId] as const;
 
-export const investmentQuery = (budgetId: string, accountId: string) =>
+export const investmentQuery = (workspaceId: string, accountId: string) =>
   queryOptions({
-    queryKey: investmentKey(budgetId, accountId),
+    queryKey: investmentKey(workspaceId, accountId),
     queryFn: async () => {
-      const res = await investmentApi.$get({ param: { budgetId, accountId } });
+      const res = await investmentApi.$get({ param: { workspaceId, accountId } });
       if (!res.ok) throw new InvestmentApiError(res.status);
       return res.json();
     },
     staleTime: 15_000,
   });
 
-export function useSaveInvestmentTerms(budgetId: string, accountId: string) {
+export function useSaveInvestmentTerms(workspaceId: string, accountId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (terms: InvestmentTermsInput) => {
-      const res = await investmentApi.$put({ param: { budgetId, accountId }, json: terms });
+      const res = await investmentApi.$put({ param: { workspaceId, accountId }, json: terms });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         throw new InvestmentApiError(res.status, body.error);
       }
       return res.json();
     },
-    onSuccess: (view) => client.setQueryData(investmentKey(budgetId, accountId), view),
-    onSettled: () => client.invalidateQueries({ queryKey: investmentKey(budgetId, accountId) }),
+    onSuccess: (view) => client.setQueryData(investmentKey(workspaceId, accountId), view),
+    onSettled: () => client.invalidateQueries({ queryKey: investmentKey(workspaceId, accountId) }),
   });
 }

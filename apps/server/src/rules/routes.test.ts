@@ -23,23 +23,23 @@ interface Rule {
   setCategoryName: string | null;
 }
 
-async function categoriesOf(budgetId: string) {
+async function categoriesOf(workspaceId: string) {
   const [group] = await database.db
     .insert(categoryGroups)
-    .values({ budgetId, name: "Alltag" })
+    .values({ workspaceId, name: "Alltag" })
     .returning({ id: categoryGroups.id });
   const [food] = await database.db
     .insert(categories)
-    .values({ budgetId, groupId: group?.id, name: "Essen" })
+    .values({ workspaceId, groupId: group?.id, name: "Essen" })
     .returning({ id: categories.id });
   const [income] = await database.db
     .select({ id: categories.id })
     .from(categories)
-    .where(and(eq(categories.budgetId, budgetId), eq(categories.kind, "income")));
+    .where(and(eq(categories.workspaceId, workspaceId), eq(categories.kind, "income")));
   return { food: food?.id as string, income: income?.id as string };
 }
 
-const base = (w: World) => `/budgets/${w.home}/rules`;
+const base = (w: World) => `/workspaces/${w.home}/rules`;
 const list = async (w: World) => (await json<{ rules: Rule[] }>(await w.owner.get(base(w)))).rules;
 async function create(w: World, body: Record<string, unknown>) {
   const res = await w.owner.post(base(w), body);
@@ -80,7 +80,7 @@ describe("rules", () => {
     const theirs = await categoriesOf(w.other);
     const [foreignPayee] = await database.db
       .insert(payees)
-      .values({ budgetId: w.other, name: "Fremd" })
+      .values({ workspaceId: w.other, name: "Fremd" })
       .returning({ id: payees.id });
     const post = async (body: Record<string, unknown>) => w.owner.post(base(w), body);
     const action = { setCategoryId: mine.food };
@@ -159,7 +159,7 @@ describe("rules", () => {
     expect((await list(w)).map((r) => r.id)).toEqual([a.id, b.id, d.id]);
     expect((await w.owner.post(url, { ids: [a.id, a.id] })).status).toBe(400);
     expect((await w.owner.post(url, { ids: [a.id, crypto.randomUUID()] })).status).toBe(400);
-    const foreign = await w.owner.post(`/budgets/${w.other}/rules/reorder`, { ids: [a.id] });
+    const foreign = await w.owner.post(`/workspaces/${w.other}/rules/reorder`, { ids: [a.id] });
     expect(foreign.status).toBe(400);
   });
 
@@ -175,17 +175,17 @@ describe("rules", () => {
     expect((await w.viewer.post(`${base(w)}/reorder`, { ids: [rule.id] })).status).toBe(403);
   });
 
-  it("keeps budgets apart", async () => {
+  it("keeps workspaces apart", async () => {
     const w = await createWorld(database);
     const c = await categoriesOf(w.home);
     const rule = await create(w, { ...rewe, setCategoryId: c.food });
     expect((await w.outsider.get(base(w))).status).toBe(404);
     // The rule's id under another budget the caller belongs to is simply not there.
-    const res = await w.outsider.patch(`/budgets/${w.other}/rules/${rule.id}`, { value: "x" });
+    const res = await w.outsider.patch(`/workspaces/${w.other}/rules/${rule.id}`, { value: "x" });
     expect([403, 404]).toContain(res.status);
     expect(await list(w)).toHaveLength(1);
     expect(
-      (await json<{ rules: Rule[] }>(await w.outsider.get(`/budgets/${w.other}/rules`))).rules,
+      (await json<{ rules: Rule[] }>(await w.outsider.get(`/workspaces/${w.other}/rules`))).rules,
     ).toEqual([]);
   });
 });

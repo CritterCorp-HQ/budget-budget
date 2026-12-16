@@ -21,7 +21,7 @@ interface Account {
 
 async function setup() {
   const world = await budgetWorld(database);
-  const b = `/budgets/${world.budget.id}`;
+  const b = `/workspaces/${world.budget.id}`;
   const ids = await world.seed(world.budget.id, { Alltag: ["Essen", "Tanken"] });
   const account = async (name: string, type: string, extra: Record<string, unknown> = {}) =>
     json<Account>(await world.owner.post(`${b}/accounts`, { name, type, ...extra }));
@@ -216,7 +216,7 @@ describe("payment category of a credit card", () => {
     const s = await setup();
     const other = await s.createBudget("Other");
     const foreign = await json<Account>(
-      await s.owner.post(`/budgets/${other.id}/accounts`, { name: "X", type: "credit_card" }),
+      await s.owner.post(`/workspaces/${other.id}/accounts`, { name: "X", type: "credit_card" }),
     );
     const res = await s.owner.patch(`${s.b}/accounts/${foreign.id}`, { paymentCategory: true });
     expect(res.status).toBe(404);

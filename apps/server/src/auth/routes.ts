@@ -39,7 +39,7 @@ export function sessionRoutes({
 const createToken = z.object({
   name: z.string().trim().min(1).max(100),
   scope: z.enum(["read", "write"]).default("read"),
-  budgetIds: z.array(z.uuid()).min(1).max(100),
+  workspaceIds: z.array(z.uuid()).min(1).max(100),
   /** Days until the token expires; omitted = never. */
   expiresInDays: z.number().int().min(1).max(3650).optional(),
 });
@@ -66,7 +66,7 @@ export function apiTokenRoutes({
       const result = await createApiToken(db, c.get("user").id, {
         name: input.name,
         scope: input.scope,
-        budgetIds: input.budgetIds,
+        workspaceIds: input.workspaceIds,
         expiresAt,
       });
       // Same answer for a budget that doesn't exist and one the user isn't a member of.
@@ -97,7 +97,7 @@ export function userAdminRoutes({ db }: { db: Database }) {
         if (result === "not_found") return c.json({ error: "not_found" as const }, 404);
         return c.body(null, 204);
       })
-      // `?deleteOwnBudgets=true` confirms that budgets only this user belongs to are deleted too.
+      // `?deleteOwnBudgets=true` confirms that workspaces only this user belongs to are deleted too.
       .delete("/:id", queryParams(deleteQuery), async (c) => {
         const result = await deleteUser(db, c.req.param("id"), {
           deleteOwnBudgets: c.req.valid("query").deleteOwnBudgets === "true",
@@ -110,9 +110,9 @@ export function userAdminRoutes({ db }: { db: Database }) {
           case "instance_owner":
             return c.json({ error: "instance_owner" as const }, 409);
           case "owns_shared_budgets":
-            return c.json({ error: "owns_shared_budgets" as const, budgets: result.budgets }, 409);
+            return c.json({ error: "owns_shared_budgets" as const, workspaces: result.workspaces }, 409);
           case "owns_budgets":
-            return c.json({ error: "owns_budgets" as const, budgets: result.budgets }, 409);
+            return c.json({ error: "owns_budgets" as const, workspaces: result.workspaces }, 409);
         }
       })
   );

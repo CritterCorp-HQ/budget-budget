@@ -37,13 +37,13 @@ apps/
       config.ts      environment parsing (zod)
       auth/          better-auth setup (sign-up rules), session/role middleware, invitations,
                      sessions.ts (lifetime, own sessions), user-admin.ts (disable/delete users)
-      budgets/       /api/budgets: budgets, members, invitations
+      budgets/       /api/workspaces: budgets, members, invitations
       mcp/           /mcp endpoint for AI assistants: tools, money formatting
-      categories/    /api/budgets/:id/categories, category-groups: manage, reorder, delete
+      categories/    /api/workspaces/:id/categories, category-groups: manage, reorder, delete
       bank/          bank import: sync.ts (one connection's sync), mapping.ts (Enable Banking →
                      transactions), scheduler.ts (pg-boss), importer.ts (interface for routes),
                      sync-routes.ts ("Sync now", run history), credentials.ts
-      budget-months/ /api/budgets/:id/months/:month: month summary, assign, move money
+      budget-months/ /api/workspaces/:id/months/:month: month summary, assign, move money
       ynab/          /api/ynab: import a YNAB budget as a new budget — mapping.ts (pure, YNAB export →
                      plan), goals.ts, import.ts (one transaction, batched), routes.ts
       db/            Drizzle schema, client, migrations runner
@@ -138,7 +138,7 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   (`/api/account/tokens`). A token belongs to one user, lists the budgets it may reach and has
   scope `read` (GET/HEAD only) or `write`; the user's role in each budget still applies, and only
   the SHA-256 is stored (the plain token is shown once). Optional expiry, last-used time. Routes
-  accept tokens only through `requireAccess` (budget data routes, `GET /api/budgets[/:id]`);
+  accept tokens only through `requireAccess` (budget data routes, `GET /api/workspaces[/:id]`);
   everything else (`/api/auth`, `/api/me`, `/api/account`, `/api/admin`, sharing, bank
   credentials and connections, YNAB import) is cookie-only and answers 403 `token_not_allowed` to
   a request with an `Authorization` header. A bearer header never falls back to the cookie.
@@ -171,10 +171,10 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   addresses; local ones need an allowlist entry from the instance owner. The address is checked
   when connecting, not before
   ([SSRF protection](integrations/healthchecks.md#ssrf-protection)).
-- **Budget routes** (`/api/budgets/:budgetId/...`) use `requireBudgetRole(minimum)` from
-  `auth/middleware.ts`: it resolves the budget, checks `budget_members.role` (`viewer` < `editor`
+- **Budget routes** (`/api/workspaces/:workspaceId/...`) use `requireWorkspaceRole(minimum)` from
+  `auth/middleware.ts`: it resolves the budget, checks `workspace_members.role` (`viewer` < `editor`
   < `owner`), answers 404 to non-members (indistinguishable from a missing budget) and 403 to
-  members whose role is too low, and exposes `c.get("budget")` and `c.get("role")`. All later
+  members whose role is too low, and exposes `c.get("workspace")` and `c.get("role")`. All later
   budget data (accounts, transactions, categories) goes through it and is scoped by that budget id.
 - **Tests** exercise the real app through `app.request(...)` against PGlite with the real
   migrations (`src/test/harness.ts`), so SQL, constraints and the auth flow are covered without

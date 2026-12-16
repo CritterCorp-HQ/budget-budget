@@ -40,13 +40,13 @@ import { type ScheduleRow, useScheduledMutations } from "./queries.ts";
 
 /** Mounted fresh per use (keyed by the caller), so the state starts clean. */
 export function ScheduleDialog({
-  budgetId,
+  workspaceId,
   currency,
   schedule,
   defaultAccountId,
   onClose,
 }: {
-  budgetId: string;
+  workspaceId: string;
   currency: string;
   /** The schedule to edit; none = a new one. */
   schedule?: ScheduleRow | undefined;
@@ -56,10 +56,10 @@ export function ScheduleDialog({
   const { t } = useTranslation();
   const { parseMoney, locale } = useFormat();
   const frequencyLabel = useFrequencyLabel();
-  const mutations = useScheduledMutations(budgetId);
-  const accounts = useQuery(accountsQuery(budgetId, true)).data?.accounts ?? [];
-  const categories: CategoryList | undefined = useQuery(entryCategoriesQuery(budgetId)).data;
-  const payees: Payee[] = useQuery(payeesQuery(budgetId)).data?.payees ?? [];
+  const mutations = useScheduledMutations(workspaceId);
+  const accounts = useQuery(accountsQuery(workspaceId, true)).data?.accounts ?? [];
+  const categories: CategoryList | undefined = useQuery(entryCategoriesQuery(workspaceId)).data;
+  const payees: Payee[] = useQuery(payeesQuery(workspaceId)).data?.payees ?? [];
 
   const initialFrequency = schedule ? presetOf(schedule.frequency) : undefined;
   const [accountId, setAccountId] = useState(

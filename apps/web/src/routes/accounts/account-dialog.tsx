@@ -20,13 +20,13 @@ const trackingByDefault = (type: Account["type"]) => type === "loan" || type ===
 
 /** Creates an account (with starting balance), or edits name and type of `account`. */
 export function AccountDialog({
-  budgetId,
+  workspaceId,
   currency,
   account,
   opened,
   onClose,
 }: {
-  budgetId: string;
+  workspaceId: string;
   currency: string;
   account?: Account | undefined;
   opened: boolean;
@@ -35,7 +35,7 @@ export function AccountDialog({
   const { t } = useTranslation();
   const { parseMoney } = useFormat();
   const navigate = useNavigate();
-  const mutations = useAccountMutations(budgetId);
+  const mutations = useAccountMutations(workspaceId);
   const [name, setName] = useState(account?.name ?? "");
   const [type, setType] = useState<Account["type"]>(account?.type ?? "checking");
   const [onBudget, setOnBudget] = useState(account?.onBudget ?? true);
@@ -86,8 +86,8 @@ export function AccountDialog({
       }
       onClose();
       await navigate({
-        to: "/budgets/$budgetId/accounts/$accountId",
-        params: { budgetId, accountId: created.id },
+        to: "/workspaces/$workspaceId/accounts/$accountId",
+        params: { workspaceId, accountId: created.id },
       });
     } catch (e) {
       setError(

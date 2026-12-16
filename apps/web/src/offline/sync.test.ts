@@ -15,7 +15,7 @@ const input = (memo: string): QueuedInput => ({
 });
 
 const add = (id: string, userId = "u1") =>
-  enqueue({ id, userId, budgetId: "b1", input: input(id) });
+  enqueue({ id, userId, workspaceId: "b1", input: input(id) });
 
 /** A server that answers with what `answers` says per entry id (default: ok) and records the order. */
 function server(answers: Record<string, SendResult> = {}) {

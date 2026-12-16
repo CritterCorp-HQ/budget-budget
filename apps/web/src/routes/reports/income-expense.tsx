@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useWorkspaceId, useCurrentBudget } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
 import { incomeExpenseQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
@@ -24,13 +24,13 @@ const PRESETS = [
 
 export function IncomeExpenseTab() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const currency = useCurrentBudget()?.currency ?? "EUR";
   const { money, monthShort } = useChartFormat();
   const [selection, setSelection] = useState<Selection>(() => initialSelection("default"));
   const [accountIds, setAccountIds] = useState<string[]>([]);
-  const accounts = useQuery(accountsQuery(budgetId, true));
-  const query = useQuery(incomeExpenseQuery(budgetId, selection.range, accountIds));
+  const accounts = useQuery(accountsQuery(workspaceId, true));
+  const query = useQuery(incomeExpenseQuery(workspaceId, selection.range, accountIds));
   const report = query.data;
 
   const accountOptions = (accounts.data?.accounts ?? [])

@@ -61,7 +61,7 @@ const application = (over: Record<string, unknown> = {}) =>
     ...over,
   });
 
-const url = (w: World) => `/budgets/${w.home}/bank/credentials`;
+const url = (w: World) => `/workspaces/${w.home}/bank/credentials`;
 const body = { applicationId: "app-1", privateKeyPem };
 
 describe("bank credentials", () => {
@@ -169,7 +169,7 @@ describe("bank credentials", () => {
     await s.owner.request("PUT", url(s.w), body);
     const [row] = await database.db.select().from(bankProviderCredentials);
     await database.db.insert(bankConnections).values({
-      budgetId: s.w.home,
+      workspaceId: s.w.home,
       credentialsId: row?.id ?? "",
       aspspName: "Bank",
       aspspCountry: "DE",
@@ -183,7 +183,7 @@ describe("bank credentials", () => {
     expect(await database.db.select().from(bankProviderCredentials)).toHaveLength(0);
   });
 
-  it("hides other budgets from non-members", async () => {
+  it("hides other workspaces from non-members", async () => {
     const s = await setup(() => application());
     const outsider = s.app.client();
     await outsider.signIn("outsider@example.com");

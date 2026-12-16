@@ -36,14 +36,14 @@ export interface PaymentPrefill {
 }
 
 export function LoanTermsDialog({
-  budgetId,
+  workspaceId,
   accountId,
   currency,
   view,
   prefill,
   onClose,
 }: {
-  budgetId: string;
+  workspaceId: string;
   accountId: string;
   currency: string;
   view: LoanView;
@@ -52,7 +52,7 @@ export function LoanTermsDialog({
 }) {
   const { t } = useTranslation();
   const { locale, parseMoney, money } = useFormat();
-  const save = useSaveLoanTerms(budgetId, accountId);
+  const save = useSaveLoanTerms(workspaceId, accountId);
   const terms = view.terms;
   const available = schedulesAvailable(view.schedules);
 

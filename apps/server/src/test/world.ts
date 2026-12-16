@@ -15,12 +15,12 @@ export async function createWorld(
   const { client } = createTestApp(database.db, { today });
   const owner = client();
   await owner.signUp("owner@example.com", "Olga");
-  const home = await json<{ id: string }>(await owner.post("/budgets", { name: "Home" }));
-  const other = await json<{ id: string }>(await owner.post("/budgets", { name: "Other" }));
+  const home = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+  const other = await json<{ id: string }>(await owner.post("/workspaces", { name: "Other" }));
 
-  async function join(budgetId: string, role: "editor" | "viewer", email: string) {
+  async function join(workspaceId: string, role: "editor" | "viewer", email: string) {
     const invite = await json<{ url: string }>(
-      await owner.post(`/budgets/${budgetId}/invitations`, { role }),
+      await owner.post(`/workspaces/${workspaceId}/invitations`, { role }),
     );
     const person = client();
     const res = await person.post(`/invitations/${invite.url.split("/").pop()}/sign-up`, {

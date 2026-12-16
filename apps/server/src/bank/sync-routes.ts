@@ -1,5 +1,5 @@
 /**
- * `/api/budgets/:budgetId/bank/connections/:connectionId/{sync,runs}`: "Sync now" and the
+ * `/api/workspaces/:workspaceId/bank/connections/:connectionId/{sync,runs}`: "Sync now" and the
  * import history of a connection (docs/integrations/enable-banking.md#sync).
  */
 
@@ -23,18 +23,18 @@ function psuOf(c: Context): PsuContext {
 export function syncRoutes({
   db,
   importer,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireSession, requireWorkspaceRole },
 }: {
   db: Database;
   importer: Importer;
   mw: ReturnType<typeof authMiddleware>;
 }) {
-  async function ownConnection(budgetId: string, id: string) {
+  async function ownConnection(workspaceId: string, id: string) {
     if (!uuid.safeParse(id).success) return undefined;
     const [row] = await db
       .select({ id: bankConnections.id })
       .from(bankConnections)
-      .where(and(eq(bankConnections.budgetId, budgetId), eq(bankConnections.id, id)));
+      .where(and(eq(bankConnections.workspaceId, workspaceId), eq(bankConnections.id, id)));
     return row;
   }
 
@@ -43,10 +43,10 @@ export function syncRoutes({
   return new Hono<SessionEnv>()
     .use("*", requireSession)
     .post(
-      "/:budgetId/bank/connections/:connectionId/sync",
-      requireBudgetRole("editor"),
+      "/:workspaceId/bank/connections/:connectionId/sync",
+      requireWorkspaceRole("editor"),
       async (c) => {
-        const connection = await ownConnection(c.get("budget").id, c.req.param("connectionId"));
+        const connection = await ownConnection(c.get("workspace").id, c.req.param("connectionId"));
         if (!connection) return c.json(notFound, 404);
         const outcome = await importer.syncNow(connection.id, {
           trigger: "manual",
@@ -65,10 +65,10 @@ export function syncRoutes({
       },
     )
     .get(
-      "/:budgetId/bank/connections/:connectionId/runs",
-      requireBudgetRole("viewer"),
+      "/:workspaceId/bank/connections/:connectionId/runs",
+      requireWorkspaceRole("viewer"),
       async (c) => {
-        const connection = await ownConnection(c.get("budget").id, c.req.param("connectionId"));
+        const connection = await ownConnection(c.get("workspace").id, c.req.param("connectionId"));
         if (!connection) return c.json(notFound, 404);
         const runs = await db
           .select()

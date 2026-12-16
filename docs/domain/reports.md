@@ -1,7 +1,7 @@
 # Reports
 
-Four read-only reports under `/budgets/:id/reports` (tab "Berichte"). All routes are under
-`/api/budgets/:budgetId/reports`, viewer role, with `from` and `to` as months (`YYYY-MM`,
+Four read-only reports under `/workspaces/:id/reports` (tab "Berichte"). All routes are under
+`/api/workspaces/:workspaceId/reports`, viewer role, with `from` and `to` as months (`YYYY-MM`,
 inclusive, `from ≤ to`, at most 120 months; otherwise 400 `invalid_range`). Account and category
 ids are looked up within the budget (400 `invalid_reference`); ids are comma-separated lists.
 
