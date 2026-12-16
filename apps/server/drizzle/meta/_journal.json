@@ -183,6 +183,13 @@
       "when": 1797286719652,
       "tag": "0025_pending_transactions",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797427982432,
+      "tag": "0026_workspaces",
+      "breakpoints": true
     }
   ]
 }

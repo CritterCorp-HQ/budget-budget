@@ -2,7 +2,7 @@
  * Database schema. Conventions (see docs/domain/data-model.md):
  * - Amounts are bigint minor units (cents), mapped to JS numbers.
  * - Budget months are stored as the first day of the month (`date`).
- * - Everything a user can see belongs to exactly one budget.
+ * - Everything a user can see belongs to exactly one workspace (ADR 0027, docs/platform.md).
  */
 import { sql } from "drizzle-orm";
 import {
@@ -172,14 +172,9 @@ export const healthcheckAllowlist = pgTable("healthcheck_allowlist", {
   createdAt: createdAt(),
 });
 
-export const budgetingMethod = pgEnum("budgeting_method", ["zero_based_envelope"]);
-
 export const workspaces = pgTable("workspaces", {
   id: id(),
   name: text().notNull(),
-  /** ISO 4217 code of the budget's main currency. */
-  currency: text().notNull(),
-  method: budgetingMethod().notNull().default("zero_based_envelope"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -201,7 +196,7 @@ export const workspaceMembers = pgTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
 );
 
-/** One-time link that lets a person join a budget (and sign up, once the instance is closed). */
+/** One-time link that lets a person join a workspace (and sign up, once the instance is closed). */
 export const invitations = pgTable(
   "invitations",
   {
@@ -264,6 +259,22 @@ export const apiTokenWorkspaces = pgTable(
   },
   (t) => [primaryKey({ columns: [t.tokenId, t.workspaceId] })],
 );
+
+// --- Domain ------------------------------------------------------------------
+
+export const budgetingMethod = pgEnum("budgeting_method", ["zero_based_envelope"]);
+
+/** The budget side of a workspace: its main currency and budgeting method. One row per workspace. */
+export const budgetSettings = pgTable("budget_settings", {
+  workspaceId: uuid()
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: "cascade" }),
+  /** ISO 4217 code of the budget's main currency. */
+  currency: text().notNull(),
+  method: budgetingMethod().notNull().default("zero_based_envelope"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
 
 // --- Accounts ----------------------------------------------------------------
 
