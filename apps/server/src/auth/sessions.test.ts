@@ -144,7 +144,9 @@ describe("revoking sessions", () => {
   it("never lists or revokes another user's sessions", async () => {
     const { client, laptop } = await world();
     // A second user, via an invitation to Olga's workspace.
-    const workspace = await json<{ id: string }>(await laptop.post("/workspaces", { name: "Home" }));
+    const workspace = await json<{ id: string }>(
+      await laptop.post("/workspaces", { name: "Home" }),
+    );
     const invite = await json<{ url: string }>(
       await laptop.post(`/workspaces/${workspace.id}/invitations`, { role: "viewer" }),
     );

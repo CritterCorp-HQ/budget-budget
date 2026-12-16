@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrency } from "../../budget-settings.ts";
-import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
+import { useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
 import { netWorthQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";

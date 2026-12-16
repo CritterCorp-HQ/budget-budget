@@ -115,7 +115,10 @@ export function userAdminRoutes({ db }: { db: Database }) {
               409,
             );
           case "owns_workspaces":
-            return c.json({ error: "owns_workspaces" as const, workspaces: result.workspaces }, 409);
+            return c.json(
+              { error: "owns_workspaces" as const, workspaces: result.workspaces },
+              409,
+            );
         }
       })
   );

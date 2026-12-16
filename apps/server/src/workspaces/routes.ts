@@ -59,7 +59,7 @@ export function workspaceRoutes({
 
   return (
     new Hono<SessionEnv>()
-      // API tokens (ADR 0028) may read workspaces, only those they list. Creating, renaming,
+      // API tokens (ADR 0027, personal API tokens) may read workspaces, only those they list. Creating, renaming,
       // deleting and sharing are for the signed-in user: every route but the two reads has `noToken`.
       .use("*", requireAccess)
       .get("/", async (c) => {

@@ -8,7 +8,6 @@ import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useCurrency } from "../../budget-settings.ts";
 import { useFormat } from "../../i18n/format.ts";
-import { useCurrentWorkspace } from "../workspaces.tsx";
 import type { TransactionRow } from "./queries.ts";
 
 type Line = TransactionRow["splits"][number];

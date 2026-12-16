@@ -1,10 +1,13 @@
 # Data model
 
 Source of truth: [`apps/server/src/db/schema.ts`](../../apps/server/src/db/schema.ts). This page
-explains the why.
+explains the why. In code, database and API a budget is a **workspace** (the platform's data
+boundary, [platform.md](../platform.md), [ADR 0100](../adr/0100-budget-budget-follows-the-app-template.md));
+the interface and this page say "budget". Users, sessions, roles and invitations are described in
+[platform.md](../platform.md).
 
 ```
-users ──< workspace_members >── budgets ──< accounts ──< transactions >── categories
+users ──< workspace_members >── workspaces ──< accounts ──< transactions >── categories
                                │  │                       │                 │
                                │  └──< category_groups ──<┼── categories ──< category_months
                                │                          └── payees
@@ -12,7 +15,7 @@ users ──< workspace_members >── budgets ──< accounts ──< transac
                                                                           └──< import_runs
 ```
 
-Also: `users` ──< `sessions`, `auth_accounts` (login); `budgets` ──< `invitations`; `budgets` ──< `tags` >──< `transactions` (via `transaction_tags`).
+Also: `users` ──< `sessions`, `auth_accounts` (login); `workspaces` ──< `invitations`; `workspaces` ──< `budget_settings` (one row); `workspaces` ──< `tags` >──< `transactions` (via `transaction_tags`).
 
 ## Conventions
 
@@ -27,56 +30,19 @@ Also: `users` ──< `sessions`, `auth_accounts` (login); `budgets` ──< `in
 - **Ownership**: every row belongs to exactly one budget (directly or through its parent). All
   queries are scoped by budget.
 
-## Users and sharing
+## Users, sharing and budget settings
 
-`users` matches better-auth's user model ([ADR 0007](../adr/0007-authentication-with-better-auth.md))
-plus `instance_role`. better-auth also owns `sessions` (cookie sessions), `auth_accounts` (login
-methods, incl. the password hash; "auth" because `accounts` are money accounts) and
-`verifications`.
+Users, sessions, instance and workspace roles, invitations, disabling and deleting accounts are
+the platform's: see [platform.md](../platform.md). What Budget Budget adds to a workspace is the
+**`budget_settings`** row it gets when it is created (`createWorkspace`, together with its income
+category): the main `currency` (ISO 4217, `EUR` by default) and the budgeting `method`
+(`zero_based_envelope`, [budgeting.md](budgeting.md)).
 
-**Instance role vs. budget role.** `users.instance_role` is `owner` or `member` and is about the
-_installation_: the instance owner sees the System page, can update the app and manages the users. It is set once:
-the first account created on an empty `users` table becomes `owner` (a partial unique index allows
-only one, which also makes two simultaneous first sign-ups safe), everyone else is `member`. It
-is not the budget role below.
-
-**Disabled and deleted users** ([ADR 0024](../adr/0024-sessions-and-user-management.md)).
-`users.disabled_at` is `null` for an active account. The instance owner can disable an account
-(no sign-in on any path, all sessions gone at once, `requireSession` rejects it on the next
-request, its open invitations are revoked; memberships and data stay) and enable it again.
-Deleting removes the account and cascades to its sessions, login methods, second factor,
-memberships and invitations. The instance owner can be neither disabled nor deleted. Budgets are
-never orphaned or reassigned: a user who is the last owner of a budget with other members can't
-be deleted until another member was made owner; budgets where they are the only member are
-deleted with them, only on explicit confirmation.
-
-**Sessions.** A row in `sessions` per signed-in device (`user_agent`, `ip_address`, `created_at`,
-`updated_at` = last active, refreshed at most hourly). The secret `token` (the cookie) is never
-sent to the client; the list uses the row `id`. Idle for 7 days or older than 30 days: dead.
-
-**Sign-up is closed** once a user exists. The only way in is an invitation.
-
-`workspace_members` links users to budgets with a role:
-
-| Role     | Can                                                                   |
-| -------- | --------------------------------------------------------------------- |
-| `owner`  | everything, incl. members, bank credentials, deleting the budget      |
-| `editor` | budget, transactions, accounts, bank connections (link, re-authorize) |
-| `viewer` | read only                                                             |
-
-Every budget keeps at least one `owner` (changing a role or removing a member that would remove
-the last one is rejected with 409). Creating a budget makes the creator its `owner` and creates
-its income category in the same transaction. Members may leave a budget themselves.
-
-`invitations` are one-time links to join a budget with a given role (and optionally restricted to
-one email address). The link carries a random 256-bit token; only its SHA-256 (`token_hash`) is
-stored, so the link can't be recovered later, only shown once on creation. They expire after 7
-days and are consumed by one atomic `UPDATE` (`accepted_at` / `accepted_by`), so a token works once
-even if used concurrently. Opening a link lets a new person sign up (it is the only way to create
-an account after the first) or lets a logged-in user join. Already being a member keeps the higher
-role.
-
-A user can be a member of several budgets (e.g. household + personal).
+`GET /api/workspaces/:workspaceId/budget-settings` (any member, API tokens too) returns them;
+`PATCH` `{ currency }` (owner) changes the currency, but only while the budget has no account
+(409 `has_accounts` otherwise), because every amount is in minor units of that currency and
+accounts take it over when they are created. The web app lets the owner pick the currency when
+creating a budget.
 
 ## Accounts
 
@@ -295,7 +261,7 @@ payees ("Italienreise 2026", "Steuer: Werbungskosten", "erstattungsfähig"). **T
 on anything**: budget, balances, reports, rules, import, approval and reconciliation all ignore
 them. They only appear in the transaction list and work as a search criterion.
 
-- `tags` (`workspace_id` → `budgets`, cascade; `name`; `color`; `created_at`): shared by all members
+- `tags` (`workspace_id` → `workspaces`, cascade; `name`; `color`; `created_at`): shared by all members
   of the budget. The name is trimmed, not empty, at most 40 characters and unique per budget
   ignoring case (unique index on `lower(name)`, like payees). The colour is always `#rrggbb`
   (lower case, check constraint); duplicates are allowed.

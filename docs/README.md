@@ -4,6 +4,8 @@
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | [vision.md](vision.md)                                           | Why this exists, product principles, hard requirements and their status    |
 | [architecture.md](architecture.md)                               | System overview, repository layout, runtime                                |
+| [platform.md](platform.md)                                       | Users, workspaces, roles, invitations: what the app template provides      |
+| [template.md](template.md)                                       | Taking updates from the app template, numbering rules                      |
 | [domain/budgeting.md](domain/budgeting.md)                       | How zero-based envelope budgeting works here, and how other methods fit in |
 | [domain/data-model.md](domain/data-model.md)                     | Entities, relationships, conventions                                       |
 | [domain/reports.md](domain/reports.md)                           | Spending, income vs. expense and net worth reports                         |

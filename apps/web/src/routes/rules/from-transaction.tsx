@@ -6,7 +6,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrency } from "../../budget-settings.ts";
 import type { TransactionRow } from "../accounts/queries.ts";
-import { useCurrentWorkspace } from "../workspaces.tsx";
 import { RuleDialog, type RuleDraft } from "./rule-dialog.tsx";
 
 /** `GET …/transactions/:id/bank-details` (only the parts a rule needs). */

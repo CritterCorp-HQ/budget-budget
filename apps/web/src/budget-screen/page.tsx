@@ -182,8 +182,8 @@ export function BudgetOverviewPage() {
   );
   const [deletingGroup, setDeletingGroup] = useState<{ id: string; name: string } | null>(null);
 
-  if (!budget) return null;
   const currency = useCurrency();
+  if (!budget) return null;
   const canEdit = budget.role !== "viewer";
   const money = (amount: number) => format.money(amount, currency);
   const list = categories.data;

@@ -23,9 +23,9 @@ request (limit: 200 per hour); preview and import each read once.
 
 Session required; any logged-in user.
 
-| Request                                                                      | Answer                                                   |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `POST /api/ynab/budgets` `{ token }`                                         | `{ budgets: [{ id, name, lastModifiedOn, currency }] }`  |
+| Request                                                                      | Answer                                                         |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `POST /api/ynab/budgets` `{ token }`                                         | `{ budgets: [{ id, name, lastModifiedOn, currency }] }`        |
 | `POST /api/ynab/import` `{ token, ynabBudgetId, name?, currency?, dryRun? }` | `{ workspaceId, report }`; `workspaceId` is null for a dry run |
 
 `currency` is only needed if YNAB doesn't state the budget's currency. Errors: `400 invalid_token`

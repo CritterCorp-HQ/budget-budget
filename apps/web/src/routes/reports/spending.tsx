@@ -22,7 +22,7 @@ import { useTranslation } from "react-i18next";
 import { categoriesQuery } from "../../budget-screen/data.ts";
 import { useCurrency } from "../../budget-settings.ts";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
+import { useWorkspaceId } from "../workspaces.tsx";
 import { colorAt, NONE_COLOR, useChartFormat } from "./chart-format.ts";
 import { type SpendingReport, spendingQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
