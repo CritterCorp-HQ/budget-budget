@@ -199,7 +199,9 @@ export function MoveForm({
         />
         <AmountInput
           size="xs"
-          autoFocus
+          // Not `autoFocus`: React would focus it while the portal dropdown still sits at the
+          // page origin and scroll there. The popover's focus trap focuses it without scrolling.
+          data-autofocus
           currency={currency}
           label={t("budgetScreen.move.amount")}
           error={invalid ? t("budgetScreen.invalidAmount") : undefined}
