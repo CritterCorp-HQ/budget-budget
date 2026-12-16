@@ -11,7 +11,7 @@ import {
 } from "./cache.ts";
 import { closeDb } from "./db.ts";
 
-const key = ["budgets", "b1", "accounts", { includeClosed: true }];
+const key = ["workspaces", "b1", "accounts", { includeClosed: true }];
 const offline = () => Promise.reject(new TypeError("Failed to fetch"));
 
 beforeEach(async () => {

@@ -3,6 +3,12 @@
 Short records of decisions that are hard to reverse. Format: [template.md](template.md).
 Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 
+Numbers 0001–0099 are the platform's (shared with the app template, see
+[template.md](../template.md#numbering)) and Budget Budget's domain decisions in the gaps; the
+app's own decisions from here on start at **0100**. Two files carry 0027, the platform's and the
+older one of Budget Budget (API tokens); both stay under that number because code and docs refer
+to it.
+
 | #                                                         | Decision                                                              | Status   |
 | --------------------------------------------------------- | --------------------------------------------------------------------- | -------- |
 | [0001](0001-record-architecture-decisions.md)             | Record architecture decisions                                         | Accepted |
@@ -32,8 +38,10 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0025](0025-signed-images-and-verified-updates.md)        | Signed images, verified by the updater; pinned build inputs           | Accepted |
 | [0026](0026-csrf-protection-by-origin.md)                 | CSRF protection: state-changing requests only from the app origin     | Accepted |
 | [0027](0027-personal-api-tokens.md)                       | Personal API tokens: per user, per budget, read or write              | Accepted |
+| [0027](0027-workspace-as-isolation-boundary.md)           | Workspace as the data boundary (platform; a budget is a workspace)    | Accepted |
 | [0028](0028-mcp-endpoint.md)                              | MCP endpoint: stateless, token-authenticated, tools served by the API | Accepted |
 | [0029](0029-loan-terms-and-interest-booking.md)           | Loan terms and automatic interest booking (30/360, booked periods)    | Accepted |
 | [0030](0030-offline-entry-and-pwa.md)                     | Offline entry and PWA: IndexedDB queue, idempotent create by id       | Proposed |
 | [0031](0031-investment-return-model.md)                   | Investment accounts: effective return, contribution vs. gain, booking | Accepted |
 | [0032](0032-pending-bank-transactions.md)                 | Pending bank transactions: imported, reconciled with the booking      | Accepted |
+| [0100](0100-budget-budget-follows-the-template.md)        | Budget Budget follows the app template; a budget is a workspace       | Accepted |

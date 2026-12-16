@@ -63,7 +63,7 @@ export async function enterOccurrence(
   let id: string;
   let counterpartId: string | null = null;
   if (schedule.transferAccountId) {
-    const created = await createTransfer(tx, schedule.budgetId, {
+    const created = await createTransfer(tx, schedule.workspaceId, {
       accountId: schedule.accountId,
       targetAccountId: schedule.transferAccountId,
       date,
@@ -145,12 +145,14 @@ export async function advance(tx: Tx, schedule: ScheduleRow, until?: string) {
  * Locks and returns the schedule if it still exists with the same next date (someone else may
  * have advanced or deleted it meanwhile). Waits for a concurrent writer.
  */
-export async function lockSchedule(tx: Tx, budgetId: string, id: string) {
+export async function lockSchedule(tx: Tx, workspaceId: string, id: string) {
   if (!z.uuid().safeParse(id).success) return undefined;
   const [row] = await tx
     .select()
     .from(scheduledTransactions)
-    .where(and(eq(scheduledTransactions.budgetId, budgetId), eq(scheduledTransactions.id, id)))
+    .where(
+      and(eq(scheduledTransactions.workspaceId, workspaceId), eq(scheduledTransactions.id, id)),
+    )
     .for("update");
   return row;
 }
@@ -172,7 +174,7 @@ async function materializeOne(tx: Tx, id: string, today: string): Promise<number
 
 export interface MaterializeOptions {
   today: string;
-  budgetId?: string | undefined;
+  workspaceId?: string | undefined;
   scheduleId?: string | undefined;
   log?: MaterializeLogger | undefined;
 }
@@ -186,7 +188,7 @@ export interface MaterializeOptions {
  */
 export async function materializeDue(
   db: Database,
-  { today, budgetId, scheduleId, log }: MaterializeOptions,
+  { today, workspaceId, scheduleId, log }: MaterializeOptions,
 ): Promise<number> {
   const target = db
     .select({ id: scheduledTransactions.id })
@@ -196,7 +198,7 @@ export async function materializeDue(
       and(
         lte(scheduledTransactions.nextDate, today),
         isNull(accounts.closedAt),
-        budgetId ? eq(scheduledTransactions.budgetId, budgetId) : undefined,
+        workspaceId ? eq(scheduledTransactions.workspaceId, workspaceId) : undefined,
         scheduleId ? eq(scheduledTransactions.id, scheduleId) : undefined,
       ),
     )

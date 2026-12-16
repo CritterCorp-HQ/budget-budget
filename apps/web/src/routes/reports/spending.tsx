@@ -1,4 +1,5 @@
 /** Spending report: donut by group (drill-down to categories), stacked bars per month, table. */
+
 import { averagePerMonth, categoryLabel, shareBasisPoints } from "@budget-budget/core";
 import { BarChart, DonutChart } from "@mantine/charts";
 import {
@@ -19,8 +20,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { categoriesQuery } from "../../budget-screen/data.ts";
+import { useCurrency } from "../../budget-settings.ts";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useWorkspaceId } from "../workspaces.tsx";
 import { colorAt, NONE_COLOR, useChartFormat } from "./chart-format.ts";
 import { type SpendingReport, spendingQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
@@ -92,8 +94,8 @@ function groupRows(report: SpendingReport, uncategorizedLabel: string) {
 
 export function SpendingTab() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
-  const currency = useCurrentBudget()?.currency ?? "EUR";
+  const workspaceId = useWorkspaceId();
+  const currency = useCurrency();
   const { money, percent, monthShort } = useChartFormat();
   const [selection, setSelection] = useState<Selection>(() => initialSelection("default"));
   const [accountIds, setAccountIds] = useState<string[]>([]);
@@ -101,8 +103,8 @@ export function SpendingTab() {
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [drill, setDrill] = useState<string | null>(null);
 
-  const accounts = useQuery(accountsQuery(budgetId, true));
-  const categoryList = useQuery(categoriesQuery(budgetId));
+  const accounts = useQuery(accountsQuery(workspaceId, true));
+  const categoryList = useQuery(categoriesQuery(workspaceId));
 
   // A selected group stands for all of its categories.
   const effectiveCategoryIds = useMemo(() => {
@@ -114,7 +116,7 @@ export function SpendingTab() {
   }, [categoryIds, groupIds, categoryList.data]);
 
   const query = useQuery(
-    spendingQuery(budgetId, selection.range, accountIds, effectiveCategoryIds),
+    spendingQuery(workspaceId, selection.range, accountIds, effectiveCategoryIds),
   );
   const report = query.data;
   const groups = useMemo(

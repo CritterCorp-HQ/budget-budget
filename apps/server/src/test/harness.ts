@@ -42,10 +42,10 @@ export async function createTestDatabase() {
     db,
     /** The raw PGlite handle, for DDL and assertions on stored data. */
     client,
-    /** Empties all data (keeps the schema). Cascades from users and budgets reach everything. */
+    /** Empties all data (keeps the schema). Cascades from users and workspaces reach everything. */
     async reset() {
       await client.exec(
-        "truncate table users, budgets, verifications, sign_in_attempts, healthcheck_allowlist cascade",
+        "truncate table users, workspaces, verifications, sign_in_attempts, healthcheck_allowlist cascade",
       );
     },
     close: () => client.close(),
@@ -126,6 +126,7 @@ export function createTestApp(
     webDist,
     fetch = unexpectedFetch,
     healthchecks = {},
+    singlePerson = false,
     today,
     rateLimit = { enabled: false },
     proxies,
@@ -142,6 +143,11 @@ export function createTestApp(
      * any ping fails the test.
      */
     healthchecks?: HealthchecksDeps;
+    /**
+     * Single-person mode. Off by default whatever the app sets, so the platform's tests (and
+     * isolation tests with several workspaces) run unchanged; tests of the mode switch it on.
+     */
+    singlePerson?: boolean;
     /** Pins today's date ("YYYY-MM-DD") for scheduled transactions. */
     today?: (() => string) | undefined;
     /** better-auth's rate limiter, off in tests unless asked for. */
@@ -173,6 +179,7 @@ export function createTestApp(
     secrets,
     fetch,
     healthchecks: { resolve: publicResolver, transport: unexpectedPing, ...healthchecks },
+    singlePerson,
     today,
     proxies: proxies && trustedProxies(proxies),
     log,

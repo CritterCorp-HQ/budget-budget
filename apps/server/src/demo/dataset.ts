@@ -127,7 +127,7 @@ export interface DemoPerson {
 }
 
 export interface DemoDataset {
-  /** Owner of the instance and of both budgets. */
+  /** Owner of the instance and of both workspaces. */
   owner: DemoPerson;
   /** Joins the household budget as an editor. */
   partner: DemoPerson;

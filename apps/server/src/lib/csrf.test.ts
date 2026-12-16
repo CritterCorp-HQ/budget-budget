@@ -106,7 +106,7 @@ describe("CSRF protection (ADR 0026)", () => {
 
     it("accepts the app's own Referer when there is no Origin", async () => {
       const { send } = setup();
-      expect((await call(send, { referer: `${APP_URL}/budgets/x` })).status).toBe(allowed);
+      expect((await call(send, { referer: `${APP_URL}/workspaces/x` })).status).toBe(allowed);
     });
 
     it("does not touch GET, HEAD or OPTIONS", async () => {
@@ -125,7 +125,7 @@ describe("CSRF protection (ADR 0026)", () => {
     const { send, json } = setup();
     const foreign = json({ origin: "https://evil.example" });
     expect((await send("POST", "/api/nope", foreign, "{}")).status).toBe(403);
-    expect((await send("POST", "/api/budgets/x/unknown/deep", foreign, "{}")).status).toBe(403);
+    expect((await send("POST", "/api/workspaces/x/unknown/deep", foreign, "{}")).status).toBe(403);
     expect((await send("DELETE", "/api", foreign)).status).toBe(403);
     expect((await send("POST", "/api/nope", json({ origin: APP_URL }), "{}")).status).toBe(404);
   });

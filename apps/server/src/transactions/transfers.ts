@@ -56,13 +56,13 @@ export interface AccountInfo {
 
 export async function loadAccount(
   tx: Tx,
-  budgetId: string,
+  workspaceId: string,
   id: string,
 ): Promise<AccountInfo | undefined> {
   const [row] = await tx
     .select({ id: accounts.id, onBudget: accounts.onBudget, closedAt: accounts.closedAt })
     .from(accounts)
-    .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, id)));
+    .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.id, id)));
   return row && { id: row.id, onBudget: row.onBudget, closed: row.closedAt !== null };
 }
 
@@ -150,12 +150,12 @@ async function pair(tx: Tx, own: Half, ownAccount: AccountInfo, target: AccountI
 
 export async function transferTarget(
   tx: Tx,
-  budgetId: string,
+  workspaceId: string,
   ownAccountId: string,
   targetAccountId: string,
 ) {
   if (ownAccountId === targetAccountId) return reject({ error: "same_account" });
-  const target = await loadAccount(tx, budgetId, targetAccountId);
+  const target = await loadAccount(tx, workspaceId, targetAccountId);
   if (!target) return reject({ error: "invalid_reference", field: "transferAccountId" });
   if (target.closed) return reject({ error: "account_closed" });
   return target;
@@ -168,12 +168,12 @@ export async function transferTarget(
  */
 export async function ruleTransferTarget(
   tx: Tx,
-  budgetId: string,
+  workspaceId: string,
   ownAccountId: string,
   targetAccountId: string | null,
 ): Promise<string | null> {
   if (targetAccountId === null || targetAccountId === ownAccountId) return null;
-  const target = await loadAccount(tx, budgetId, targetAccountId);
+  const target = await loadAccount(tx, workspaceId, targetAccountId);
   return target && !target.closed ? target.id : null;
 }
 
@@ -196,17 +196,17 @@ export interface NewTransfer {
  * Creates a transfer (or links an existing transaction of the target account as its other
  * half, see {@link pair}). Returns the id of the half in `accountId` and of the other half.
  */
-export async function createTransfer(tx: Tx, budgetId: string, input: NewTransfer) {
-  const account = await loadAccount(tx, budgetId, input.accountId);
+export async function createTransfer(tx: Tx, workspaceId: string, input: NewTransfer) {
+  const account = await loadAccount(tx, workspaceId, input.accountId);
   if (!account) return reject({ error: "invalid_reference", field: "accountId" });
   if (account.closed) return reject({ error: "account_closed" });
-  const target = await transferTarget(tx, budgetId, input.accountId, input.targetAccountId);
+  const target = await transferTarget(tx, workspaceId, input.accountId, input.targetAccountId);
   let categoryId = input.categoryId ?? null;
   if (categoryId) {
     const [category] = await tx
       .select({ id: categories.id, debtAccountId: categories.debtAccountId })
       .from(categories)
-      .where(and(eq(categories.budgetId, budgetId), eq(categories.id, categoryId)));
+      .where(and(eq(categories.workspaceId, workspaceId), eq(categories.id, categoryId)));
     if (!category) return reject({ error: "invalid_reference", field: "categoryId" });
     // A debt category belongs to a transfer to its own account only (ADR 0020).
     if (category.debtAccountId && category.debtAccountId !== target.id) {
@@ -255,7 +255,7 @@ export async function createTransfer(tx: Tx, budgetId: string, input: NewTransfe
  */
 export async function linkTransfer(
   tx: Tx,
-  budgetId: string,
+  workspaceId: string,
   transactionId: string,
   targetAccountId: string,
 ) {
@@ -281,9 +281,9 @@ export async function linkTransfer(
     .where(eq(transactionSplits.transactionId, transactionId))
     .limit(1);
   if (split) return reject({ error: "transfer_not_allowed" });
-  const account = await loadAccount(tx, budgetId, own.accountId);
+  const account = await loadAccount(tx, workspaceId, own.accountId);
   if (!account) throw new Error(`account ${own.accountId} vanished`);
-  const target = await transferTarget(tx, budgetId, own.accountId, targetAccountId);
+  const target = await transferTarget(tx, workspaceId, own.accountId, targetAccountId);
   return pair(tx, own, account, target);
 }
 

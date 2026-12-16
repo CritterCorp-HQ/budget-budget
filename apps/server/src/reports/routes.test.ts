@@ -34,16 +34,16 @@ async function setup(today?: () => string) {
   const [giro, spar, depot, card] = await database.db
     .insert(accounts)
     .values([
-      { budgetId: world.budget.id, name: "Giro", type: "checking", currency: "EUR" },
-      { budgetId: world.budget.id, name: "Spar", type: "savings", currency: "EUR" },
+      { workspaceId: world.budget.id, name: "Giro", type: "checking", currency: "EUR" },
+      { workspaceId: world.budget.id, name: "Spar", type: "savings", currency: "EUR" },
       {
-        budgetId: world.budget.id,
+        workspaceId: world.budget.id,
         name: "Depot",
         type: "investment",
         currency: "EUR",
         onBudget: false,
       },
-      { budgetId: world.budget.id, name: "Karte", type: "credit_card", currency: "EUR" },
+      { workspaceId: world.budget.id, name: "Karte", type: "credit_card", currency: "EUR" },
     ])
     .returning({ id: accounts.id });
   if (!giro || !spar || !depot || !card) throw new Error("setup");
@@ -74,7 +74,7 @@ async function setup(today?: () => string) {
       .set({ transferTransactionId: out })
       .where(eq(transactions.id, into));
   };
-  const base = `/budgets/${world.budget.id}/reports`;
+  const base = `/workspaces/${world.budget.id}/reports`;
   const spending = async (query: string) =>
     json<Spending>(await world.owner.get(`${base}/spending?${query}`));
   const range = "from=2026-09&to=2026-11";
@@ -183,7 +183,7 @@ describe("spending report", () => {
     const otherIds = await (async () => {
       const [account] = await database.db
         .insert(accounts)
-        .values({ budgetId: other.id, name: "X", type: "checking", currency: "EUR" })
+        .values({ workspaceId: other.id, name: "X", type: "checking", currency: "EUR" })
         .returning({ id: accounts.id });
       return account?.id ?? "";
     })();
@@ -365,8 +365,8 @@ describe("runway", () => {
     const [invest, loan] = await database.db
       .insert(accounts)
       .values([
-        { budgetId: budget.id, name: "ETF", type: "investment", currency: "EUR" },
-        { budgetId: budget.id, name: "Kredit", type: "loan", currency: "EUR" },
+        { workspaceId: budget.id, name: "ETF", type: "investment", currency: "EUR" },
+        { workspaceId: budget.id, name: "Kredit", type: "loan", currency: "EUR" },
       ])
       .returning({ id: accounts.id });
     await tx(invest?.id ?? "", "2026-11-05", 100000, ids.income);
@@ -426,7 +426,7 @@ describe("runway", () => {
     const other = await createBudget("Other");
     const [account] = await database.db
       .insert(accounts)
-      .values({ budgetId: other.id, name: "X", type: "checking", currency: "EUR" })
+      .values({ workspaceId: other.id, name: "X", type: "checking", currency: "EUR" })
       .returning({ id: accounts.id });
     const foreign = await get(`from=2026-09&to=2026-09&accountIds=${account?.id}`);
     expect(foreign.status).toBe(400);

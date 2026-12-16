@@ -1,4 +1,4 @@
-/** `/budgets/$budgetId/reports`: spending, income vs. expense, net worth, runway. */
+/** `/workspaces/$workspaceId/reports`: spending, income vs. expense, net worth, runway. */
 import { Stack, Tabs, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

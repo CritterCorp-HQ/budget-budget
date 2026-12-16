@@ -241,7 +241,7 @@ async function prepareDatabase(config: DemoConfig, appUrl: string): Promise<stri
       log: say,
     });
     say(
-      `seeded ${summary.transactions} transactions in ${summary.budgets} budgets ` +
+      `seeded ${summary.transactions} transactions in ${summary.workspaces} workspaces ` +
         `(${summary.toReview} to review) in ${Math.round((Date.now() - started) / 1000)} s`,
     );
     return url;

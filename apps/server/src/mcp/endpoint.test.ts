@@ -17,15 +17,15 @@ async function world() {
   const olga = client();
   await olga.signUp("olga@example.com", "Olga");
   const budget = await json<{ id: string }>(
-    await olga.post("/budgets", { name: "Household", currency: "EUR" }),
+    await olga.post("/workspaces", { name: "Household", currency: "EUR" }),
   );
   const other = await json<{ id: string }>(
-    await olga.post("/budgets", { name: "Club", currency: "EUR" }),
+    await olga.post("/workspaces", { name: "Club", currency: "EUR" }),
   );
   const token = async (budgetIds: string[], scope: "read" | "write" = "read") =>
     (
       await json<{ token: string }>(
-        await olga.post("/account/tokens", { name: "mcp", scope, budgetIds }),
+        await olga.post("/account/tokens", { name: "mcp", scope, workspaceIds: budgetIds }),
       )
     ).token;
 
@@ -62,15 +62,15 @@ async function world() {
 /** A category with an expense and an income, in a checking account. */
 async function seed(olga: Awaited<ReturnType<typeof world>>["olga"], budgetId: string) {
   const account = await json<{ id: string }>(
-    await olga.post(`/budgets/${budgetId}/accounts`, { name: "Checking", type: "checking" }),
+    await olga.post(`/workspaces/${budgetId}/accounts`, { name: "Checking", type: "checking" }),
   );
-  await olga.post(`/budgets/${budgetId}/category-groups`, { name: "Everyday" });
+  await olga.post(`/workspaces/${budgetId}/category-groups`, { name: "Everyday" });
   const cats = await json<{ groups: { id: string }[] }>(
-    await olga.get(`/budgets/${budgetId}/categories`),
+    await olga.get(`/workspaces/${budgetId}/categories`),
   );
   const groupId = cats.groups[0]?.id;
   const created = await json<{ groups: { categories: { id: string; name: string }[] }[] }>(
-    await olga.post(`/budgets/${budgetId}/categories`, { groupId, name: "Groceries" }),
+    await olga.post(`/workspaces/${budgetId}/categories`, { groupId, name: "Groceries" }),
   );
   const groceries = created.groups[0]?.categories.find((c) => c.name === "Groceries") ?? { id: "" };
   for (const [date, amount, payee] of [
@@ -78,7 +78,7 @@ async function seed(olga: Awaited<ReturnType<typeof world>>["olga"], budgetId: s
     ["2026-11-12", -1999, "Rewe"],
     ["2026-12-01", -800, "Bakery"],
   ] as const) {
-    const res = await olga.post(`/budgets/${budgetId}/transactions`, {
+    const res = await olga.post(`/workspaces/${budgetId}/transactions`, {
       accountId: account.id,
       date,
       amount,
@@ -102,7 +102,7 @@ describe("authentication", () => {
   it("works with a revoked token no longer", async () => {
     const { rpc, token, olga } = await world();
     const bearer = await token([
-      (await olga.get("/budgets").then(json<{ id: string }[]>))[0]?.id ?? "",
+      (await olga.get("/workspaces").then(json<{ id: string }[]>))[0]?.id ?? "",
     ]);
     expect((await rpc(bearer, "tools/list")).status).toBe(200);
     const [row] = await json<{ id: string }[]>(await olga.get("/account/tokens"));

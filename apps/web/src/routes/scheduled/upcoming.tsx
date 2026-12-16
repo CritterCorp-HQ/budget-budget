@@ -14,8 +14,8 @@ import { type ScheduleRow, scheduledQuery } from "./queries.ts";
 export const UPCOMING_DAYS = 30;
 
 /** The schedules of the register's account (none = all accounts), plus how many are due soon. */
-export function useUpcoming(budgetId: string, accountId: string | undefined) {
-  const query = useQuery(scheduledQuery(budgetId, accountId));
+export function useUpcoming(workspaceId: string, accountId: string | undefined) {
+  const query = useQuery(scheduledQuery(workspaceId, accountId));
   const all = query.data?.scheduledTransactions ?? [];
   const horizon = addDays(todayIso(), UPCOMING_DAYS);
   // Latest first, like the transactions below them: the next one sits right above the list.

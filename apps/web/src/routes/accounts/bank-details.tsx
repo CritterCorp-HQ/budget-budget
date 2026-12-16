@@ -74,21 +74,21 @@ function Field({ label, value }: { label: string; value: string }) {
  * references, IBAN, original text — loaded on first open.
  */
 export function BankDetails({
-  budgetId,
+  workspaceId,
   transactionId,
 }: {
-  budgetId: string;
+  workspaceId: string;
   transactionId: string;
 }) {
   const { t } = useTranslation();
   const [opened, setOpened] = useState(false);
   const query = useQuery({
-    queryKey: ["budgets", budgetId, "bank-details", transactionId],
+    queryKey: ["workspaces", workspaceId, "bank-details", transactionId],
     enabled: opened,
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const res = await fetch(
-        `/api/budgets/${budgetId}/transactions/${transactionId}/bank-details`,
+        `/api/workspaces/${workspaceId}/transactions/${transactionId}/bank-details`,
       );
       if (!res.ok) throw new Error(String(res.status));
       return (await res.json()) as BankDetailsResponse;

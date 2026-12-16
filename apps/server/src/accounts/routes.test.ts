@@ -27,10 +27,10 @@ interface AccountList {
 }
 
 const list = async (w: World, query = "") =>
-  json<AccountList>(await w.owner.get(`/budgets/${w.home}/accounts${query}`));
+  json<AccountList>(await w.owner.get(`/workspaces/${w.home}/accounts${query}`));
 
 async function create(w: World, body: Record<string, unknown>) {
-  const res = await w.owner.post(`/budgets/${w.home}/accounts`, body);
+  const res = await w.owner.post(`/workspaces/${w.home}/accounts`, body);
   expect(res.status).toBe(201);
   return json<Account>(res);
 }
@@ -91,7 +91,7 @@ describe("creating accounts", () => {
       startingBalance: { amount: 0, date: "2026-01-01" },
     });
     expect(await database.db.select().from(transactions)).toHaveLength(0);
-    const bad = (body: unknown) => w.owner.post(`/budgets/${w.home}/accounts`, body);
+    const bad = (body: unknown) => w.owner.post(`/workspaces/${w.home}/accounts`, body);
     expect((await bad({ name: " ", type: "cash" })).status).toBe(400);
     expect((await bad({ name: "X", type: "bitcoin" })).status).toBe(400);
     expect(
@@ -111,7 +111,7 @@ describe("balances", () => {
     const giro = await create(w, { name: "Giro", type: "checking" });
     const loan = await create(w, { name: "Kredit", type: "loan" });
     const post = (accountId: string, amount: number, cleared: boolean) =>
-      w.owner.post(`/budgets/${w.home}/transactions`, {
+      w.owner.post(`/workspaces/${w.home}/transactions`, {
         accountId,
         date: "2026-03-01",
         amount,
@@ -133,7 +133,7 @@ describe("editing accounts", () => {
   it("renames and retypes, but won't flip on-budget once there are transactions", async () => {
     const w = await createWorld(database);
     const account = await create(w, { name: "Giro", type: "checking" });
-    const path = `/budgets/${w.home}/accounts/${account.id}`;
+    const path = `/workspaces/${w.home}/accounts/${account.id}`;
     expect(
       await json(await w.owner.patch(path, { name: " Girokonto ", type: "savings" })),
     ).toMatchObject({
@@ -143,7 +143,7 @@ describe("editing accounts", () => {
     expect(await json(await w.owner.patch(path, { onBudget: false }))).toMatchObject({
       onBudget: false,
     });
-    await w.owner.post(`/budgets/${w.home}/transactions`, {
+    await w.owner.post(`/workspaces/${w.home}/transactions`, {
       accountId: account.id,
       date: "2026-03-01",
       amount: 1,
@@ -157,21 +157,21 @@ describe("editing accounts", () => {
     const a = await create(w, { name: "A", type: "checking" });
     const b = await create(w, { name: "B", type: "checking" });
     const c = await create(w, { name: "C", type: "checking" });
-    const res = await w.owner.post(`/budgets/${w.home}/accounts/reorder`, {
+    const res = await w.owner.post(`/workspaces/${w.home}/accounts/reorder`, {
       ids: [c.id, a.id, b.id],
     });
     expect(res.status).toBe(200);
     expect((await list(w)).accounts.map((x) => x.name)).toEqual(["C", "A", "B"]);
 
     const foreign = await json<Account>(
-      await w.owner.post(`/budgets/${w.other}/accounts`, { name: "Fremd", type: "cash" }),
+      await w.owner.post(`/workspaces/${w.other}/accounts`, { name: "Fremd", type: "cash" }),
     );
     expect(
-      (await w.owner.post(`/budgets/${w.home}/accounts/reorder`, { ids: [a.id, foreign.id] }))
+      (await w.owner.post(`/workspaces/${w.home}/accounts/reorder`, { ids: [a.id, foreign.id] }))
         .status,
     ).toBe(400);
     expect(
-      (await w.owner.post(`/budgets/${w.home}/accounts/reorder`, { ids: [a.id, a.id] })).status,
+      (await w.owner.post(`/workspaces/${w.home}/accounts/reorder`, { ids: [a.id, a.id] })).status,
     ).toBe(400);
     expect((await list(w)).accounts.map((x) => x.name)).toEqual(["C", "A", "B"]);
   });
@@ -183,7 +183,7 @@ describe("editing accounts", () => {
     const c = await create(w, { name: "C", type: "checking" });
     await create(w, { name: "D", type: "cash" });
     const e = await create(w, { name: "E", type: "checking" });
-    const res = await w.owner.post(`/budgets/${w.home}/accounts/reorder`, {
+    const res = await w.owner.post(`/workspaces/${w.home}/accounts/reorder`, {
       ids: [e.id, c.id, a.id],
     });
     expect(res.status).toBe(200);
@@ -199,7 +199,7 @@ describe("editing accounts", () => {
     });
     await create(w, { name: "Neu", type: "checking" });
     const closed = await json<Account>(
-      await w.owner.post(`/budgets/${w.home}/accounts/${old.id}/close`),
+      await w.owner.post(`/workspaces/${w.home}/accounts/${old.id}/close`),
     );
     expect(closed.closedAt).not.toBeNull();
 
@@ -209,7 +209,7 @@ describe("editing accounts", () => {
     expect((await list(w, "?includeClosed=true")).accounts).toHaveLength(2);
 
     const reopened = await json<Account>(
-      await w.owner.post(`/budgets/${w.home}/accounts/${old.id}/reopen`),
+      await w.owner.post(`/workspaces/${w.home}/accounts/${old.id}/reopen`),
     );
     expect(reopened.closedAt).toBeNull();
     expect((await list(w)).accounts).toHaveLength(2);
@@ -234,14 +234,14 @@ describe("deleting accounts", () => {
       .insert(transactions)
       .values({ accountId: used.id, date: "2026-01-02", amount: -50 });
 
-    expect((await w.owner.delete(`/budgets/${w.home}/accounts/${empty.id}`)).status).toBe(204);
-    expect((await w.owner.delete(`/budgets/${w.home}/accounts/${fresh.id}`)).status).toBe(204);
-    expect((await w.owner.delete(`/budgets/${w.home}/accounts/${used.id}`)).status).toBe(409);
+    expect((await w.owner.delete(`/workspaces/${w.home}/accounts/${empty.id}`)).status).toBe(204);
+    expect((await w.owner.delete(`/workspaces/${w.home}/accounts/${fresh.id}`)).status).toBe(204);
+    expect((await w.owner.delete(`/workspaces/${w.home}/accounts/${used.id}`)).status).toBe(409);
     expect((await list(w)).accounts.map((a) => a.name)).toEqual(["Benutzt"]);
     expect(
       await database.db.select().from(transactions).where(eq(transactions.accountId, fresh.id)),
     ).toEqual([]);
-    expect((await w.owner.delete(`/budgets/${w.home}/accounts/${empty.id}`)).status).toBe(404);
+    expect((await w.owner.delete(`/workspaces/${w.home}/accounts/${empty.id}`)).status).toBe(404);
   });
 
   it("stores the starting balance in the account's database transaction", async () => {
@@ -268,7 +268,7 @@ describe("access", () => {
   it("lets viewers read but not write, and hides the budget from non-members", async () => {
     const w = await createWorld(database);
     const account = await create(w, { name: "Giro", type: "checking" });
-    const base = `/budgets/${w.home}/accounts`;
+    const base = `/workspaces/${w.home}/accounts`;
 
     expect((await w.viewer.get(base)).status).toBe(200);
     expect((await w.viewer.post(base, { name: "X", type: "cash" })).status).toBe(403);
@@ -286,16 +286,18 @@ describe("access", () => {
   it("never touches accounts of another budget through a path id", async () => {
     const w = await createWorld(database);
     const foreign = await json<Account>(
-      await w.owner.post(`/budgets/${w.other}/accounts`, { name: "Fremd", type: "cash" }),
+      await w.owner.post(`/workspaces/${w.other}/accounts`, { name: "Fremd", type: "cash" }),
     );
-    const base = `/budgets/${w.home}/accounts/${foreign.id}`;
+    const base = `/workspaces/${w.home}/accounts/${foreign.id}`;
     expect((await w.owner.patch(base, { name: "Gekapert" })).status).toBe(404);
     expect((await w.owner.post(`${base}/close`)).status).toBe(404);
     expect((await w.owner.delete(base)).status).toBe(404);
     expect(
-      (await w.owner.patch(`/budgets/${w.home}/accounts/not-a-uuid`, { name: "X" })).status,
+      (await w.owner.patch(`/workspaces/${w.home}/accounts/not-a-uuid`, { name: "X" })).status,
     ).toBe(404);
-    const stillThere = await json<AccountList>(await w.owner.get(`/budgets/${w.other}/accounts`));
+    const stillThere = await json<AccountList>(
+      await w.owner.get(`/workspaces/${w.other}/accounts`),
+    );
     expect(stillThere.accounts).toMatchObject([{ name: "Fremd", closedAt: null }]);
   });
 });

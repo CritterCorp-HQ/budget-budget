@@ -4,64 +4,71 @@ import type { InferResponseType } from "hono/client";
 import { api } from "../../api.ts";
 
 export type BankCredentialsState = InferResponseType<
-  (typeof api.budgets)[":budgetId"]["bank"]["credentials"]["$get"],
+  (typeof api.workspaces)[":workspaceId"]["bank"]["credentials"]["$get"],
   200
 >;
 
-export const bankRoot = (budgetId: string) => ["budgets", budgetId, "bank"] as const;
+export const bankRoot = (workspaceId: string) => ["workspaces", workspaceId, "bank"] as const;
 
 /** Whether the budget has an Enable Banking application (`credentials` is null if not) and our redirect URL. */
-export const bankCredentialsQuery = (budgetId: string) =>
+export const bankCredentialsQuery = (workspaceId: string) =>
   queryOptions({
-    queryKey: [...bankRoot(budgetId), "credentials"],
+    queryKey: [...bankRoot(workspaceId), "credentials"],
     queryFn: async (): Promise<BankCredentialsState> => {
-      const res = await api.budgets[":budgetId"].bank.credentials.$get({ param: { budgetId } });
+      const res = await api.workspaces[":workspaceId"].bank.credentials.$get({
+        param: { workspaceId },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
     staleTime: 30_000,
   });
 
-export const useBankCredentials = (budgetId: string) => useQuery(bankCredentialsQuery(budgetId));
+export const useBankCredentials = (workspaceId: string) =>
+  useQuery(bankCredentialsQuery(workspaceId));
 
 export type BankConnections = InferResponseType<
-  (typeof api.budgets)[":budgetId"]["bank"]["connections"]["$get"],
+  (typeof api.workspaces)[":workspaceId"]["bank"]["connections"]["$get"],
   200
 >;
 export type BankConnection = BankConnections["connections"][number];
 export type BankAccountRow = BankConnection["bankAccounts"][number];
 
-export const bankConnectionsQuery = (budgetId: string) =>
+export const bankConnectionsQuery = (workspaceId: string) =>
   queryOptions({
-    queryKey: [...bankRoot(budgetId), "connections"],
+    queryKey: [...bankRoot(workspaceId), "connections"],
     queryFn: async (): Promise<BankConnections> => {
-      const res = await api.budgets[":budgetId"].bank.connections.$get({ param: { budgetId } });
+      const res = await api.workspaces[":workspaceId"].bank.connections.$get({
+        param: { workspaceId },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
   });
 
-export const useBankConnections = (budgetId: string, enabled = true) =>
-  useQuery({ ...bankConnectionsQuery(budgetId), enabled });
+export const useBankConnections = (workspaceId: string, enabled = true) =>
+  useQuery({ ...bankConnectionsQuery(workspaceId), enabled });
 
 /** Connections that expire soon or need attention, for the banner on the budget screen. */
-export const bankAttentionQuery = (budgetId: string) =>
+export const bankAttentionQuery = (workspaceId: string) =>
   queryOptions({
-    queryKey: [...bankRoot(budgetId), "attention"],
+    queryKey: [...bankRoot(workspaceId), "attention"],
     queryFn: async () => {
-      const res = await api.budgets[":budgetId"].bank.attention.$get({ param: { budgetId } });
+      const res = await api.workspaces[":workspaceId"].bank.attention.$get({
+        param: { workspaceId },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
     staleTime: 60_000,
   });
 
-export const aspspsQuery = (budgetId: string, country: string) =>
+export const aspspsQuery = (workspaceId: string, country: string) =>
   queryOptions({
-    queryKey: [...bankRoot(budgetId), "aspsps", country],
+    queryKey: [...bankRoot(workspaceId), "aspsps", country],
     queryFn: async () => {
-      const res = await api.budgets[":budgetId"].bank.aspsps.$get({
-        param: { budgetId },
+      const res = await api.workspaces[":workspaceId"].bank.aspsps.$get({
+        param: { workspaceId },
         query: { country },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -72,12 +79,12 @@ export const aspspsQuery = (budgetId: string, country: string) =>
   });
 
 /** Starts the authorization at the bank and sends the browser there. */
-export function useReauthorize(budgetId: string) {
+export function useReauthorize(workspaceId: string) {
   return useMutation({
     mutationFn: async (connectionId: string) => {
-      const res = await api.budgets[":budgetId"].bank.connections[
+      const res = await api.workspaces[":workspaceId"].bank.connections[
         ":connectionId"
-      ].reauthorize.$post({ param: { budgetId, connectionId }, json: {} });
+      ].reauthorize.$post({ param: { workspaceId, connectionId }, json: {} });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { url } = await res.json();
       window.location.assign(url);

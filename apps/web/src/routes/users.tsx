@@ -32,14 +32,19 @@ interface AdminUser {
   createdAt: string;
   disabledAt: string | null;
   lastActiveAt: string | null;
-  budgets: { name: string; role: "owner" | "editor" | "viewer"; members: number; owners: number }[];
+  workspaces: {
+    name: string;
+    role: "owner" | "editor" | "viewer";
+    members: number;
+    owners: number;
+  }[];
 }
 
 type Dialog = { kind: "disable" | "delete"; user: AdminUser } | null;
 
-/** The budgets that decide what deleting the account means (same rule as the server, ADR 0024). */
-function budgetsOf(user: AdminUser) {
-  const lastOwnerOf = user.budgets.filter((b) => b.role === "owner" && b.owners <= 1);
+/** The workspaces that decide what deleting the account means (same rule as the server, ADR 0024). */
+function workspacesOf(user: AdminUser) {
+  const lastOwnerOf = user.workspaces.filter((b) => b.role === "owner" && b.owners <= 1);
   return {
     shared: lastOwnerOf.filter((b) => b.members > 1),
     alone: lastOwnerOf.filter((b) => b.members <= 1),
@@ -82,10 +87,16 @@ export function UsersPage() {
     onSettled: refresh,
   });
   const remove = useMutation({
-    mutationFn: async ({ id, deleteOwnBudgets }: { id: string; deleteOwnBudgets: boolean }) => {
+    mutationFn: async ({
+      id,
+      deleteOwnWorkspaces,
+    }: {
+      id: string;
+      deleteOwnWorkspaces: boolean;
+    }) => {
       const res = await api.admin.users[":id"].$delete({
         param: { id },
-        query: deleteOwnBudgets ? { deleteOwnBudgets: "true" } : {},
+        query: deleteOwnWorkspaces ? { deleteOwnWorkspaces: "true" } : {},
       });
       if (!res.ok) throw await failure(res);
     },
@@ -122,7 +133,7 @@ export function UsersPage() {
                   <Table.Th>{t("users.twoFactor")}</Table.Th>
                   <Table.Th>{t("users.created")}</Table.Th>
                   <Table.Th>{t("users.lastActive")}</Table.Th>
-                  <Table.Th>{t("users.budgets")}</Table.Th>
+                  <Table.Th>{t("users.workspaces")}</Table.Th>
                   <Table.Th>{t("users.status")}</Table.Th>
                   <Table.Th />
                 </Table.Tr>
@@ -161,13 +172,13 @@ export function UsersPage() {
                         {user.lastActiveAt ? dateTime(user.lastActiveAt) : t("users.never")}
                       </Table.Td>
                       <Table.Td>
-                        {user.budgets.length === 0 ? (
+                        {user.workspaces.length === 0 ? (
                           <Text size="sm" c="dimmed">
-                            {t("users.noBudgets")}
+                            {t("users.noWorkspaces")}
                           </Text>
                         ) : (
                           <Stack gap={0}>
-                            {user.budgets.map((b) => (
+                            {user.workspaces.map((b) => (
                               <Text key={`${b.name}-${b.role}`} size="sm">
                                 {b.name}{" "}
                                 <Text span c="dimmed">
@@ -263,7 +274,9 @@ export function UsersPage() {
           pending={remove.isPending}
           error={remove.error?.message}
           onCancel={() => setDialog(null)}
-          onDelete={(deleteOwnBudgets) => remove.mutate({ id: dialog.user.id, deleteOwnBudgets })}
+          onDelete={(deleteOwnWorkspaces) =>
+            remove.mutate({ id: dialog.user.id, deleteOwnWorkspaces })
+          }
         />
       )}
     </Container>
@@ -289,13 +302,13 @@ function DeleteDialog({
   pending: boolean;
   error: string | undefined;
   onCancel: () => void;
-  onDelete: (deleteOwnBudgets: boolean) => void;
+  onDelete: (deleteOwnWorkspaces: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const { shared, alone } = budgetsOf(user);
+  const { shared, alone } = workspacesOf(user);
   const [confirmed, setConfirmed] = useState(false);
   const blocked = shared.length > 0;
-  const budgetList = (list: typeof shared) => (
+  const workspaceList = (list: typeof shared) => (
     <List size="sm">
       {list.map((b) => (
         <List.Item key={b.name}>
@@ -311,7 +324,7 @@ function DeleteDialog({
         {blocked ? (
           <>
             <Text size="sm">{t("users.deleteBlocked", { name: user.name })}</Text>
-            {budgetList(shared)}
+            {workspaceList(shared)}
           </>
         ) : (
           <>
@@ -319,11 +332,11 @@ function DeleteDialog({
             {alone.length > 0 && (
               <>
                 <Alert color="red" icon={<IconAlertTriangle size={16} />}>
-                  {t("users.deleteOwnBudgets", { name: user.name })}
+                  {t("users.deleteOwnWorkspaces", { name: user.name })}
                 </Alert>
-                {budgetList(alone)}
+                {workspaceList(alone)}
                 <Checkbox
-                  label={t("users.deleteOwnBudgetsConfirm")}
+                  label={t("users.deleteOwnWorkspacesConfirm")}
                   checked={confirmed}
                   onChange={(event) => setConfirmed(event.currentTarget.checked)}
                 />

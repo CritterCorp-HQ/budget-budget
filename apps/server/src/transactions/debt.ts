@@ -16,7 +16,7 @@ export interface DebtLinkRow extends DebtLink {
 }
 
 /** All debt links of a budget (usually none or a handful). */
-export async function loadDebtLinks(client: Reader, budgetId: string): Promise<DebtLinkRow[]> {
+export async function loadDebtLinks(client: Reader, workspaceId: string): Promise<DebtLinkRow[]> {
   const rows = await client
     .select({
       categoryId: categories.id,
@@ -25,7 +25,7 @@ export async function loadDebtLinks(client: Reader, budgetId: string): Promise<D
     })
     .from(categories)
     .innerJoin(accounts, eq(accounts.id, categories.debtAccountId))
-    .where(and(eq(categories.budgetId, budgetId), isNotNull(categories.debtAccountId)));
+    .where(and(eq(categories.workspaceId, workspaceId), isNotNull(categories.debtAccountId)));
   return rows.map(({ closedAt, ...link }) => ({ ...link, closed: closedAt !== null }));
 }
 

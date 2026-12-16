@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { applyLayout, type Layout } from "./reorder.ts";
 
-const budgetApi = api.budgets[":budgetId"];
+const budgetApi = api.workspaces[":workspaceId"];
 
 export type MonthData = Success<
   InferResponseType<(typeof budgetApi.months)[":month"]["$get"], 200>
@@ -18,11 +18,11 @@ export type CategoryGroup = CategoryList["groups"][number];
 
 export const READY_TO_ASSIGN = "ready_to_assign";
 
-const base = (budgetId: string) => ["budgets", budgetId] as const;
-const categoriesKey = (budgetId: string) => [...base(budgetId), "categories"] as const;
-export const monthsKey = (budgetId: string) => [...base(budgetId), "months"] as const;
-export const monthKey = (budgetId: string, month: MonthKey) =>
-  [...monthsKey(budgetId), month] as const;
+const base = (workspaceId: string) => ["workspaces", workspaceId] as const;
+const categoriesKey = (workspaceId: string) => [...base(workspaceId), "categories"] as const;
+export const monthsKey = (workspaceId: string) => [...base(workspaceId), "months"] as const;
+export const monthKey = (workspaceId: string, month: MonthKey) =>
+  [...monthsKey(workspaceId), month] as const;
 
 type Success<T> = Exclude<T, { error: string }>;
 
@@ -45,17 +45,17 @@ export class ApiError extends Error {
   }
 }
 
-export const categoriesQuery = (budgetId: string) =>
+export const categoriesQuery = (workspaceId: string) =>
   queryOptions({
-    queryKey: categoriesKey(budgetId),
-    queryFn: async () => body(await budgetApi.categories.$get({ param: { budgetId } })),
+    queryKey: categoriesKey(workspaceId),
+    queryFn: async () => body(await budgetApi.categories.$get({ param: { workspaceId } })),
   });
 
-export const monthQuery = (budgetId: string, month: MonthKey) =>
+export const monthQuery = (workspaceId: string, month: MonthKey) =>
   queryOptions({
-    queryKey: monthKey(budgetId, month),
+    queryKey: monthKey(workspaceId, month),
     queryFn: async () =>
-      body(await budgetApi.months[":month"].$get({ param: { budgetId, month } })),
+      body(await budgetApi.months[":month"].$get({ param: { workspaceId, month } })),
   });
 
 /** The month the user is in right now (local time), as "YYYY-MM". */
@@ -98,43 +98,43 @@ function withAssigned(data: MonthData, categoryId: string, delta: number): Month
 }
 
 /** All write actions of the screen. Failures set `error` and reload the affected data. */
-export function useBudgetActions(budgetId: string, month: MonthKey) {
+export function useBudgetActions(workspaceId: string, month: MonthKey) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
   const setCategories = (list: CategoryList) =>
-    queryClient.setQueryData(categoriesKey(budgetId), list);
+    queryClient.setQueryData(categoriesKey(workspaceId), list);
   /** Other months are stale after a write (carry-over, Ready to Assign); this one is current. */
   const setMonth = (data: MonthData) => {
-    queryClient.setQueryData(monthKey(budgetId, month), data);
+    queryClient.setQueryData(monthKey(workspaceId, month), data);
     void queryClient.invalidateQueries({
-      queryKey: monthsKey(budgetId),
+      queryKey: monthsKey(workspaceId),
       predicate: (q) => q.queryKey[3] !== month,
     });
   };
-  const reload = () => queryClient.invalidateQueries({ queryKey: base(budgetId) });
+  const reload = () => queryClient.invalidateQueries({ queryKey: base(workspaceId) });
   const onError = (e: unknown) => {
     setError(e instanceof ApiError ? (e.body?.error ?? "error") : "error");
     void reload();
   };
-  const cached = (m: MonthKey) => queryClient.getQueryData<MonthData>(monthKey(budgetId, m));
+  const cached = (m: MonthKey) => queryClient.getQueryData<MonthData>(monthKey(workspaceId, m));
 
   const assign = useMutation({
     mutationFn: async ({ categoryId, assigned }: { categoryId: string; assigned: number }) =>
       body(
         await budgetApi.months[":month"].categories[":categoryId"].$put({
-          param: { budgetId, month, categoryId },
+          param: { workspaceId, month, categoryId },
           json: { assigned },
         }),
       ),
     onMutate: async ({ categoryId, assigned }) => {
-      await queryClient.cancelQueries({ queryKey: monthKey(budgetId, month) });
+      await queryClient.cancelQueries({ queryKey: monthKey(workspaceId, month) });
       const before = cached(month);
       const current = before?.categories[categoryId]?.assigned;
       if (before && current !== undefined) {
         queryClient.setQueryData(
-          monthKey(budgetId, month),
+          monthKey(workspaceId, month),
           withAssigned(before, categoryId, assigned - current),
         );
       }
@@ -146,7 +146,7 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
   const move = useMutation({
     mutationFn: async (input: { from: string; to: string; amount: number }) =>
       body(
-        await budgetApi.months[":month"].move.$post({ param: { budgetId, month }, json: input }),
+        await budgetApi.months[":month"].move.$post({ param: { workspaceId, month }, json: input }),
       ),
     onSuccess: setMonth,
     onError,
@@ -165,7 +165,7 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
    * (409) reloads the server's.
    */
   const reorder = useMutation({
-    mutationKey: ["reorder-categories", budgetId],
+    mutationKey: ["reorder-categories", workspaceId],
     mutationFn: async ({
       call,
     }: {
@@ -174,7 +174,7 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
     }) => (await body(await call())) as CategoryList,
     onSuccess: (list) => {
       // A newer drag is still in flight: its own answer will be the final one.
-      if (queryClient.isMutating({ mutationKey: ["reorder-categories", budgetId] }) <= 1) {
+      if (queryClient.isMutating({ mutationKey: ["reorder-categories", workspaceId] }) <= 1) {
         setCategories(list);
       }
     },
@@ -185,12 +185,12 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
         color: stale ? "yellow" : "red",
         message: t(stale ? "dnd.stale" : "dnd.failed"),
       });
-      void queryClient.invalidateQueries({ queryKey: categoriesKey(budgetId) });
+      void queryClient.invalidateQueries({ queryKey: categoriesKey(workspaceId) });
     },
   });
   const reorderTo = (layout: Layout, call: () => Promise<Response>) => {
-    void queryClient.cancelQueries({ queryKey: categoriesKey(budgetId) });
-    const before = queryClient.getQueryData<CategoryList>(categoriesKey(budgetId));
+    void queryClient.cancelQueries({ queryKey: categoriesKey(workspaceId) });
+    const before = queryClient.getQueryData<CategoryList>(categoriesKey(workspaceId));
     if (before) setCategories(applyLayout(before, layout));
     reorder.mutate({ call, before });
   };
@@ -203,44 +203,44 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
     move: move.mutateAsync,
     moving: move.isPending,
     addGroup: (name: string) =>
-      structure.mutate(() => groups.$post({ param: { budgetId }, json: { name } })),
+      structure.mutate(() => groups.$post({ param: { workspaceId }, json: { name } })),
     renameGroup: (groupId: string, name: string) =>
       structure.mutate(() =>
-        groups[":groupId"].$patch({ param: { budgetId, groupId }, json: { name } }),
+        groups[":groupId"].$patch({ param: { workspaceId, groupId }, json: { name } }),
       ),
     hideGroup: (groupId: string, hidden: boolean) =>
       structure.mutate(() =>
-        groups[":groupId"].$patch({ param: { budgetId, groupId }, json: { hidden } }),
+        groups[":groupId"].$patch({ param: { workspaceId, groupId }, json: { hidden } }),
       ),
     deleteGroup: (groupId: string) =>
-      structure.mutate(() => groups[":groupId"].$delete({ param: { budgetId, groupId } })),
+      structure.mutate(() => groups[":groupId"].$delete({ param: { workspaceId, groupId } })),
     /** Drag and drop: `layout` is the complete new arrangement (optimistic). */
     dropGroup: (layout: Layout) =>
       reorderTo(layout, () =>
-        groups.order.$put({ param: { budgetId }, json: { ids: layout.groups } }),
+        groups.order.$put({ param: { workspaceId }, json: { ids: layout.groups } }),
       ),
     dropCategory: (layout: Layout, categoryId: string, groupId: string, moved: boolean) => {
       const ids = layout.categories[groupId] ?? [];
       reorderTo(layout, () =>
         moved
           ? budgetApi.categories[":categoryId"].$patch({
-              param: { budgetId, categoryId },
+              param: { workspaceId, categoryId },
               json: { groupId, position: ids.indexOf(categoryId) },
             })
           : groups[":groupId"].categories.order.$put({
-              param: { budgetId, groupId },
+              param: { workspaceId, groupId },
               json: { ids },
             }),
       );
     },
     addCategory: (groupId: string, name: string) =>
       structure.mutate(() =>
-        budgetApi.categories.$post({ param: { budgetId }, json: { groupId, name } }),
+        budgetApi.categories.$post({ param: { workspaceId }, json: { groupId, name } }),
       ),
     renameCategory: (categoryId: string, name: string) =>
       structure.mutate(() =>
         budgetApi.categories[":categoryId"].$patch({
-          param: { budgetId, categoryId },
+          param: { workspaceId, categoryId },
           json: { name },
         }),
       ),
@@ -248,32 +248,32 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
     setCategoryIcon: (categoryId: string, icon: string | null) =>
       structure.mutate(() =>
         budgetApi.categories[":categoryId"].$patch({
-          param: { budgetId, categoryId },
+          param: { workspaceId, categoryId },
           json: { icon },
         }),
       ),
     /** Moves the leading emoji of every category name into its icon (whole budget). */
     iconsFromNames: () =>
       structure.mutate(() =>
-        budgetApi.categories["icons-from-names"].$post({ param: { budgetId } }),
+        budgetApi.categories["icons-from-names"].$post({ param: { workspaceId } }),
       ),
     hideCategory: (categoryId: string, hidden: boolean) =>
       structure.mutate(() =>
         budgetApi.categories[":categoryId"].$patch({
-          param: { budgetId, categoryId },
+          param: { workspaceId, categoryId },
           json: { hidden },
         }),
       ),
     moveCategoryToGroup: (categoryId: string, groupId: string) =>
       structure.mutate(() =>
         budgetApi.categories[":categoryId"].$patch({
-          param: { budgetId, categoryId },
+          param: { workspaceId, categoryId },
           json: { groupId },
         }),
       ),
     applyStarter: (language: "de" | "en") =>
       structure.mutate(() =>
-        budgetApi.categories.starter.$post({ param: { budgetId }, json: { language } }),
+        budgetApi.categories.starter.$post({ param: { workspaceId }, json: { language } }),
       ),
     /**
      * Links the category to a tracking account (a loan, ADR 0020) or removes the link. Resolves to
@@ -284,7 +284,7 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
       accountId: string | null,
     ): Promise<{ converted: number; adjusted: number } | { error: string }> => {
       const res = await budgetApi.categories[":categoryId"]["debt-account"].$put({
-        param: { budgetId, categoryId },
+        param: { workspaceId, categoryId },
         json: { accountId },
       });
       if (!res.ok) {
@@ -297,13 +297,13 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
       };
       setCategories(list);
       // Transactions, balances and the month summary changed with the conversion.
-      await queryClient.invalidateQueries({ queryKey: base(budgetId) });
+      await queryClient.invalidateQueries({ queryKey: base(workspaceId) });
       return { converted, adjusted };
     },
     /** Resolves to `null` on success, or the server's error code (e.g. `replacement_required`). */
     deleteCategory: async (categoryId: string, replacementId?: string): Promise<string | null> => {
       const res = await budgetApi.categories[":categoryId"].$delete({
-        param: { budgetId, categoryId },
+        param: { workspaceId, categoryId },
         query: replacementId ? { replacementId } : {},
       });
       if (!res.ok) {
@@ -312,7 +312,7 @@ export function useBudgetActions(budgetId: string, month: MonthKey) {
       }
       setCategories((await res.json()) as CategoryList);
       // Transactions and assignments may have moved to the replacement.
-      await queryClient.invalidateQueries({ queryKey: monthsKey(budgetId) });
+      await queryClient.invalidateQueries({ queryKey: monthsKey(workspaceId) });
       return null;
     },
   };

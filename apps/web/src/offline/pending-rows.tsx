@@ -17,7 +17,7 @@ import { editEntry, type QueuedEntry, removeEntry } from "./queue.ts";
 import { triggerSync, useSyncStatus } from "./sync.ts";
 
 interface Props {
-  budgetId: string;
+  workspaceId: string;
   entries: QueuedEntry[];
   /** The register's table layout (wide) or its card list. */
   wide: boolean;
@@ -27,14 +27,14 @@ interface Props {
   canEdit: boolean;
 }
 
-export function PendingRows({ budgetId, entries, wide, showAccount, currency, canEdit }: Props) {
+export function PendingRows({ workspaceId, entries, wide, showAccount, currency, canEdit }: Props) {
   const { t } = useTranslation();
   const { money, calendarDate } = useFormat();
   const sync = useSyncStatus();
   const [editingId, setEditingId] = useState<string | null>(null);
-  const accounts = useQuery(accountsQuery(budgetId, true));
-  const categories = useQuery(entryCategoriesQuery(budgetId));
-  const payees = useQuery(payeesQuery(budgetId));
+  const accounts = useQuery(accountsQuery(workspaceId, true));
+  const categories = useQuery(entryCategoriesQuery(workspaceId));
+  const payees = useQuery(payeesQuery(workspaceId));
   const accountList = accounts.data?.accounts ?? [];
   const selectable = accountList.filter((a) => !a.closedAt);
 

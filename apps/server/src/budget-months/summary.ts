@@ -36,7 +36,7 @@ const monthOf = (column: Parameters<typeof sql>[1]) => sql<MonthKey>`to_char(${c
  * (aggregated in SQL, grouped, never per category). Activity includes the credit card payment
  * mapping (ADR 0016). Shared by the month summary and the history averages.
  */
-export async function loadBudgetData(db: Reader, budgetId: string) {
+export async function loadBudgetData(db: Reader, workspaceId: string) {
   const assignedMonth = monthOf(categoryMonths.month);
   const activityMonth = monthOf(transactions.date);
 
@@ -45,7 +45,7 @@ export async function loadBudgetData(db: Reader, budgetId: string) {
       db
         .select({ id: categories.id, kind: categories.kind })
         .from(categories)
-        .where(eq(categories.budgetId, budgetId)),
+        .where(eq(categories.workspaceId, workspaceId)),
       db
         .select({
           categoryId: categoryMonths.categoryId,
@@ -54,7 +54,7 @@ export async function loadBudgetData(db: Reader, budgetId: string) {
         })
         .from(categoryMonths)
         .innerJoin(categories, eq(categories.id, categoryMonths.categoryId))
-        .where(eq(categories.budgetId, budgetId)),
+        .where(eq(categories.workspaceId, workspaceId)),
       // Tracking accounts (on_budget = false) never take part in the budget.
       db
         .select({
@@ -68,7 +68,7 @@ export async function loadBudgetData(db: Reader, budgetId: string) {
         .leftJoin(paymentCategory, eq(paymentCategory.paymentAccountId, accounts.id))
         .where(
           and(
-            eq(accounts.budgetId, budgetId),
+            eq(accounts.workspaceId, workspaceId),
             eq(accounts.onBudget, true),
             sql`${transactions.categoryId} is not null`,
           ),
@@ -88,7 +88,7 @@ export async function loadBudgetData(db: Reader, budgetId: string) {
         .leftJoin(paymentCategory, eq(paymentCategory.paymentAccountId, accounts.id))
         .where(
           and(
-            eq(accounts.budgetId, budgetId),
+            eq(accounts.workspaceId, workspaceId),
             eq(accounts.onBudget, true),
             sql`${transactionSplits.categoryId} is not null`,
           ),
@@ -109,7 +109,7 @@ export async function loadBudgetData(db: Reader, budgetId: string) {
         .innerJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId))
         .where(
           and(
-            eq(accounts.budgetId, budgetId),
+            eq(accounts.workspaceId, workspaceId),
             eq(accounts.onBudget, true),
             eq(counterpartAccount.onBudget, true),
             isNull(transactions.categoryId),
@@ -150,9 +150,9 @@ export async function loadBudgetData(db: Reader, budgetId: string) {
   return { data: { assigned, activity, income }, regularIds };
 }
 
-export async function monthSummary(db: Reader, budgetId: string, month: MonthKey) {
+export async function monthSummary(db: Reader, workspaceId: string, month: MonthKey) {
   const [{ data, regularIds }, [uncategorized], [uncategorizedSplits]] = await Promise.all([
-    loadBudgetData(db, budgetId),
+    loadBudgetData(db, workspaceId),
     // Transfer halves between on-budget accounts carry no category by design (ADR 0012); a
     // transfer to a tracking account is spending or income and wants one.
     db
@@ -166,7 +166,7 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
       .leftJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId))
       .where(
         and(
-          eq(accounts.budgetId, budgetId),
+          eq(accounts.workspaceId, workspaceId),
           eq(accounts.onBudget, true),
           isNull(transactions.categoryId),
           sql`not ${hasSplits}`,
@@ -184,7 +184,7 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
       .where(
         and(
-          eq(accounts.budgetId, budgetId),
+          eq(accounts.workspaceId, workspaceId),
           eq(accounts.onBudget, true),
           isNull(transactionSplits.categoryId),
         ),
@@ -192,7 +192,7 @@ export async function monthSummary(db: Reader, budgetId: string, month: MonthKey
   ]);
 
   return {
-    ...(await withTargets(db, budgetId, month, summarizeMonth(data, month, regularIds))),
+    ...(await withTargets(db, workspaceId, month, summarizeMonth(data, month, regularIds))),
     /** On-budget transactions without a category (except transfers between on-budget accounts): still to review. */
     uncategorized: {
       count: (uncategorized?.count ?? 0) + (uncategorizedSplits?.count ?? 0),

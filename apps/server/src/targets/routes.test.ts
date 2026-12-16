@@ -35,10 +35,10 @@ async function setup() {
   });
   const [giro] = await database.db
     .insert(accounts)
-    .values({ budgetId: world.budget.id, name: "Giro", type: "checking", currency: "EUR" })
+    .values({ workspaceId: world.budget.id, name: "Giro", type: "checking", currency: "EUR" })
     .returning({ id: accounts.id });
   if (!giro) throw new Error("setup");
-  const budgetPath = `/budgets/${world.budget.id}`;
+  const budgetPath = `/workspaces/${world.budget.id}`;
   const months = `${budgetPath}/months`;
   const targetPath = (categoryId: string) => `${budgetPath}/categories/${categoryId}/target`;
   const setTarget = (categoryId: string, target: unknown) =>
@@ -155,7 +155,7 @@ describe("target CRUD", () => {
     expect(await database.db.select().from(categoryTargets)).toHaveLength(0);
   });
 
-  it("refuses the income category, unknown ids and categories of other budgets", async () => {
+  it("refuses the income category, unknown ids and categories of other workspaces", async () => {
     const { setTarget, ids, createBudget, seed, owner, targetPath } = await setup();
     const body = { type: "balance", amount: 10000 };
     expect((await setTarget(ids.income, body)).status).toBe(404);

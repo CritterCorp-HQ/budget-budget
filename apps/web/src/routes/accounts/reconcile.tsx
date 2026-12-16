@@ -11,7 +11,7 @@ import { useFormat } from "../../i18n/format.ts";
 import { type Account, ApiError } from "./queries.ts";
 
 /** Reconciles the account; everything (balances, registers, budget) may change, so refetch all. */
-function useReconcile(budgetId: string) {
+function useReconcile(workspaceId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
@@ -20,8 +20,8 @@ function useReconcile(budgetId: string) {
       adjust: boolean;
       memo: string;
     }) => {
-      const res = await api.budgets[":budgetId"].accounts[":accountId"].reconcile.$post({
-        param: { budgetId, accountId: input.accountId },
+      const res = await api.workspaces[":workspaceId"].accounts[":accountId"].reconcile.$post({
+        param: { workspaceId, accountId: input.accountId },
         json: { balance: input.balance, adjust: input.adjust, memo: input.memo },
       });
       if (!res.ok) {
@@ -30,18 +30,18 @@ function useReconcile(budgetId: string) {
       }
       return res.json();
     },
-    onSettled: () => client.invalidateQueries({ queryKey: ["budgets", budgetId] }),
+    onSettled: () => client.invalidateQueries({ queryKey: ["workspaces", workspaceId] }),
   });
 }
 
 /** "Abgleichen": confirm the cleared balance, or enter the real one and book the difference. */
 export function ReconcileDialog({
-  budgetId,
+  workspaceId,
   account,
   currency,
   onClose,
 }: {
-  budgetId: string;
+  workspaceId: string;
   account: Account;
   currency: string;
   onClose: () => void;
@@ -49,7 +49,7 @@ export function ReconcileDialog({
   const { t } = useTranslation();
   const format = useFormat();
   const { money } = format;
-  const reconcile = useReconcile(budgetId);
+  const reconcile = useReconcile(workspaceId);
   const [step, setStep] = useState<"confirm" | "amount">("confirm");
   // A synced account's bank balance is the likely answer: preselect it.
   const [text, setText] = useState(

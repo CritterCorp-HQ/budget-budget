@@ -27,9 +27,10 @@ export function InvitePage() {
   const me = useQuery(meQuery);
   const guardedSignOut = useGuardedSignOut(() => signOut());
 
-  const joined = async (budgetId: string | null) => {
+  const joined = async (workspaceId: string | null) => {
     await refreshSession();
-    if (budgetId) await router.navigate({ to: "/budgets/$budgetId", params: { budgetId } });
+    if (workspaceId)
+      await router.navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } });
     else await router.navigate({ to: "/" });
   };
 
@@ -37,7 +38,7 @@ export function InvitePage() {
     const res = await api.invitations[":token"].accept.$post({ param: { token } });
     if (res.status === 403) throw new Error(t("invite.mismatch"));
     if (!res.ok) throw new Error(t("auth.errors.generic"));
-    return joined((await res.json()).budgetId);
+    return joined((await res.json()).workspaceId);
   };
   const join = useMutation({ mutationFn: accept });
 
@@ -57,7 +58,7 @@ export function InvitePage() {
       <Title order={2}>
         {t("invite.summary", {
           inviter: info.inviterName,
-          budget: info.budgetName,
+          workspace: info.workspaceName,
           role: t(`roles.${info.role}`),
         })}
       </Title>
@@ -94,7 +95,7 @@ export function InvitePage() {
                 const body = (await res.json().catch(() => ({}))) as { error?: string };
                 throw new Error(authErrorMessage(body.error, res.status));
               }
-              await joined((await res.json()).budgetId);
+              await joined((await res.json()).workspaceId);
             }}
           />
           <Anchor component="button" type="button" size="sm" onClick={() => setMode("existing")}>

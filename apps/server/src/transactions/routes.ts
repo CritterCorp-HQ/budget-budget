@@ -1,5 +1,5 @@
 /**
- * `/api/budgets/:budgetId/transactions` and `/payees`: transactions of all accounts of a budget
+ * `/api/workspaces/:workspaceId/transactions` and `/payees`: transactions of all accounts of a budget
  * (docs/domain/data-model.md#transactions). Viewers read, editors write.
  *
  * Every id that arrives in a request (account, category, payee, transaction) is looked up
@@ -157,7 +157,7 @@ type Reference = "accountId" | "categoryId" | "payeeId" | "transactionId";
 
 export function transactionRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -225,16 +225,16 @@ export function transactionRoutes({
       .leftJoin(counterpart, eq(counterpart.id, transactions.transferTransactionId))
       .leftJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId));
 
-  async function getTransaction(client: Database | Tx, budgetId: string, id: string) {
+  async function getTransaction(client: Database | Tx, workspaceId: string, id: string) {
     if (!uuid.safeParse(id).success) return undefined;
     const [row] = await selectTransactions(client).where(
-      and(eq(accounts.budgetId, budgetId), eq(transactions.id, id)),
+      and(eq(accounts.workspaceId, workspaceId), eq(transactions.id, id)),
     );
     return row;
   }
   /** Like {@link getTransaction}, for a row that was just written. */
-  async function mustGet(client: Database | Tx, budgetId: string, id: string) {
-    const row = await getTransaction(client, budgetId, id);
+  async function mustGet(client: Database | Tx, workspaceId: string, id: string) {
+    const row = await getTransaction(client, workspaceId, id);
     if (!row) throw new Error(`transaction ${id} vanished`);
     const [presented] = await withSplits(client, [row]);
     if (!presented) throw new Error(`transaction ${id} vanished`);
@@ -245,23 +245,23 @@ export function transactionRoutes({
    * What a client-generated id (ADR 0030) already stands for: the transaction itself (a replay)
    * if it is in this budget, a conflict if it is in another one, `undefined` if the id is new.
    */
-  async function replayOf(tx: Tx, budgetId: string, id: string) {
+  async function replayOf(tx: Tx, workspaceId: string, id: string) {
     const [existing] = await tx
-      .select({ budgetId: accounts.budgetId })
+      .select({ workspaceId: accounts.workspaceId })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
       .where(eq(transactions.id, id));
     if (!existing) return undefined;
-    if (existing.budgetId !== budgetId) {
+    if (existing.workspaceId !== workspaceId) {
       return { failure: { error: "id_conflict" as const }, status: 409 as const };
     }
-    return { transaction: await mustGet(tx, budgetId, id), replayed: true as const };
+    return { transaction: await mustGet(tx, workspaceId, id), replayed: true as const };
   }
 
   /** Reference checks shared by create and update. Returns the field that doesn't belong. */
   async function checkReferences(
     tx: Tx,
-    budgetId: string,
+    workspaceId: string,
     refs: { accountId: string; categoryId: string | null; payeeId: string | null },
   ): Promise<
     { ok: true; accountOnBudget: boolean; accountClosed: boolean } | { ok: false; field: Reference }
@@ -269,20 +269,20 @@ export function transactionRoutes({
     const [account] = await tx
       .select({ onBudget: accounts.onBudget, closedAt: accounts.closedAt })
       .from(accounts)
-      .where(and(eq(accounts.budgetId, budgetId), eq(accounts.id, refs.accountId)));
+      .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.id, refs.accountId)));
     if (!account) return { ok: false, field: "accountId" };
     if (refs.categoryId) {
       const [category] = await tx
         .select({ id: categories.id })
         .from(categories)
-        .where(and(eq(categories.budgetId, budgetId), eq(categories.id, refs.categoryId)));
+        .where(and(eq(categories.workspaceId, workspaceId), eq(categories.id, refs.categoryId)));
       if (!category) return { ok: false, field: "categoryId" };
     }
     if (refs.payeeId) {
       const [payee] = await tx
         .select({ id: payees.id })
         .from(payees)
-        .where(and(eq(payees.budgetId, budgetId), eq(payees.id, refs.payeeId)));
+        .where(and(eq(payees.workspaceId, workspaceId), eq(payees.id, refs.payeeId)));
       if (!payee) return { ok: false, field: "payeeId" };
     }
     return {
@@ -300,15 +300,15 @@ export function transactionRoutes({
 
   return new Hono<SessionEnv>()
     .use("*", requireAccess)
-    .get("/:budgetId/payees", requireBudgetRole("viewer"), async (c) => {
+    .get("/:workspaceId/payees", requireWorkspaceRole("viewer"), async (c) => {
       const rows = await db
         .select({ id: payees.id, name: payees.name, lastCategoryId: payees.lastCategoryId })
         .from(payees)
-        .where(eq(payees.budgetId, c.get("budget").id))
+        .where(eq(payees.workspaceId, c.get("workspace").id))
         .orderBy(asc(sql`lower(${payees.name})`));
       return c.json({ payees: rows });
     })
-    .get("/:budgetId/transactions/review-count", requireBudgetRole("viewer"), async (c) => {
+    .get("/:workspaceId/transactions/review-count", requireWorkspaceRole("viewer"), async (c) => {
       const query = z.object({ accountId: z.uuid().optional() }).safeParse(c.req.query());
       if (!query.success) return c.json({ error: "invalid_request" as const }, 400);
       const [row] = await db
@@ -319,20 +319,20 @@ export function transactionRoutes({
         .leftJoin(counterpartAccount, eq(counterpartAccount.id, counterpart.accountId))
         .where(
           and(
-            eq(accounts.budgetId, c.get("budget").id),
+            eq(accounts.workspaceId, c.get("workspace").id),
             query.data.accountId ? eq(transactions.accountId, query.data.accountId) : undefined,
             needsReview,
           ),
         );
       return c.json({ count: row?.count ?? 0 });
     })
-    .get("/:budgetId/transactions", requireBudgetRole("viewer"), async (c) => {
-      const budgetId = c.get("budget").id;
+    .get("/:workspaceId/transactions", requireWorkspaceRole("viewer"), async (c) => {
+      const workspaceId = c.get("workspace").id;
       const query = listQuery.safeParse(c.req.query());
       if (!query.success) return c.json({ error: "invalid_request" as const }, 400);
       const { accountId, review, q, tags: tagIds, cursor, limit } = query.data;
 
-      const conditions: (SQL | undefined)[] = [eq(accounts.budgetId, budgetId)];
+      const conditions: (SQL | undefined)[] = [eq(accounts.workspaceId, workspaceId)];
       if (accountId) conditions.push(eq(accounts.id, accountId));
       if (review === "true") conditions.push(needsReview);
       if (q) {
@@ -347,7 +347,7 @@ export function transactionRoutes({
         );
       }
       if (tagIds && tagIds.length > 0) {
-        // OR between the tags; AND with everything else. Ids of other budgets simply match nothing.
+        // OR between the tags; AND with everything else. Ids of other workspaces simply match nothing.
         conditions.push(
           sql`exists (select 1 from ${transactionTags} where ${transactionTags.transactionId} = ${transactions.id} and ${inArray(transactionTags.tagId, tagIds)})`,
         );
@@ -382,25 +382,25 @@ export function transactionRoutes({
       });
     })
     .post(
-      "/:budgetId/transactions",
-      requireBudgetRole("editor"),
+      "/:workspaceId/transactions",
+      requireWorkspaceRole("editor"),
       jsonBody(createTransaction),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const input = c.req.valid("json");
         const create = () =>
           db.transaction(async (tx) => {
             // A repeated request with the same client id returns what the first one created.
-            const known = input.id ? await replayOf(tx, budgetId, input.id) : undefined;
+            const known = input.id ? await replayOf(tx, workspaceId, input.id) : undefined;
             if (known) return known;
             const splitInput = input.splits ?? [];
             // Debt categories (ADR 0020): the debt category makes it a transfer to its account,
             // a transfer to a debt account takes the category.
             let transferAccountId = input.transferAccountId ?? null;
             let categoryId = input.categoryId ?? null;
-            const own = await loadAccount(tx, budgetId, input.accountId);
+            const own = await loadAccount(tx, workspaceId, input.accountId);
             if (own?.onBudget) {
-              const links = await loadDebtLinks(tx, budgetId);
+              const links = await loadDebtLinks(tx, workspaceId);
               const resolved = resolveDebt(
                 {
                   categoryId,
@@ -419,7 +419,7 @@ export function transactionRoutes({
               if (splitInput.length > 0) {
                 return { failure: { error: "split_not_allowed" as const }, status: 400 as const };
               }
-              const { id } = await createTransfer(tx, budgetId, {
+              const { id } = await createTransfer(tx, workspaceId, {
                 ...(input.id && { id: input.id }),
                 accountId: input.accountId,
                 targetAccountId: transferAccountId,
@@ -429,9 +429,9 @@ export function transactionRoutes({
                 memo: input.memo,
                 cleared: input.cleared,
               });
-              return { transaction: await mustGet(tx, budgetId, id) };
+              return { transaction: await mustGet(tx, workspaceId, id) };
             }
-            const checked = await checkReferences(tx, budgetId, {
+            const checked = await checkReferences(tx, workspaceId, {
               accountId: input.accountId,
               categoryId,
               payeeId: input.payeeId ?? null,
@@ -452,12 +452,12 @@ export function transactionRoutes({
               if (validateSplit(input.amount, splitInput) !== null) {
                 return { failure: { error: "splits_mismatch" as const }, status: 400 as const };
               }
-              const resolved = await resolveSplitLines(tx, budgetId, splitInput);
+              const resolved = await resolveSplitLines(tx, workspaceId, splitInput);
               if (!resolved.ok) return { failure: resolved.failure, status: 400 as const };
               lines = resolved.lines;
             }
             const payeeId = input.payeeName
-              ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
+              ? ((await payeeByName(tx, workspaceId, input.payeeName)) ?? null)
               : (input.payeeId ?? null);
             const [created] = await tx
               .insert(transactions)
@@ -475,7 +475,7 @@ export function transactionRoutes({
             if (!created) throw new Error("transaction insert returned nothing");
             await replaceSplits(tx, created.id, lines);
             await rememberCategory(tx, payeeId, categoryId);
-            return { transaction: await mustGet(tx, budgetId, created.id) };
+            return { transaction: await mustGet(tx, workspaceId, created.id) };
           });
         const result = await create()
           // Two requests with the same new id at once: the loser hits the primary key and
@@ -490,15 +490,15 @@ export function transactionRoutes({
       },
     )
     .patch(
-      "/:budgetId/transactions/:transactionId",
-      requireBudgetRole("editor"),
+      "/:workspaceId/transactions/:transactionId",
+      requireWorkspaceRole("editor"),
       jsonBody(updateTransaction),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const input = c.req.valid("json");
         const result = await db
           .transaction(async (tx) => {
-            const existing = await getTransaction(tx, budgetId, c.req.param("transactionId"));
+            const existing = await getTransaction(tx, workspaceId, c.req.param("transactionId"));
             if (!existing) return { failure: notFound, status: 404 as const };
             const accountId = input.accountId ?? existing.accountId;
             let target = input.transferAccountId;
@@ -508,9 +508,9 @@ export function transactionRoutes({
             // kept debt category goes when the transfer does. A payee sent along with a
             // transfer that only follows from the category is dropped, like linking does.
             let derivedTransfer = false;
-            const own = await loadAccount(tx, budgetId, accountId);
+            const own = await loadAccount(tx, workspaceId, accountId);
             if (own?.onBudget) {
-              const links = await loadDebtLinks(tx, budgetId);
+              const links = await loadDebtLinks(tx, workspaceId);
               const stored = existing.transferAccountId ?? null;
               const wanted = target !== undefined ? target : stored;
               const resolved = resolveDebt(
@@ -578,7 +578,7 @@ export function transactionRoutes({
             const payeeId = isTransfer
               ? null
               : input.payeeName
-                ? ((await payeeByName(tx, budgetId, input.payeeName)) ?? null)
+                ? ((await payeeByName(tx, workspaceId, input.payeeName)) ?? null)
                 : input.payeeId !== undefined
                   ? input.payeeId
                   : existing.payeeId;
@@ -601,13 +601,17 @@ export function transactionRoutes({
                 if (validateSplit(amount, newLines) !== null) {
                   return { failure: { error: "splits_mismatch" as const }, status: 400 as const };
                 }
-                const resolved = await resolveSplitLines(tx, budgetId, newLines);
+                const resolved = await resolveSplitLines(tx, workspaceId, newLines);
                 if (!resolved.ok) return { failure: resolved.failure, status: 400 as const };
                 resolvedLines = resolved.lines;
               }
               categoryId = null;
             }
-            const checked = await checkReferences(tx, budgetId, { accountId, categoryId, payeeId });
+            const checked = await checkReferences(tx, workspaceId, {
+              accountId,
+              categoryId,
+              payeeId,
+            });
             if (!checked.ok)
               return { failure: invalidReference(checked.field), status: 400 as const };
             if (
@@ -626,8 +630,8 @@ export function transactionRoutes({
               const other = keepsLink
                 ? accountId === otherId
                   ? undefined
-                  : await loadAccount(tx, budgetId, otherId)
-                : await transferTarget(tx, budgetId, accountId, otherId);
+                  : await loadAccount(tx, workspaceId, otherId)
+                : await transferTarget(tx, workspaceId, accountId, otherId);
               if (!other)
                 return { failure: { error: "same_account" as const }, status: 400 as const };
               otherOnBudget = other.onBudget;
@@ -685,10 +689,10 @@ export function transactionRoutes({
                 })
                 .where(eq(transactions.id, existing.transferTransactionId));
             } else if (isTransfer && target) {
-              await linkTransfer(tx, budgetId, existing.id, target);
+              await linkTransfer(tx, workspaceId, existing.id, target);
             }
             if (!isTransfer && !staysSplit) await rememberCategory(tx, payeeId, categoryId);
-            return { transaction: await mustGet(tx, budgetId, existing.id) };
+            return { transaction: await mustGet(tx, workspaceId, existing.id) };
           })
           .catch(rejected);
         if ("failure" in result) return c.json(result.failure, result.status);
@@ -696,18 +700,18 @@ export function transactionRoutes({
       },
     )
     .post(
-      "/:budgetId/transactions/approve",
-      requireBudgetRole("editor"),
+      "/:workspaceId/transactions/approve",
+      requireWorkspaceRole("editor"),
       jsonBody(approveTransactions),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const ids = [...new Set(c.req.valid("json").ids)];
         const result = await db.transaction(async (tx) => {
           const owned = await tx
             .select({ id: transactions.id })
             .from(transactions)
             .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-            .where(and(eq(accounts.budgetId, budgetId), inArray(transactions.id, ids)));
+            .where(and(eq(accounts.workspaceId, workspaceId), inArray(transactions.id, ids)));
           if (owned.length !== ids.length) return undefined;
           await tx
             .update(transactions)
@@ -719,23 +723,27 @@ export function transactionRoutes({
         return c.json({ approved: result });
       },
     )
-    .delete("/:budgetId/transactions/:transactionId", requireBudgetRole("editor"), async (c) => {
-      const budgetId = c.get("budget").id;
-      const existing = await getTransaction(db, budgetId, c.req.param("transactionId"));
-      if (!existing) return c.json(notFound, 404);
-      // Reconciled transactions (either half of a transfer) need the user's explicit unlock.
-      const halves = [existing.id, existing.transferTransactionId].filter((x) => x !== null);
-      const [reconciled] = await db
-        .select({ id: transactions.id })
-        .from(transactions)
-        .where(and(inArray(transactions.id, halves), eq(transactions.cleared, "reconciled")));
-      if (reconciled && c.req.query("unlockReconciled") !== "true") {
-        return c.json({ error: "reconciled" as const }, 409);
-      }
-      // Both halves of a transfer go together.
-      await db.transaction((tx) => deleteTransaction(tx, existing));
-      return c.body(null, 204);
-    });
+    .delete(
+      "/:workspaceId/transactions/:transactionId",
+      requireWorkspaceRole("editor"),
+      async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const existing = await getTransaction(db, workspaceId, c.req.param("transactionId"));
+        if (!existing) return c.json(notFound, 404);
+        // Reconciled transactions (either half of a transfer) need the user's explicit unlock.
+        const halves = [existing.id, existing.transferTransactionId].filter((x) => x !== null);
+        const [reconciled] = await db
+          .select({ id: transactions.id })
+          .from(transactions)
+          .where(and(inArray(transactions.id, halves), eq(transactions.cleared, "reconciled")));
+        if (reconciled && c.req.query("unlockReconciled") !== "true") {
+          return c.json({ error: "reconciled" as const }, 409);
+        }
+        // Both halves of a transfer go together.
+        await db.transaction((tx) => deleteTransaction(tx, existing));
+        return c.body(null, 204);
+      },
+    );
 }
 
 /**

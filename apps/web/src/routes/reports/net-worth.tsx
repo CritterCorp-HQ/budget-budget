@@ -1,10 +1,12 @@
 /** Net worth at the end of each month: assets, debts and net as an area chart. */
+
 import { AreaChart } from "@mantine/charts";
 import { Alert, Group, Paper, Skeleton, Stack, Table, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useCurrency } from "../../budget-settings.ts";
+import { useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
 import { netWorthQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
@@ -14,11 +16,11 @@ const PRESETS = ["last12", "last24", "thisYear", "lastYear"] as const;
 
 export function NetWorthTab() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
-  const currency = useCurrentBudget()?.currency ?? "EUR";
+  const workspaceId = useWorkspaceId();
+  const currency = useCurrency();
   const { money, monthShort } = useChartFormat();
   const [selection, setSelection] = useState<Selection>(() => initialSelection("last12"));
-  const query = useQuery(netWorthQuery(budgetId, selection.range));
+  const query = useQuery(netWorthQuery(workspaceId, selection.range));
   const report = query.data;
   const last = report?.current;
 

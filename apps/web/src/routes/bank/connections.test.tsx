@@ -10,9 +10,9 @@ import { ConnectionsSection } from "./connections.tsx";
 // The first render of Mantine components is slow on a busy machine.
 vi.setConfig({ testTimeout: 20_000 });
 
-vi.mock("../budgets.tsx", () => ({
-  useBudgetId: () => "b1",
-  useCurrentBudget: () => ({ id: "b1", role: "owner" }),
+vi.mock("../workspaces.tsx", () => ({
+  useWorkspaceId: () => "b1",
+  useCurrentWorkspace: () => ({ id: "b1", role: "owner" }),
 }));
 
 const respond = (status: number, body: unknown) =>
@@ -62,10 +62,10 @@ const syncCalls: string[] = [];
 
 const fakeFetch = vi.fn(async (input: RequestInfo | URL) => {
   const path = new URL(String(input), "http://localhost").pathname;
-  if (path === "/api/budgets/b1/bank/credentials") {
+  if (path === "/api/workspaces/b1/bank/credentials") {
     return respond(200, { credentials: { applicationId: "app" }, redirectUrl: "x" });
   }
-  if (path === "/api/budgets/b1/bank/connections") {
+  if (path === "/api/workspaces/b1/bank/connections") {
     return respond(200, { connections: fakeConnections });
   }
   const sync = path.match(/connections\/([^/]+)\/sync$/);
@@ -74,7 +74,7 @@ const fakeFetch = vi.fn(async (input: RequestInfo | URL) => {
     return respond(200, { run: { ...runs[0], status: "succeeded" } });
   }
   if (path.endsWith("/runs")) return respond(200, { runs });
-  if (path === "/api/budgets/b1/accounts") return respond(200, { accounts: [] });
+  if (path === "/api/workspaces/b1/accounts") return respond(200, { accounts: [] });
   return respond(404, {});
 });
 

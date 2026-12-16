@@ -1,6 +1,6 @@
 /**
  * Applying rules to transactions that were imported already (docs/domain/data-model.md#rules):
- * `POST /api/budgets/:budgetId/rules/apply` (all rules) and `…/rules/:ruleId/apply` (one rule).
+ * `POST /api/workspaces/:workspaceId/rules/apply` (all rules) and `…/rules/:ruleId/apply` (one rule).
  * Viewers may only dry-run, editors apply.
  */
 import { applyRules, outcomeOfRule, type Rule } from "@budget-budget/core";
@@ -34,7 +34,7 @@ interface Side {
 
 export function ruleApplyRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -46,7 +46,7 @@ export function ruleApplyRoutes({
    * that sets a debt category (ADR 0020) turns the transaction into a transfer to its account.
    */
   async function apply(
-    budgetId: string,
+    workspaceId: string,
     ruleId: string | null,
     scope: "unreviewed" | "all",
     dryRun: boolean,
@@ -64,7 +64,7 @@ export function ruleApplyRoutes({
           setCategoryId: payeeRules.setCategoryId,
         })
         .from(payeeRules)
-        .where(eq(payeeRules.budgetId, budgetId))
+        .where(eq(payeeRules.workspaceId, workspaceId))
         .orderBy(asc(payeeRules.sortOrder), asc(payeeRules.createdAt), asc(payeeRules.id));
       if (ruleId !== null && !rules.some((r) => r.id === ruleId)) return null;
 
@@ -84,7 +84,7 @@ export function ruleApplyRoutes({
         .innerJoin(accounts, eq(accounts.id, transactions.accountId))
         .where(
           and(
-            eq(accounts.budgetId, budgetId),
+            eq(accounts.workspaceId, workspaceId),
             isNotNull(transactions.importData),
             isNull(transactions.transferTransactionId),
             eq(transactions.startingBalance, false),
@@ -100,7 +100,7 @@ export function ruleApplyRoutes({
         )
         .orderBy(asc(transactions.date), asc(transactions.id));
 
-      const debtLinks = await loadDebtLinks(tx, budgetId);
+      const debtLinks = await loadDebtLinks(tx, workspaceId);
       const changes: {
         id: string;
         payeeId: string | null;
@@ -126,7 +126,7 @@ export function ruleApplyRoutes({
         // An unusable transfer target (closed, the account itself) counts as no action.
         const ruleTransfer = await ruleTransferTarget(
           tx,
-          budgetId,
+          workspaceId,
           row.accountId,
           outcome.transferAccountId,
         );
@@ -151,7 +151,7 @@ export function ruleApplyRoutes({
             .update(transactions)
             .set({ payeeId: change.payeeId, categoryId: change.categoryId, updatedAt: new Date() })
             .where(eq(transactions.id, change.id));
-          if (change.transferTo) await linkTransfer(tx, budgetId, change.id, change.transferTo);
+          if (change.transferTo) await linkTransfer(tx, workspaceId, change.id, change.transferTo);
         }
       }
 
@@ -164,7 +164,7 @@ export function ruleApplyRoutes({
           await tx
             .select({ id: accounts.id, name: accounts.name })
             .from(accounts)
-            .where(eq(accounts.budgetId, budgetId))
+            .where(eq(accounts.workspaceId, workspaceId))
         ).map((a) => [a.id, a.name] as const),
       );
       const payeeIds = unique(shown.flatMap((c) => [c.payeeId, c.row.payeeId]));
@@ -222,23 +222,28 @@ export function ruleApplyRoutes({
 
   return new Hono<SessionEnv>()
     .use("*", requireAccess)
-    .post("/:budgetId/rules/apply", requireBudgetRole("viewer"), jsonBody(body), async (c) => {
-      const { scope, dryRun } = c.req.valid("json");
-      if (!dryRun && !hasRole(c.get("role"), "editor")) return c.json(forbidden, 403);
-      const result = await apply(c.get("budget").id, null, scope, dryRun);
-      if (!result) return c.json(notFound, 404);
-      return c.json(result);
-    })
     .post(
-      "/:budgetId/rules/:ruleId/apply",
-      requireBudgetRole("viewer"),
+      "/:workspaceId/rules/apply",
+      requireWorkspaceRole("viewer"),
+      jsonBody(body),
+      async (c) => {
+        const { scope, dryRun } = c.req.valid("json");
+        if (!dryRun && !hasRole(c.get("role"), "editor")) return c.json(forbidden, 403);
+        const result = await apply(c.get("workspace").id, null, scope, dryRun);
+        if (!result) return c.json(notFound, 404);
+        return c.json(result);
+      },
+    )
+    .post(
+      "/:workspaceId/rules/:ruleId/apply",
+      requireWorkspaceRole("viewer"),
       jsonBody(body),
       async (c) => {
         const { scope, dryRun } = c.req.valid("json");
         if (!dryRun && !hasRole(c.get("role"), "editor")) return c.json(forbidden, 403);
         const ruleId = c.req.param("ruleId");
         if (!uuid.safeParse(ruleId).success) return c.json(notFound, 404);
-        const result = await apply(c.get("budget").id, ruleId, scope, dryRun);
+        const result = await apply(c.get("workspace").id, ruleId, scope, dryRun);
         if (!result) return c.json(notFound, 404);
         return c.json(result);
       },

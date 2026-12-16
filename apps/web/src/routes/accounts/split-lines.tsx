@@ -2,11 +2,12 @@
  * How a split transaction (ADR 0014) shows in the register: "Aufgeteilt (3)" in the category
  * column, expandable (click, or the arrow keys on the focused row) into its lines.
  */
+
 import { Box, Group, Table, Text, UnstyledButton } from "@mantine/core";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { useCurrency } from "../../budget-settings.ts";
 import { useFormat } from "../../i18n/format.ts";
-import { useCurrentBudget } from "../budgets.tsx";
 import type { TransactionRow } from "./queries.ts";
 
 type Line = TransactionRow["splits"][number];
@@ -14,7 +15,7 @@ type Line = TransactionRow["splits"][number];
 function useLineText(categoryNames: Map<string, string>) {
   const { t } = useTranslation();
   const { money } = useFormat();
-  const currency = useCurrentBudget()?.currency ?? "EUR";
+  const currency = useCurrency();
   return {
     category: (line: Line) =>
       line.categoryId ? (

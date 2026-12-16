@@ -1,4 +1,5 @@
 /** Payee and category rules for imported transactions (docs/domain/data-model.md#rules). */
+
 import { categoryLabel } from "@budget-budget/core";
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -20,21 +21,22 @@ import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AmountInput } from "../../amount-input.tsx";
+import { useCurrency } from "../../budget-settings.ts";
 import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../../dnd.tsx";
 import { useFormat } from "../../i18n/format.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { ApplyPanel } from "./apply-panel.tsx";
 import { type RuleRow, rulesQuery, useRuleMutations } from "./queries.ts";
 import { RuleDialog } from "./rule-dialog.tsx";
 
 export function RulesPage() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
-  const budget = useCurrentBudget();
-  const currency = budget?.currency ?? "EUR";
+  const workspaceId = useWorkspaceId();
+  const budget = useCurrentWorkspace();
+  const currency = useCurrency();
   const canEdit = budget?.role !== "viewer";
-  const rules = useQuery(rulesQuery(budgetId));
-  const mutations = useRuleMutations(budgetId);
+  const rules = useQuery(rulesQuery(workspaceId));
+  const mutations = useRuleMutations(workspaceId);
   // `null`: closed, `"new"`: adding, a rule: editing it.
   const [dialog, setDialog] = useState<RuleRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<RuleRow | null>(null);
@@ -88,12 +90,12 @@ export function RulesPage() {
         />
       )}
 
-      <TryRules budgetId={budgetId} currency={currency} rules={rows} />
+      <TryRules workspaceId={workspaceId} currency={currency} rules={rows} />
 
       {dialog !== null && (
         <RuleDialog
           key={dialog === "new" ? "new" : dialog.id}
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           currency={currency}
           rule={dialog === "new" ? undefined : dialog}
           onClose={() => setDialog(null)}
@@ -108,7 +110,7 @@ export function RulesPage() {
         {applying !== null && (
           <ApplyPanel
             key={applying === "all" ? "all" : applying.id}
-            budgetId={budgetId}
+            workspaceId={workspaceId}
             currency={currency}
             ruleId={applying === "all" ? null : applying.id}
             onClose={() => setApplying(null)}
@@ -306,18 +308,18 @@ function SortableRule({
 
 /** "Testen": which rules would apply to a transaction as the bank sends it. */
 function TryRules({
-  budgetId,
+  workspaceId,
   currency,
   rules,
 }: {
-  budgetId: string;
+  workspaceId: string;
   currency: string;
   rules: RuleRow[];
 }) {
   const { t } = useTranslation();
   const { parseMoney } = useFormat();
   const sentence = useRuleSentence(currency);
-  const { test } = useRuleMutations(budgetId);
+  const { test } = useRuleMutations(workspaceId);
   const [payee, setPayee] = useState("");
   const [memo, setMemo] = useState("");
   const [amount, setAmount] = useState("");

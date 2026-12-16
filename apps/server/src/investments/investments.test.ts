@@ -63,7 +63,7 @@ const terms = (overrides: Record<string, unknown> = {}) => ({
 });
 
 async function setup(w: World, { onBudget }: { onBudget?: boolean } = {}) {
-  const base = `/budgets/${w.home}`;
+  const base = `/workspaces/${w.home}`;
   const mk = async (name: string, type: string, extra: Record<string, unknown> = {}) =>
     (await json<{ id: string }>(await w.owner.post(`${base}/accounts`, { name, type, ...extra })))
       .id;
@@ -90,7 +90,7 @@ const rowsOf = (accountId: string) =>
     .from(transactions)
     .where(eq(transactions.accountId, accountId))
     .orderBy(transactions.date, transactions.createdAt);
-const book = (w: World, today = now) => bookDueReturns(database.db, { today, budgetId: w.home });
+const book = (w: World, today = now) => bookDueReturns(database.db, { today, workspaceId: w.home });
 const returnRows = async (s: Setup) => (await rowsOf(s.depot)).filter((r) => !r.startingBalance);
 
 describe("investment terms routes", () => {

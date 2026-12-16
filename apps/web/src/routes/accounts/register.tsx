@@ -39,6 +39,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { currentMonth, monthQuery } from "../../budget-screen/data.ts";
+import { useCurrency } from "../../budget-settings.ts";
 import { useFormat } from "../../i18n/format.ts";
 import { useEnterTransaction, usePendingEntries } from "../../offline/hooks.ts";
 import { useOnline } from "../../offline/network.ts";
@@ -46,13 +47,13 @@ import { PendingRows } from "../../offline/pending-rows.tsx";
 import { OfflineNotice } from "../../offline/status.tsx";
 import { useSyncNow } from "../bank/import-history.tsx";
 import { useBankConnections } from "../bank/queries.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
 import { RuleFromTransaction } from "../rules/from-transaction.tsx";
 import { useScheduleControls } from "../scheduled/controls.tsx";
 import { useScheduledMutations } from "../scheduled/queries.ts";
 import { ScheduledLine, useUpcoming } from "../scheduled/upcoming.tsx";
 import { parseTagsParam, tagsParam } from "../tags/filter.ts";
 import { RowTags, TagFilter } from "../tags/tag-ui.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { AccountDialog } from "./account-dialog.tsx";
 import { BankDetails } from "./bank-details.tsx";
 import { InvestmentSections } from "./investment/investment-screen.tsx";
@@ -80,11 +81,11 @@ import { TransactionForm, todayIso } from "./transaction-form.tsx";
 export function RegisterPage() {
   const { t } = useTranslation();
   const { money, calendarDate, dateTime } = useFormat();
-  const budgetId = useBudgetId();
-  const budget = useCurrentBudget();
+  const workspaceId = useWorkspaceId();
+  const budget = useCurrentWorkspace();
   const { accountId } = useParams({ strict: false }) as { accountId?: string };
   const canEdit = budget?.role !== "viewer";
-  const currency = budget?.currency ?? "EUR";
+  const currency = useCurrency();
   const wide = useMediaQuery("(min-width: 62em)");
 
   const [search, setSearch] = useState("");
@@ -122,11 +123,11 @@ export function RegisterPage() {
   const [restore, setRestore] = useState<{ nonce: number; input: TransactionInput }>();
 
   // Closed accounts are only listed on request, but we still need the one we're looking at.
-  const accounts = useQuery(accountsQuery(budgetId, true));
-  const categories = useQuery(entryCategoriesQuery(budgetId));
-  const payees = useQuery(payeesQuery(budgetId));
-  const toReview = useQuery(toReviewCountQuery(budgetId, accountId));
-  const tagList = useQuery(tagsQuery(budgetId));
+  const accounts = useQuery(accountsQuery(workspaceId, true));
+  const categories = useQuery(entryCategoriesQuery(workspaceId));
+  const payees = useQuery(payeesQuery(workspaceId));
+  const toReview = useQuery(toReviewCountQuery(workspaceId, accountId));
+  const tagList = useQuery(tagsQuery(workspaceId));
   const account = accounts.data?.accounts.find((a) => a.id === accountId);
 
   // A link to a tag that was deleted since is ignored once the tags are known.
@@ -141,7 +142,7 @@ export function RegisterPage() {
     q: debouncedSearch || undefined,
     tags: tagFilter.length > 0 ? tagFilter : undefined,
   };
-  const list = useInfiniteQuery(transactionsQuery(budgetId, filters));
+  const list = useInfiniteQuery(transactionsQuery(workspaceId, filters));
   const allRows = useMemo(() => list.data?.pages.flatMap((p) => p.transactions) ?? [], [list.data]);
   const rows = useMemo(
     () => (hideReconciled ? allRows.filter((r) => r.cleared !== "reconciled") : allRows),
@@ -149,15 +150,15 @@ export function RegisterPage() {
   );
 
   // New entries also work without a connection: they wait in a queue (ADR 0030).
-  const create = useEnterTransaction(budgetId);
-  const queuedEntries = usePendingEntries(budgetId, accountId);
+  const create = useEnterTransaction(workspaceId);
+  const queuedEntries = usePendingEntries(workspaceId, accountId);
   const online = useOnline();
-  const schedule = useScheduledMutations(budgetId);
-  const scheduleControls = useScheduleControls(budgetId, currency, accountId);
-  const upcoming = useUpcoming(budgetId, accountId);
-  const update = useUpdateTransaction(budgetId);
-  const remove = useDeleteTransaction(budgetId);
-  const approve = useApproveTransactions(budgetId);
+  const schedule = useScheduledMutations(workspaceId);
+  const scheduleControls = useScheduleControls(workspaceId, currency, accountId);
+  const upcoming = useUpcoming(workspaceId, accountId);
+  const update = useUpdateTransaction(workspaceId);
+  const remove = useDeleteTransaction(workspaceId);
+  const approve = useApproveTransactions(workspaceId);
 
   const categoryNames = useMemo(() => {
     const names = new Map<string, string>();
@@ -281,7 +282,7 @@ export function RegisterPage() {
   const pendingRows = (wideLine: boolean) =>
     queued.length > 0 ? (
       <PendingRows
-        budgetId={budgetId}
+        workspaceId={workspaceId}
         entries={queued}
         wide={wideLine}
         showAccount={!accountId}
@@ -359,7 +360,7 @@ export function RegisterPage() {
               </Text>
               {account.paymentCategoryId && (
                 <PaymentReady
-                  budgetId={budgetId}
+                  workspaceId={workspaceId}
                   categoryId={account.paymentCategoryId}
                   currency={currency}
                 />
@@ -396,14 +397,16 @@ export function RegisterPage() {
                 {t("reconcile.action")}
               </Button>
             )}
-            {account && <AccountMenu budgetId={budgetId} account={account} currency={currency} />}
+            {account && (
+              <AccountMenu workspaceId={workspaceId} account={account} currency={currency} />
+            )}
           </Group>
         )}
       </Group>
 
       {account?.bank && account.bank.difference !== 0 && (
         <BankDifference
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           account={account}
           bank={account.bank}
           currency={currency}
@@ -412,11 +415,16 @@ export function RegisterPage() {
       )}
 
       {account && isLoan && (
-        <LoanSections budgetId={budgetId} account={account} currency={currency} canEdit={canEdit} />
+        <LoanSections
+          workspaceId={workspaceId}
+          account={account}
+          currency={currency}
+          canEdit={canEdit}
+        />
       )}
       {account && isInvestment && (
         <InvestmentSections
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           account={account}
           currency={currency}
           canEdit={canEdit}
@@ -559,7 +567,7 @@ export function RegisterPage() {
       {scheduleControls.dialogs}
       {reconciling && account && (
         <ReconcileDialog
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           account={account}
           currency={currency}
           onClose={() => setReconciling(false)}
@@ -635,7 +643,7 @@ function TransactionLine({
   onApprove: () => void;
 }) {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
+  const workspaceId = useWorkspaceId();
   const [expanded, setExpanded] = useState(false);
   const isSplit = row.splits.length > 0;
   const pending = row.id.startsWith("pending-");
@@ -749,9 +757,9 @@ function TransactionLine({
           </Text>
         </Tooltip>
       )}
-      {row.imported && <BankDetails budgetId={budgetId} transactionId={row.id} />}
+      {row.imported && <BankDetails workspaceId={workspaceId} transactionId={row.id} />}
       {canEdit && !pending && !row.isTransfer && (
-        <RuleFromTransaction budgetId={budgetId} row={row} />
+        <RuleFromTransaction workspaceId={workspaceId} row={row} />
       )}
     </>
   );
@@ -888,13 +896,13 @@ function TransactionLine({
 
 /** The bank's balance differs from ours: offer a balancing transaction (ADR 0011). */
 function BankDifference({
-  budgetId,
+  workspaceId,
   account,
   bank,
   currency,
   canEdit,
 }: {
-  budgetId: string;
+  workspaceId: string;
   account: Account;
   bank: NonNullable<Account["bank"]>;
   currency: string;
@@ -902,7 +910,7 @@ function BankDifference({
 }) {
   const { t } = useTranslation();
   const { money } = useFormat();
-  const mutations = useAccountMutations(budgetId);
+  const mutations = useAccountMutations(workspaceId);
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(false);
   const amount = money(bank.difference, currency);
@@ -972,25 +980,25 @@ function BankDifference({
 }
 
 function AccountMenu({
-  budgetId,
+  workspaceId,
   account,
   currency,
 }: {
-  budgetId: string;
+  workspaceId: string;
   account: Account;
   currency: string;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const mutations = useAccountMutations(budgetId);
+  const mutations = useAccountMutations(workspaceId);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const connections = useBankConnections(budgetId);
+  const connections = useBankConnections(workspaceId);
   const connection = connections.data?.connections.find(
     (c) => c.status === "active" && c.bankAccounts.some((b) => b.accountId === account.id),
   );
-  const sync = useSyncNow(budgetId, connection?.id ?? "");
+  const sync = useSyncNow(workspaceId, connection?.id ?? "");
 
   const run = async (action: () => Promise<unknown>, then?: () => Promise<void>) => {
     setError(null);
@@ -1042,7 +1050,7 @@ function AccountMenu({
       </Menu>
       {editing && (
         <AccountDialog
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           currency={currency}
           account={account}
           opened
@@ -1072,7 +1080,11 @@ function AccountMenu({
                   onClick={() =>
                     run(
                       () => mutations.remove.mutateAsync(account.id),
-                      () => navigate({ to: "/budgets/$budgetId/accounts", params: { budgetId } }),
+                      () =>
+                        navigate({
+                          to: "/workspaces/$workspaceId/accounts",
+                          params: { workspaceId },
+                        }),
                     )
                   }
                 >
@@ -1120,17 +1132,17 @@ function useStoredFlag(key: string, fallback: boolean) {
 
 /** "Payment ready": what the budget holds for paying the card off (ADR 0016), as of this month. */
 function PaymentReady({
-  budgetId,
+  workspaceId,
   categoryId,
   currency,
 }: {
-  budgetId: string;
+  workspaceId: string;
   categoryId: string;
   currency: string;
 }) {
   const { t } = useTranslation();
   const { money } = useFormat();
-  const month = useQuery(monthQuery(budgetId, currentMonth()));
+  const month = useQuery(monthQuery(workspaceId, currentMonth()));
   const available = month.data?.categories[categoryId]?.available;
   if (available === undefined) return null;
   return (

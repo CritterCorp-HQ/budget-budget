@@ -29,35 +29,35 @@ interface Page {
 }
 
 /** A budget with a checking account, a loan (tracking) account and two categories. */
-async function setup(w: World, budgetId = w.home) {
+async function setup(w: World, workspaceId = w.home) {
   const mk = async (name: string, type: string) =>
     (
       await json<{ id: string }>(
-        await w.owner.post(`/budgets/${budgetId}/accounts`, { name, type }),
+        await w.owner.post(`/workspaces/${workspaceId}/accounts`, { name, type }),
       )
     ).id;
   const [group] = await database.db
     .insert(categoryGroups)
-    .values({ budgetId, name: "Alltag" })
+    .values({ workspaceId, name: "Alltag" })
     .returning({ id: categoryGroups.id });
   const [food, fun] = await database.db
     .insert(categories)
     .values([
-      { budgetId, groupId: group?.id, name: "Essen" },
-      { budgetId, groupId: group?.id, name: "Spaß" },
+      { workspaceId, groupId: group?.id, name: "Essen" },
+      { workspaceId, groupId: group?.id, name: "Spaß" },
     ])
     .returning({ id: categories.id });
   const [income] = await database.db
     .select({ id: categories.id })
     .from(categories)
-    .where(and(eq(categories.budgetId, budgetId), eq(categories.kind, "income")));
+    .where(and(eq(categories.workspaceId, workspaceId), eq(categories.kind, "income")));
   return {
     checking: await mk("Giro", "checking"),
     loan: await mk("Kredit", "loan"),
     food: food?.id as string,
     fun: fun?.id as string,
     income: income?.id as string,
-    base: `/budgets/${budgetId}`,
+    base: `/workspaces/${workspaceId}`,
   };
 }
 

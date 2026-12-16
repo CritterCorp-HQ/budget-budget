@@ -147,7 +147,7 @@ async function run(
         onError: (failure) => log?.warn({ ...failure, connectionId }, "healthcheck ping failed"),
       })
     : null;
-  const renewHint = `Bank access expired — renew it in Budget Budget: ${appUrl}/budgets/${connection.budgetId}/bank`;
+  const renewHint = `Bank access expired — renew it in Budget Budget: ${appUrl}/workspaces/${connection.workspaceId}/bank`;
 
   const consentLapsed =
     connection.status === "active" && connection.validUntil && connection.validUntil <= new Date();
@@ -178,7 +178,7 @@ async function run(
   let expired = false;
 
   try {
-    const client = await loadEnableBankingClient(deps, connection.budgetId);
+    const client = await loadEnableBankingClient(deps, connection.workspaceId);
     if (!client) throw new Error("No Enable Banking credentials are stored for this budget.");
 
     const mapped = await db
@@ -188,7 +188,7 @@ async function run(
       .where(
         and(
           eq(bankAccounts.connectionId, connectionId),
-          eq(accounts.budgetId, connection.budgetId),
+          eq(accounts.workspaceId, connection.workspaceId),
           isNull(bankAccounts.vanishedAt),
         ),
       )
@@ -196,7 +196,7 @@ async function run(
 
     // Due scheduled transactions first, so that an import on the due day finds them (ADR 0013).
     try {
-      await materializeDue(db, { today: today(), budgetId: connection.budgetId, log });
+      await materializeDue(db, { today: today(), workspaceId: connection.workspaceId, log });
     } catch (scheduledError) {
       log?.error({ error: scheduledError, connectionId }, "entering scheduled transactions failed");
     }
@@ -215,7 +215,7 @@ async function run(
       stats.accounts.push(accountStats);
       try {
         await syncAccount(
-          { db, client, budgetId: connection.budgetId, psu, today },
+          { db, client, workspaceId: connection.workspaceId, psu, today },
           bankAccount,
           account,
           accountStats,
@@ -272,13 +272,13 @@ async function run(
 interface AccountContext {
   db: SyncDeps["db"];
   client: EnableBankingClient;
-  budgetId: string;
+  workspaceId: string;
   psu: PsuContext | undefined;
   today: Today;
 }
 
 async function syncAccount(
-  { db, client, budgetId, psu, today }: AccountContext,
+  { db, client, workspaceId, psu, today }: AccountContext,
   bankAccount: typeof bankAccounts.$inferSelect,
   account: typeof accounts.$inferSelect,
   stats: AccountStats,
@@ -317,7 +317,7 @@ async function syncAccount(
     await db.transaction(async (tx) => {
       const handled = await reconcilePending(tx, account, fresh, stats);
       const rest = fresh.filter((t) => !handled.has(t.importId));
-      if (rest.length > 0) await importTransactions(tx, budgetId, account, rest, stats, today());
+      if (rest.length > 0) await importTransactions(tx, workspaceId, account, rest, stats, today());
       if (pendingFeed) {
         const stillPending = new Set(mapped.filter((t) => t.pending).map((t) => t.importId));
         await dropVanishedPending(tx, account, stillPending, dateFrom);
@@ -503,7 +503,7 @@ async function dropVanishedPending(
 
 async function importTransactions(
   tx: Tx,
-  budgetId: string,
+  workspaceId: string,
   account: typeof accounts.$inferSelect,
   fresh: ReturnType<typeof mapTransactions>["mapped"],
   stats: AccountStats,
@@ -590,11 +590,11 @@ async function importTransactions(
       setCategoryId: payeeRules.setCategoryId,
     })
     .from(payeeRules)
-    .where(eq(payeeRules.budgetId, budgetId))
+    .where(eq(payeeRules.workspaceId, workspaceId))
     .orderBy(asc(payeeRules.sortOrder), asc(payeeRules.createdAt));
 
   // A debt category (ADR 0020) turns an import into a transfer to its account, once inserted.
-  const debtLinks = account.onBudget ? await loadDebtLinks(tx, budgetId) : [];
+  const debtLinks = account.onBudget ? await loadDebtLinks(tx, workspaceId) : [];
 
   const rememberedCategory = new Map<string, string | null>();
   async function lastCategoryOf(payeeId: string) {
@@ -664,14 +664,14 @@ async function importTransactions(
     // Pending entries are never linked as transfers: they may vanish again.
     const ruleTransfer = await ruleTransferTarget(
       tx,
-      budgetId,
+      workspaceId,
       account.id,
       item.pending ? null : outcome.transferAccountId,
     );
     const payeeId = ruleTransfer
       ? null
       : (outcome.payeeId ??
-        (item.payee ? ((await payeeByName(tx, budgetId, item.payee)) ?? null) : null));
+        (item.payee ? ((await payeeByName(tx, workspaceId, item.payee)) ?? null) : null));
     // Tracking accounts have no categories (docs/domain/data-model.md).
     let categoryId = account.onBudget
       ? (outcome.categoryId ?? (payeeId ? await lastCategoryOf(payeeId) : null))
@@ -707,7 +707,7 @@ async function importTransactions(
     const [created] = inserted;
     if (created) {
       stats.imported++;
-      if (transferTo) await linkTransfer(tx, budgetId, created.id, transferTo);
+      if (transferTo) await linkTransfer(tx, workspaceId, created.id, transferTo);
     } else stats.skipped++;
   }
 }

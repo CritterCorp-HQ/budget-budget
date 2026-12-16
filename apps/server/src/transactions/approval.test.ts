@@ -31,8 +31,8 @@ interface Account {
   bank: { balance: number; balanceAt: string | null; difference: number } | null;
 }
 
-async function account(w: World, budgetId: string, type: string) {
-  const res = await w.owner.post(`/budgets/${budgetId}/accounts`, { name: type, type });
+async function account(w: World, workspaceId: string, type: string) {
+  const res = await w.owner.post(`/workspaces/${workspaceId}/accounts`, { name: type, type });
   return (await json<{ id: string }>(res)).id;
 }
 
@@ -53,21 +53,24 @@ async function importRow(accountId: string, importId: string, extra: { categoryI
   return row?.id as string;
 }
 
-async function foodCategory(budgetId: string) {
+async function foodCategory(workspaceId: string) {
   const [group] = await database.db
     .insert(categoryGroups)
-    .values({ budgetId, name: "Alltag" })
+    .values({ workspaceId, name: "Alltag" })
     .returning({ id: categoryGroups.id });
   const [row] = await database.db
     .insert(categories)
-    .values({ budgetId, groupId: group?.id, name: "Essen" })
+    .values({ workspaceId, groupId: group?.id, name: "Essen" })
     .returning({ id: categories.id });
   return row?.id as string;
 }
 
 const reviewCount = async (w: World) =>
-  (await json<{ count: number }>(await w.owner.get(`/budgets/${w.home}/transactions/review-count`)))
-    .count;
+  (
+    await json<{ count: number }>(
+      await w.owner.get(`/workspaces/${w.home}/transactions/review-count`),
+    )
+  ).count;
 
 describe("review", () => {
   it("counts unapproved rows even when categorized, but not tracking accounts", async () => {
@@ -81,14 +84,14 @@ describe("review", () => {
     expect(await reviewCount(w)).toBe(2);
 
     const list = await json<{ transactions: Row[] }>(
-      await w.owner.get(`/budgets/${w.home}/transactions?review=true`),
+      await w.owner.get(`/workspaces/${w.home}/transactions?review=true`),
     );
     expect(list.transactions).toHaveLength(2);
     expect(list.transactions.every((t) => !t.approved && t.imported)).toBe(true);
 
     // Hand-entered rows are approved and not imported.
     const manual = await json<Row>(
-      await w.owner.post(`/budgets/${w.home}/transactions`, {
+      await w.owner.post(`/workspaces/${w.home}/transactions`, {
         accountId: checking,
         date: "2026-03-02",
         amount: -1,
@@ -99,7 +102,9 @@ describe("review", () => {
     expect(await reviewCount(w)).toBe(2);
 
     // Categorizing an unapproved row is an edit: it is approved as well.
-    await w.owner.patch(`/budgets/${w.home}/transactions/${uncategorized}`, { categoryId: food });
+    await w.owner.patch(`/workspaces/${w.home}/transactions/${uncategorized}`, {
+      categoryId: food,
+    });
     expect(await reviewCount(w)).toBe(1);
   });
 
@@ -108,7 +113,7 @@ describe("review", () => {
     const checking = await account(w, w.home, "checking");
     const id = await importRow(checking, "a");
     const patched = await json<Row>(
-      await w.owner.patch(`/budgets/${w.home}/transactions/${id}`, { memo: "geprüft" }),
+      await w.owner.patch(`/workspaces/${w.home}/transactions/${id}`, { memo: "geprüft" }),
     );
     expect(patched.approved).toBe(true);
     expect(await reviewCount(w)).toBe(1); // approved, but still uncategorized
@@ -122,7 +127,7 @@ describe("review", () => {
     const a = await importRow(checking, "a", { categoryId: food });
     const b = await importRow(checking, "b", { categoryId: food });
     const foreignId = await importRow(foreign, "x");
-    const url = `/budgets/${w.home}/transactions/approve`;
+    const url = `/workspaces/${w.home}/transactions/approve`;
 
     expect((await w.owner.post(url, { ids: [a, foreignId] })).status).toBe(400);
     expect((await w.owner.post(url, { ids: [] })).status).toBe(400);
@@ -147,15 +152,17 @@ describe("review", () => {
     const imported = await importRow(checking, "bank-1");
     const manual = (
       await json<Row>(
-        await w.owner.post(`/budgets/${w.home}/transactions`, {
+        await w.owner.post(`/workspaces/${w.home}/transactions`, {
           accountId: checking,
           date: "2026-03-02",
           amount: -1,
         }),
       )
     ).id;
-    expect((await w.owner.delete(`/budgets/${w.home}/transactions/${imported}`)).status).toBe(204);
-    expect((await w.owner.delete(`/budgets/${w.home}/transactions/${manual}`)).status).toBe(204);
+    expect((await w.owner.delete(`/workspaces/${w.home}/transactions/${imported}`)).status).toBe(
+      204,
+    );
+    expect((await w.owner.delete(`/workspaces/${w.home}/transactions/${manual}`)).status).toBe(204);
     const ignored = await database.db.select().from(ignoredImports);
     expect(ignored).toMatchObject([{ accountId: checking, importId: "bank-1" }]);
   });
@@ -165,13 +172,13 @@ describe("bank balance", () => {
   async function connect(w: World, accountId: string, balance: number | null) {
     const [credentials] = await database.db
       .insert(bankProviderCredentials)
-      .values({ budgetId: w.home, applicationId: "app", privateKeySealed: "sealed" })
+      .values({ workspaceId: w.home, applicationId: "app", privateKeySealed: "sealed" })
       .onConflictDoNothing()
       .returning({ id: bankProviderCredentials.id });
     const [connection] = await database.db
       .insert(bankConnections)
       .values({
-        budgetId: w.home,
+        workspaceId: w.home,
         credentialsId: credentials?.id as string,
         aspspName: "Bank",
         aspspCountry: "DE",
@@ -187,10 +194,10 @@ describe("bank balance", () => {
   }
   const get = async (w: World, id: string) =>
     (
-      await json<{ accounts: Account[] }>(await w.owner.get(`/budgets/${w.home}/accounts`))
+      await json<{ accounts: Account[] }>(await w.owner.get(`/workspaces/${w.home}/accounts`))
     ).accounts.find((a) => a.id === id) as Account;
   const adjust = (w: World, id: string, body: Record<string, unknown> = {}) =>
-    w.owner.post(`/budgets/${w.home}/accounts/${id}/balance-adjustment`, body);
+    w.owner.post(`/workspaces/${w.home}/accounts/${id}/balance-adjustment`, body);
 
   it("is null without a bank balance, and nothing can be adjusted then", async () => {
     const w = await createWorld(database);
@@ -205,7 +212,7 @@ describe("bank balance", () => {
     await connect(w, id, 10_000);
     await importRow(id, "a"); // -500, cleared
     // Entered by hand, not yet at the bank: uncleared, so not part of the comparison.
-    await w.owner.post(`/budgets/${w.home}/transactions`, {
+    await w.owner.post(`/workspaces/${w.home}/transactions`, {
       accountId: id,
       date: "2026-03-02",
       amount: -300,
@@ -224,7 +231,7 @@ describe("bank balance", () => {
     const [income] = await database.db
       .select({ id: categories.id })
       .from(categories)
-      .where(and(eq(categories.budgetId, w.home), eq(categories.kind, "income")));
+      .where(and(eq(categories.workspaceId, w.home), eq(categories.kind, "income")));
     const [adjustment] = await database.db
       .select()
       .from(transactions)
@@ -259,7 +266,7 @@ describe("bank balance", () => {
     const foreign = await account(w, w.other, "checking");
     await connect(w, id, 100);
     expect(
-      (await w.viewer.post(`/budgets/${w.home}/accounts/${id}/balance-adjustment`)).status,
+      (await w.viewer.post(`/workspaces/${w.home}/accounts/${id}/balance-adjustment`)).status,
     ).toBe(403);
     expect((await adjust(w, foreign)).status).toBe(404);
   });

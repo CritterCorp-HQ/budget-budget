@@ -29,6 +29,13 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 ## Rules
 
+- Budget Budget is a clone of the app template (remote `template`, history merged): platform code
+  (auth, sessions, workspaces, updater, CI, release) comes from there with `git merge template/main`,
+  and a platform fix goes to the template first. A pull request that contains a template merge is
+  merged with a merge commit (`gh pr merge --merge`), never squashed. Extension points and
+  conflict hints: `docs/template.md`. In code, database and API a budget is a **workspace**
+  (`workspaces`, `workspaceId`, `requireWorkspaceRole`); the UI and the domain docs say "budget"
+  (ADR 0100).
 - The server runs `.ts` directly via Node type stripping: erasable syntax only (no `enum`,
   parameter properties, `namespace`), relative imports end in `.ts`.
 - Money is integer minor units (`@budget-budget/core`: `parseDecimal`, `formatMoney`). Never floats.

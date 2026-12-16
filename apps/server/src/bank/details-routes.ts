@@ -1,5 +1,5 @@
 /**
- * `GET /api/budgets/:budgetId/transactions/:transactionId/bank-details`: what the bank sent for an
+ * `GET /api/workspaces/:workspaceId/transactions/:transactionId/bank-details`: what the bank sent for an
  * imported transaction, parsed (docs/domain/data-model.md#transactions). Viewers read.
  */
 import { and, eq } from "drizzle-orm";
@@ -17,7 +17,7 @@ const text = (value: string | null | undefined) => value?.replace(/\s+/g, " ").t
 
 export function bankDetailsRoutes({
   db,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireSession, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -25,8 +25,8 @@ export function bankDetailsRoutes({
   return new Hono<SessionEnv>()
     .use("*", requireSession)
     .get(
-      "/:budgetId/transactions/:transactionId/bank-details",
-      requireBudgetRole("viewer"),
+      "/:workspaceId/transactions/:transactionId/bank-details",
+      requireWorkspaceRole("viewer"),
       async (c) => {
         const id = c.req.param("transactionId");
         if (!uuid.safeParse(id).success) return c.json({ error: "not_found" as const }, 404);
@@ -34,7 +34,7 @@ export function bankDetailsRoutes({
           .select({ importData: transactions.importData })
           .from(transactions)
           .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-          .where(and(eq(accounts.budgetId, c.get("budget").id), eq(transactions.id, id)));
+          .where(and(eq(accounts.workspaceId, c.get("workspace").id), eq(transactions.id, id)));
         if (!row?.importData) return c.json({ error: "not_found" as const }, 404);
 
         const raw = row.importData as Transaction;

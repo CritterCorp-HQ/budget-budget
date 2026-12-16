@@ -47,22 +47,22 @@ interface Saved {
   entered: number;
 }
 
-async function setup(w: World, budgetId = w.home) {
+async function setup(w: World, workspaceId = w.home) {
   const mk = async (name: string, type: string) =>
     (
       await json<{ id: string }>(
-        await w.owner.post(`/budgets/${budgetId}/accounts`, { name, type }),
+        await w.owner.post(`/workspaces/${workspaceId}/accounts`, { name, type }),
       )
     ).id;
   const [group] = await database.db
     .insert(categoryGroups)
-    .values({ budgetId, name: "Alltag" })
+    .values({ workspaceId, name: "Alltag" })
     .returning({ id: categoryGroups.id });
   const [rent, loanCategory] = await database.db
     .insert(categories)
     .values([
-      { budgetId, groupId: group?.id, name: "Miete" },
-      { budgetId, groupId: group?.id, name: "Kredit" },
+      { workspaceId, groupId: group?.id, name: "Miete" },
+      { workspaceId, groupId: group?.id, name: "Kredit" },
     ])
     .returning({ id: categories.id });
   return {
@@ -71,7 +71,7 @@ async function setup(w: World, budgetId = w.home) {
     loan: await mk("Darlehen", "loan"),
     rent: rent?.id as string,
     loanCategory: loanCategory?.id as string,
-    base: `/budgets/${budgetId}/scheduled-transactions`,
+    base: `/workspaces/${workspaceId}/scheduled-transactions`,
   };
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
@@ -93,7 +93,7 @@ const txs = (accountId: string) =>
     .from(transactions)
     .where(eq(transactions.accountId, accountId))
     .orderBy(transactions.date);
-const run = (w: World) => materializeDue(database.db, { today: now, budgetId: w.home });
+const run = (w: World) => materializeDue(database.db, { today: now, workspaceId: w.home });
 
 describe("scheduled transaction routes", () => {
   it("creates, lists, patches and deletes a schedule", async () => {
@@ -311,7 +311,7 @@ describe("entering occurrences", () => {
     expect(row?.payeeId).toBe(saved.schedule?.payeeId);
     // The list marks it.
     const list = await json<{ transactions: { fromSchedule: boolean }[] }>(
-      await w.owner.get(`/budgets/${w.home}/transactions`),
+      await w.owner.get(`/workspaces/${w.home}/transactions`),
     );
     expect(list.transactions[0]?.fromSchedule).toBe(true);
   });

@@ -1,12 +1,14 @@
 /** Income vs. expense per month: bar chart and table. */
+
 import type { Series } from "@budget-budget/core";
 import { BarChart } from "@mantine/charts";
 import { Alert, Group, MultiSelect, Paper, Skeleton, Stack, Table, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCurrency } from "../../budget-settings.ts";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
 import { incomeExpenseQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
@@ -24,13 +26,13 @@ const PRESETS = [
 
 export function IncomeExpenseTab() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
-  const currency = useCurrentBudget()?.currency ?? "EUR";
+  const workspaceId = useWorkspaceId();
+  const currency = useCurrency();
   const { money, monthShort } = useChartFormat();
   const [selection, setSelection] = useState<Selection>(() => initialSelection("default"));
   const [accountIds, setAccountIds] = useState<string[]>([]);
-  const accounts = useQuery(accountsQuery(budgetId, true));
-  const query = useQuery(incomeExpenseQuery(budgetId, selection.range, accountIds));
+  const accounts = useQuery(accountsQuery(workspaceId, true));
+  const query = useQuery(incomeExpenseQuery(workspaceId, selection.range, accountIds));
   const report = query.data;
 
   const accountOptions = (accounts.data?.accounts ?? [])

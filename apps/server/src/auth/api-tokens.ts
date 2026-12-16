@@ -6,7 +6,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { apiTokenBudgets, apiTokens, budgetMembers, budgets, users } from "../db/schema.ts";
+import {
+  apiTokens,
+  apiTokenWorkspaces,
+  users,
+  workspaceMembers,
+  workspaces,
+} from "../db/schema.ts";
 
 export type TokenScope = "read" | "write";
 
@@ -21,8 +27,8 @@ export const hashApiToken = (token: string) => createHash("sha256").update(token
 export interface ApiTokenContext {
   id: string;
   scope: TokenScope;
-  /** Budgets the token lists; the user's membership and role still apply on top. */
-  budgetIds: string[];
+  /** Workspaces the token lists; the user's membership and role still apply on top. */
+  workspaceIds: string[];
 }
 
 export interface ApiTokenUser {
@@ -67,9 +73,9 @@ export async function resolveApiToken(
     await db.update(apiTokens).set({ lastUsedAt: now }).where(eq(apiTokens.id, row.id));
   }
   const granted = await db
-    .select({ budgetId: apiTokenBudgets.budgetId })
-    .from(apiTokenBudgets)
-    .where(eq(apiTokenBudgets.tokenId, row.id));
+    .select({ workspaceId: apiTokenWorkspaces.workspaceId })
+    .from(apiTokenWorkspaces)
+    .where(eq(apiTokenWorkspaces.tokenId, row.id));
   return {
     user: {
       id: row.userId,
@@ -78,7 +84,7 @@ export async function resolveApiToken(
       instanceRole: row.instanceRole,
       twoFactorEnabled: row.twoFactorEnabled,
     },
-    token: { id: row.id, scope: row.scope, budgetIds: granted.map((g) => g.budgetId) },
+    token: { id: row.id, scope: row.scope, workspaceIds: granted.map((g) => g.workspaceId) },
   };
 }
 
@@ -87,7 +93,7 @@ export interface ApiTokenSummary {
   name: string;
   prefix: string;
   scope: TokenScope;
-  budgets: { id: string; name: string }[];
+  workspaces: { id: string; name: string }[];
   expiresAt: Date | null;
   lastUsedAt: Date | null;
   createdAt: Date;
@@ -109,26 +115,26 @@ export async function listApiTokens(db: Database, userId: string): Promise<ApiTo
     .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)))
     .orderBy(asc(apiTokens.createdAt));
   if (tokens.length === 0) return [];
-  // Only budgets the user is still a member of: a token never shows access that has ended.
+  // Only workspaces the user is still a member of: a token never shows access that has ended.
   const grants = await db
-    .select({ tokenId: apiTokenBudgets.tokenId, id: budgets.id, name: budgets.name })
-    .from(apiTokenBudgets)
-    .innerJoin(budgets, eq(budgets.id, apiTokenBudgets.budgetId))
+    .select({ tokenId: apiTokenWorkspaces.tokenId, id: workspaces.id, name: workspaces.name })
+    .from(apiTokenWorkspaces)
+    .innerJoin(workspaces, eq(workspaces.id, apiTokenWorkspaces.workspaceId))
     .innerJoin(
-      budgetMembers,
-      and(eq(budgetMembers.budgetId, budgets.id), eq(budgetMembers.userId, userId)),
+      workspaceMembers,
+      and(eq(workspaceMembers.workspaceId, workspaces.id), eq(workspaceMembers.userId, userId)),
     )
     .where(
       inArray(
-        apiTokenBudgets.tokenId,
+        apiTokenWorkspaces.tokenId,
         tokens.map((t) => t.id),
       ),
     )
-    .orderBy(asc(budgets.name));
+    .orderBy(asc(workspaces.name));
   return tokens
     .map((t) => ({
       ...t,
-      budgets: grants.filter((g) => g.tokenId === t.id).map(({ id, name }) => ({ id, name })),
+      workspaces: grants.filter((g) => g.tokenId === t.id).map(({ id, name }) => ({ id, name })),
     }))
     .reverse();
 }
@@ -137,18 +143,20 @@ export type CreateTokenResult =
   | { status: "ok"; token: string; summary: ApiTokenSummary }
   | { status: "not_a_member" };
 
-/** Creates a token for budgets the user is a member of. The plain token is only in the result. */
+/** Creates a token for workspaces the user is a member of. The plain token is only in the result. */
 export async function createApiToken(
   db: Database,
   userId: string,
-  input: { name: string; scope: TokenScope; budgetIds: string[]; expiresAt: Date | null },
+  input: { name: string; scope: TokenScope; workspaceIds: string[]; expiresAt: Date | null },
 ): Promise<CreateTokenResult> {
-  const budgetIds = [...new Set(input.budgetIds)];
+  const workspaceIds = [...new Set(input.workspaceIds)];
   const memberships = await db
-    .select({ budgetId: budgetMembers.budgetId })
-    .from(budgetMembers)
-    .where(and(eq(budgetMembers.userId, userId), inArray(budgetMembers.budgetId, budgetIds)));
-  if (memberships.length !== budgetIds.length) return { status: "not_a_member" };
+    .select({ workspaceId: workspaceMembers.workspaceId })
+    .from(workspaceMembers)
+    .where(
+      and(eq(workspaceMembers.userId, userId), inArray(workspaceMembers.workspaceId, workspaceIds)),
+    );
+  if (memberships.length !== workspaceIds.length) return { status: "not_a_member" };
 
   const token = TOKEN_PREFIX + randomBytes(32).toString("base64url");
   const id = await db.transaction(async (tx) => {
@@ -165,8 +173,8 @@ export async function createApiToken(
       .returning({ id: apiTokens.id });
     if (!created) throw new Error("token insert returned no row");
     await tx
-      .insert(apiTokenBudgets)
-      .values(budgetIds.map((budgetId) => ({ tokenId: created.id, budgetId })));
+      .insert(apiTokenWorkspaces)
+      .values(workspaceIds.map((workspaceId) => ({ tokenId: created.id, workspaceId })));
     return created.id;
   });
   const summary = (await listApiTokens(db, userId)).find((t) => t.id === id);

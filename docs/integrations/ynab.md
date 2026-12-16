@@ -23,10 +23,10 @@ request (limit: 200 per hour); preview and import each read once.
 
 Session required; any logged-in user.
 
-| Request                                                                      | Answer                                                   |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `POST /api/ynab/budgets` `{ token }`                                         | `{ budgets: [{ id, name, lastModifiedOn, currency }] }`  |
-| `POST /api/ynab/import` `{ token, ynabBudgetId, name?, currency?, dryRun? }` | `{ budgetId, report }`; `budgetId` is null for a dry run |
+| Request                                                                      | Answer                                                         |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `POST /api/ynab/budgets` `{ token }`                                         | `{ budgets: [{ id, name, lastModifiedOn, currency }] }`        |
+| `POST /api/ynab/import` `{ token, ynabBudgetId, name?, currency?, dryRun? }` | `{ workspaceId, report }`; `workspaceId` is null for a dry run |
 
 `currency` is only needed if YNAB doesn't state the budget's currency. Errors: `400 invalid_token`
 (YNAB rejects the token), `400 ynab_forbidden`, `404 ynab_budget_not_found`, `429 ynab_rate_limited`,
@@ -126,6 +126,6 @@ transfer to it loses the category.
 
 - Amounts are converted from milliunits by the currency's decimals. One that doesn't fit (e.g.
   12.345 in euros) aborts the import and names the transaction.
-- YNAB renamed budgets to "plans"; the client tries `/plans` and falls back to `/budgets`.
+- YNAB renamed budgets to "plans"; the client tries `/plans` and falls back to `/workspaces`.
 - After the import: link your bank accounts in the new budget (Bankimport); the first sync
   matches the imported transactions by amount and date like any hand-entered ones (ADR 0011).

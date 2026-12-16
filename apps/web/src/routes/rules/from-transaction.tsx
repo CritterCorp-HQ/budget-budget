@@ -4,8 +4,8 @@ import { IconWand } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCurrency } from "../../budget-settings.ts";
 import type { TransactionRow } from "../accounts/queries.ts";
-import { useCurrentBudget } from "../budgets.tsx";
 import { RuleDialog, type RuleDraft } from "./rule-dialog.tsx";
 
 /** `GET …/transactions/:id/bank-details` (only the parts a rule needs). */
@@ -21,16 +21,22 @@ interface BankDetailsResponse {
  * matches the transaction (docs/domain/data-model.md#rules). Imported rows look at what the bank
  * sent; hand-entered ones at their own payee and memo (the rule then only affects future imports).
  */
-export function RuleFromTransaction({ budgetId, row }: { budgetId: string; row: TransactionRow }) {
+export function RuleFromTransaction({
+  workspaceId,
+  row,
+}: {
+  workspaceId: string;
+  row: TransactionRow;
+}) {
   const { t } = useTranslation();
-  const currency = useCurrentBudget()?.currency ?? "EUR";
+  const currency = useCurrency();
   const [opened, setOpened] = useState(false);
   const bank = useQuery({
-    queryKey: ["budgets", budgetId, "bank-details", row.id],
+    queryKey: ["workspaces", workspaceId, "bank-details", row.id],
     enabled: opened && row.imported,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      const res = await fetch(`/api/budgets/${budgetId}/transactions/${row.id}/bank-details`);
+      const res = await fetch(`/api/workspaces/${workspaceId}/transactions/${row.id}/bank-details`);
       if (!res.ok) throw new Error(String(res.status));
       return (await res.json()) as BankDetailsResponse;
     },
@@ -83,7 +89,7 @@ export function RuleFromTransaction({ budgetId, row }: { budgetId: string; row: 
       </Tooltip>
       {ready && (
         <RuleDialog
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           currency={currency}
           draft={draft()}
           onClose={() => setOpened(false)}

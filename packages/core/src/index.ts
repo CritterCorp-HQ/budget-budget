@@ -1,3 +1,4 @@
+export * from "./app.ts";
 export * from "./averages.ts";
 export * from "./budget.ts";
 export * from "./category-icon.ts";
@@ -18,3 +19,4 @@ export * from "./splits.ts";
 export * from "./tags.ts";
 export * from "./targets.ts";
 export * from "./transfers.ts";
+export * from "./workspace.ts";

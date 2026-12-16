@@ -30,22 +30,22 @@ interface Tx {
 }
 
 /** Two on-budget accounts, a loan (tracking account) and two categories. */
-async function setup(w: World, budgetId = w.home) {
+async function setup(w: World, workspaceId = w.home) {
   const mk = async (name: string, type: string) =>
     (
       await json<{ id: string }>(
-        await w.owner.post(`/budgets/${budgetId}/accounts`, { name, type }),
+        await w.owner.post(`/workspaces/${workspaceId}/accounts`, { name, type }),
       )
     ).id;
   const [group] = await database.db
     .insert(categoryGroups)
-    .values({ budgetId, name: "Alltag" })
+    .values({ workspaceId, name: "Alltag" })
     .returning({ id: categoryGroups.id });
   const [food, loanCategory] = await database.db
     .insert(categories)
     .values([
-      { budgetId, groupId: group?.id, name: "Essen" },
-      { budgetId, groupId: group?.id, name: "Kredit" },
+      { workspaceId, groupId: group?.id, name: "Essen" },
+      { workspaceId, groupId: group?.id, name: "Kredit" },
     ])
     .returning({ id: categories.id });
   return {
@@ -54,7 +54,7 @@ async function setup(w: World, budgetId = w.home) {
     loan: await mk("Darlehen", "loan"),
     food: food?.id as string,
     loanCategory: loanCategory?.id as string,
-    base: `/budgets/${budgetId}`,
+    base: `/workspaces/${workspaceId}`,
   };
 }
 type Setup = Awaited<ReturnType<typeof setup>>;

@@ -3,7 +3,7 @@ import { isTransientStatus } from "./network.ts";
 import type { QueuedEntry, QueueError } from "./queue.ts";
 import type { SendResult } from "./sync.ts";
 
-/** The body of `POST /api/budgets/:budgetId/transactions` for an entry; its id is the transaction's. */
+/** The body of `POST /api/workspaces/:workspaceId/transactions` for an entry; its id is the transaction's. */
 export function createBody(entry: Pick<QueuedEntry, "id" | "input">) {
   const { input } = entry;
   return {
@@ -42,7 +42,7 @@ export async function sendEntry(entry: QueuedEntry): Promise<SendResult> {
   const json = { "content-type": "application/json" };
   try {
     // 201: created now. 200: it is there already (an earlier attempt got through): the same.
-    const created = await fetch(`/api/budgets/${entry.budgetId}/transactions`, {
+    const created = await fetch(`/api/workspaces/${entry.workspaceId}/transactions`, {
       method: "POST",
       headers: json,
       body: JSON.stringify(createBody(entry)),
@@ -53,11 +53,14 @@ export async function sendEntry(entry: QueuedEntry): Promise<SendResult> {
     // Tags have their own endpoint; setting them again after a repeated attempt changes nothing.
     const tagIds = entry.input.tagIds ?? [];
     if (tagIds.length > 0) {
-      const tagged = await fetch(`/api/budgets/${entry.budgetId}/transactions/${entry.id}/tags`, {
-        method: "PUT",
-        headers: json,
-        body: JSON.stringify({ tagIds }),
-      });
+      const tagged = await fetch(
+        `/api/workspaces/${entry.workspaceId}/transactions/${entry.id}/tags`,
+        {
+          method: "PUT",
+          headers: json,
+          body: JSON.stringify({ tagIds }),
+        },
+      );
       return (await judge(tagged)) ?? { kind: "ok" };
     }
     return { kind: "ok" };

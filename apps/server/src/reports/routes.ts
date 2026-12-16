@@ -1,5 +1,5 @@
 /**
- * `/api/budgets/:budgetId/reports/*`: spending, income vs. expense, net worth and runway over a
+ * `/api/workspaces/:workspaceId/reports/*`: spending, income vs. expense, net worth and runway over a
  * month range (docs/domain/reports.md). Read-only: viewer.
  */
 import {
@@ -49,7 +49,7 @@ const validRange = (q: { from: string; to: string }) =>
 
 export function reportRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
   today = localToday,
 }: {
   db: Database;
@@ -62,7 +62,7 @@ export function reportRoutes({
   /** True if every id is an account (or regular category) of the budget. */
   async function owns(
     kind: "accounts" | "categories",
-    budgetId: string,
+    workspaceId: string,
     ids: readonly string[],
   ): Promise<boolean> {
     if (ids.length === 0) return true;
@@ -72,13 +72,13 @@ export function reportRoutes({
         ? await db
             .select({ id: accounts.id })
             .from(accounts)
-            .where(and(eq(accounts.budgetId, budgetId), inArray(accounts.id, unique)))
+            .where(and(eq(accounts.workspaceId, workspaceId), inArray(accounts.id, unique)))
         : await db
             .select({ id: categories.id })
             .from(categories)
             .where(
               and(
-                eq(categories.budgetId, budgetId),
+                eq(categories.workspaceId, workspaceId),
                 eq(categories.kind, "regular"),
                 inArray(categories.id, unique),
               ),
@@ -89,21 +89,22 @@ export function reportRoutes({
   return new Hono<SessionEnv>()
     .use("*", requireAccess)
     .get(
-      "/:budgetId/reports/spending",
-      requireBudgetRole("viewer"),
+      "/:workspaceId/reports/spending",
+      requireWorkspaceRole("viewer"),
       queryParams(spendingQuery),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const q = c.req.valid("query");
         if (!validRange(q)) return c.json(invalidRange, 400);
-        if (!(await owns("accounts", budgetId, q.accountIds))) return c.json(invalidReference, 400);
-        if (!(await owns("categories", budgetId, q.categoryIds)))
+        if (!(await owns("accounts", workspaceId, q.accountIds)))
+          return c.json(invalidReference, 400);
+        if (!(await owns("categories", workspaceId, q.categoryIds)))
           return c.json(invalidReference, 400);
         const from = q.from as MonthKey;
         const to = q.to as MonthKey;
 
         const [activity, categoryRows] = await Promise.all([
-          categoryActivity(db, budgetId, { from, to, accountIds: q.accountIds }),
+          categoryActivity(db, workspaceId, { from, to, accountIds: q.accountIds }),
           db
             .select({
               id: categories.id,
@@ -115,7 +116,7 @@ export function reportRoutes({
             })
             .from(categories)
             .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
-            .where(eq(categories.budgetId, budgetId)),
+            .where(eq(categories.workspaceId, workspaceId)),
         ]);
         const byId = new Map(categoryRows.map((row) => [row.id, row]));
         const wanted = q.categoryIds.length ? new Set(q.categoryIds) : null;
@@ -145,22 +146,23 @@ export function reportRoutes({
       },
     )
     .get(
-      "/:budgetId/reports/income-expense",
-      requireBudgetRole("viewer"),
+      "/:workspaceId/reports/income-expense",
+      requireWorkspaceRole("viewer"),
       queryParams(incomeExpenseQuery),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const q = c.req.valid("query");
         if (!validRange(q)) return c.json(invalidRange, 400);
-        if (!(await owns("accounts", budgetId, q.accountIds))) return c.json(invalidReference, 400);
+        if (!(await owns("accounts", workspaceId, q.accountIds)))
+          return c.json(invalidReference, 400);
         const from = q.from as MonthKey;
         const to = q.to as MonthKey;
         const [activity, incomeRows] = await Promise.all([
-          categoryActivity(db, budgetId, { from, to, accountIds: q.accountIds }),
+          categoryActivity(db, workspaceId, { from, to, accountIds: q.accountIds }),
           db
             .select({ id: categories.id })
             .from(categories)
-            .where(and(eq(categories.budgetId, budgetId), eq(categories.kind, "income"))),
+            .where(and(eq(categories.workspaceId, workspaceId), eq(categories.kind, "income"))),
         ]);
         const incomeIds = new Set(incomeRows.map((row) => row.id));
         const isIncome = (row: { categoryId: string | null }) =>
@@ -177,28 +179,29 @@ export function reportRoutes({
       },
     )
     .get(
-      "/:budgetId/reports/net-worth",
-      requireBudgetRole("viewer"),
+      "/:workspaceId/reports/net-worth",
+      requireWorkspaceRole("viewer"),
       queryParams(netWorthQuery),
       async (c) => {
         const q = c.req.valid("query");
         if (!validRange(q)) return c.json(invalidRange, 400);
         const from = q.from as MonthKey;
         const to = q.to as MonthKey;
-        const rows = await accountMonthTotals(db, c.get("budget").id, to);
+        const rows = await accountMonthTotals(db, c.get("workspace").id, to);
         const points = netWorthSeries(monthRange(from, to), rows);
         return c.json({ from, to, points, current: points.at(-1) ?? null });
       },
     )
     .get(
-      "/:budgetId/reports/runway",
-      requireBudgetRole("viewer"),
+      "/:workspaceId/reports/runway",
+      requireWorkspaceRole("viewer"),
       queryParams(runwayQuery),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const q = c.req.valid("query");
         if (!validRange(q)) return c.json(invalidRange, 400);
-        if (!(await owns("accounts", budgetId, q.accountIds))) return c.json(invalidReference, 400);
+        if (!(await owns("accounts", workspaceId, q.accountIds)))
+          return c.json(invalidReference, 400);
         const from = q.from as MonthKey;
         const to = q.to as MonthKey;
         const now = today();
@@ -208,14 +211,14 @@ export function reportRoutes({
         const spendingFrom = addMonths([from, currentMonth].sort()[0] ?? from, -11);
         const spendingTo = [to, currentMonth].sort().at(-1) ?? to;
         const [available, activity, startMonth, incomeRows] = await Promise.all([
-          availableMoney(db, budgetId, { to, today: now, accountIds: q.accountIds }),
+          availableMoney(db, workspaceId, { to, today: now, accountIds: q.accountIds }),
           // Spending counts over all on-budget accounts: every expense has to be covered.
-          categoryActivity(db, budgetId, { from: spendingFrom, to: spendingTo }),
-          firstTransactionMonth(db, budgetId),
+          categoryActivity(db, workspaceId, { from: spendingFrom, to: spendingTo }),
+          firstTransactionMonth(db, workspaceId),
           db
             .select({ id: categories.id })
             .from(categories)
-            .where(and(eq(categories.budgetId, budgetId), eq(categories.kind, "income"))),
+            .where(and(eq(categories.workspaceId, workspaceId), eq(categories.kind, "income"))),
         ]);
         const incomeIds = new Set(incomeRows.map((row) => row.id));
         const spending = activity.filter(

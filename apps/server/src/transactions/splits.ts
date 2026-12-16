@@ -39,7 +39,7 @@ export type SplitLineFailure =
  */
 export async function resolveSplitLines(
   tx: Tx,
-  budgetId: string,
+  workspaceId: string,
   lines: readonly SplitLineInput[],
 ): Promise<{ ok: true; lines: ResolvedSplitLine[] } | { ok: false; failure: SplitLineFailure }> {
   const categoryIds = [...new Set(lines.flatMap((l) => (l.categoryId ? [l.categoryId] : [])))];
@@ -47,7 +47,7 @@ export async function resolveSplitLines(
     const found = await tx
       .select({ id: categories.id, debtAccountId: categories.debtAccountId })
       .from(categories)
-      .where(and(eq(categories.budgetId, budgetId), inArray(categories.id, categoryIds)));
+      .where(and(eq(categories.workspaceId, workspaceId), inArray(categories.id, categoryIds)));
     if (found.length !== categoryIds.length) {
       return { ok: false, failure: { error: "invalid_reference", field: "categoryId" } };
     }
@@ -60,7 +60,7 @@ export async function resolveSplitLines(
     const found = await tx
       .select({ id: payees.id })
       .from(payees)
-      .where(and(eq(payees.budgetId, budgetId), inArray(payees.id, payeeIds)));
+      .where(and(eq(payees.workspaceId, workspaceId), inArray(payees.id, payeeIds)));
     if (found.length !== payeeIds.length) {
       return { ok: false, failure: { error: "invalid_reference", field: "payeeId" } };
     }
@@ -72,7 +72,7 @@ export async function resolveSplitLines(
       categoryId: line.categoryId ?? null,
       memo: line.memo || null,
       payeeId: line.payeeName
-        ? ((await payeeByName(tx, budgetId, line.payeeName)) ?? null)
+        ? ((await payeeByName(tx, workspaceId, line.payeeName)) ?? null)
         : (line.payeeId ?? null),
     });
   }

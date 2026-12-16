@@ -59,7 +59,7 @@ describe("app", () => {
         expect(res.headers.get("cache-control") ?? "").not.toMatch(/immutable|max-age=\d{3,}/);
       }
       // A deep link (installed app, reload) gets the shell, an API path never does.
-      expect(await (await app.request("/budgets/abc/accounts")).text()).toContain("shell");
+      expect(await (await app.request("/workspaces/abc/accounts")).text()).toContain("shell");
       expect((await app.request("/api/nope")).status).toBe(404);
     } finally {
       rmSync(dist, { recursive: true, force: true });
@@ -150,10 +150,12 @@ describe("admin system API", () => {
     expect((await anonymous.post("/admin/system/update")).status).toBe(401);
 
     // A regular member (invited) is no instance owner.
-    const budget = (await (await owner.post("/budgets", { name: "Home" })).json()) as {
+    const workspace = (await (await owner.post("/workspaces", { name: "Home" })).json()) as {
       id: string;
     };
-    const invite = (await (await owner.post(`/budgets/${budget.id}/invitations`, {})).json()) as {
+    const invite = (await (
+      await owner.post(`/workspaces/${workspace.id}/invitations`, {})
+    ).json()) as {
       url: string;
     };
     const member = client();

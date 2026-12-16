@@ -116,12 +116,12 @@ async function setup(
   const { db } = database;
   const [credentials] = await db
     .insert(bankProviderCredentials)
-    .values({ budgetId: w.home, applicationId: "app", privateKeySealed: secrets.seal(pem) })
+    .values({ workspaceId: w.home, applicationId: "app", privateKeySealed: secrets.seal(pem) })
     .returning();
   const [connection] = await db
     .insert(bankConnections)
     .values({
-      budgetId: w.home,
+      workspaceId: w.home,
       credentialsId: credentials?.id ?? "",
       aspspName: "Testbank",
       aspspCountry: "DE",
@@ -133,7 +133,7 @@ async function setup(
     .returning();
   const [account] = await db
     .insert(accounts)
-    .values({ budgetId: w.home, name: "Giro", type: "checking", onBudget, currency: "EUR" })
+    .values({ workspaceId: w.home, name: "Giro", type: "checking", onBudget, currency: "EUR" })
     .returning();
   const [bankAccount] = await db
     .insert(bankAccounts)
@@ -390,7 +390,7 @@ describe("matching hand-entered transactions", () => {
     const { connection, account } = await setup(w);
     const [savings] = await database.db
       .insert(accounts)
-      .values({ budgetId: w.home, name: "Tagesgeld", type: "savings", currency: "EUR" })
+      .values({ workspaceId: w.home, name: "Tagesgeld", type: "savings", currency: "EUR" })
       .returning();
     if (!savings) throw new Error("setup failed");
     await database.db.insert(bankAccounts).values({
@@ -398,7 +398,7 @@ describe("matching hand-entered transactions", () => {
       remoteUid: "uid-2",
       accountId: savings.id,
     });
-    const created = await w.owner.post(`/budgets/${w.home}/transactions`, {
+    const created = await w.owner.post(`/workspaces/${w.home}/transactions`, {
       accountId: account.id,
       transferAccountId: savings.id,
       date: "2026-03-08",
@@ -453,16 +453,19 @@ describe("matching hand-entered transactions", () => {
 
 describe("categorization", () => {
   async function category(w: World, name: string) {
-    await w.owner.post(`/budgets/${w.home}/category-groups`, { name: `G ${name}` });
+    await w.owner.post(`/workspaces/${w.home}/category-groups`, { name: `G ${name}` });
     const list = await json<{ groups: { id: string; name: string }[] }>(
-      await w.owner.get(`/budgets/${w.home}/categories`),
+      await w.owner.get(`/workspaces/${w.home}/categories`),
     );
     const group = list.groups.find((g) => g.name === `G ${name}`);
-    const res = await w.owner.post(`/budgets/${w.home}/categories`, { groupId: group?.id, name });
+    const res = await w.owner.post(`/workspaces/${w.home}/categories`, {
+      groupId: group?.id,
+      name,
+    });
     expect(res.status).toBe(201);
     const after = await json<{
       groups: { categories: { id: string; name: string }[] }[];
-    }>(await w.owner.get(`/budgets/${w.home}/categories`));
+    }>(await w.owner.get(`/workspaces/${w.home}/categories`));
     const found = after.groups.flatMap((g) => g.categories).find((c) => c.name === name);
     if (!found) throw new Error("category missing");
     return found.id;
@@ -475,15 +478,15 @@ describe("categorization", () => {
     const fun = await category(w, "Fun");
     const [renamed] = await database.db
       .insert(payees)
-      .values({ budgetId: w.home, name: "Supermarkt" })
+      .values({ workspaceId: w.home, name: "Supermarkt" })
       .returning();
     const [aldi] = await database.db
       .insert(payees)
-      .values({ budgetId: w.home, name: "Aldi", lastCategoryId: fun })
+      .values({ workspaceId: w.home, name: "Aldi", lastCategoryId: fun })
       .returning();
     await database.db.insert(payeeRules).values([
       {
-        budgetId: w.home,
+        workspaceId: w.home,
         sortOrder: 0,
         field: "payee",
         operator: "contains",
@@ -523,7 +526,7 @@ describe("categorization", () => {
     const { connection, account } = await setup(w);
     const fun = await category(w, "Fun");
     await database.db.insert(payeeRules).values({
-      budgetId: w.home,
+      workspaceId: w.home,
       field: "memo",
       operator: "contains",
       value: "DE98ZZZ09999999999",
@@ -547,9 +550,9 @@ describe("categorization", () => {
     const fun = await category(w, "Fun");
     await database.db
       .insert(payees)
-      .values({ budgetId: w.home, name: "REWE", lastCategoryId: fun });
+      .values({ workspaceId: w.home, name: "REWE", lastCategoryId: fun });
     await database.db.insert(payeeRules).values({
-      budgetId: w.home,
+      workspaceId: w.home,
       field: "memo",
       operator: "contains",
       value: "einkauf",
@@ -565,7 +568,7 @@ describe("categorization", () => {
     const [loan] = await database.db
       .insert(accounts)
       .values({
-        budgetId: w.home,
+        workspaceId: w.home,
         name: "Darlehen",
         type: "loan",
         onBudget: false,
@@ -574,7 +577,7 @@ describe("categorization", () => {
       .returning();
     const linked = await w.owner.request(
       "PUT",
-      `/budgets/${w.home}/categories/${debt}/debt-account`,
+      `/workspaces/${w.home}/categories/${debt}/debt-account`,
       { accountId: loan?.id },
     );
     expect(linked.status).toBe(200);
@@ -587,7 +590,7 @@ describe("categorization", () => {
     const debt = await category(w, "Kredit");
     const loan = await loanAccount(w, debt);
     await database.db.insert(payeeRules).values({
-      budgetId: w.home,
+      workspaceId: w.home,
       field: "payee",
       operator: "contains",
       value: "bank",
@@ -615,7 +618,7 @@ describe("categorization", () => {
     const [savings] = await database.db
       .insert(accounts)
       .values({
-        budgetId: w.home,
+        workspaceId: w.home,
         name: "Sparen",
         type: "savings",
         onBudget: true,
@@ -623,7 +626,7 @@ describe("categorization", () => {
       })
       .returning();
     await database.db.insert(payeeRules).values({
-      budgetId: w.home,
+      workspaceId: w.home,
       field: "payee",
       operator: "contains",
       value: "bank",
@@ -649,7 +652,7 @@ describe("categorization", () => {
     const [savings] = await database.db
       .insert(accounts)
       .values({
-        budgetId: w.home,
+        workspaceId: w.home,
         name: "Sparen",
         type: "savings",
         onBudget: true,
@@ -658,7 +661,7 @@ describe("categorization", () => {
       })
       .returning();
     await database.db.insert(payeeRules).values({
-      budgetId: w.home,
+      workspaceId: w.home,
       field: "memo",
       operator: "contains",
       value: "einkauf",
@@ -675,9 +678,9 @@ describe("categorization", () => {
     const { connection, account } = await setup(w);
     const debt = await category(w, "Kredit");
     const loan = await loanAccount(w, debt);
-    await w.owner.post(`/budgets/${w.home}/accounts/${loan}/close`);
+    await w.owner.post(`/workspaces/${w.home}/accounts/${loan}/close`);
     await database.db.insert(payeeRules).values({
-      budgetId: w.home,
+      workspaceId: w.home,
       field: "memo",
       operator: "contains",
       value: "einkauf",
@@ -706,7 +709,7 @@ describe("failures", () => {
     const pings = bank.pings();
     expect(pings).toHaveLength(1);
     expect(pings[0]).toMatchObject({ path: "/fail", rid: outcome.run.id });
-    expect(pings[0]?.body).toContain(`${APP_URL}/budgets/${w.home}/bank`);
+    expect(pings[0]?.body).toContain(`${APP_URL}/workspaces/${w.home}/bank`);
   });
 
   it("marks the connection expired when the bank refuses access", async () => {
@@ -846,18 +849,18 @@ describe("routes", () => {
     bank.state.pages["uid-1"] = [[bookTx("a", "1", "2026-03-01")]];
     const { owner, viewer } = await app(w, bank);
 
-    const res = await owner.post(`/budgets/${w.home}/bank/connections/${connection.id}/sync`);
+    const res = await owner.post(`/workspaces/${w.home}/bank/connections/${connection.id}/sync`);
     expect(res.status).toBe(200);
     const { run } = await json<{ run: { status: string; trigger: string } }>(res);
     expect(run).toMatchObject({ status: "succeeded", trigger: "manual" });
     expect(await txRows(account.id)).toHaveLength(1);
 
     const runs = await json<{ runs: { id: string }[] }>(
-      await viewer.get(`/budgets/${w.home}/bank/connections/${connection.id}/runs`),
+      await viewer.get(`/workspaces/${w.home}/bank/connections/${connection.id}/runs`),
     );
     expect(runs.runs).toHaveLength(1);
     expect(
-      (await viewer.post(`/budgets/${w.home}/bank/connections/${connection.id}/sync`)).status,
+      (await viewer.post(`/workspaces/${w.home}/bank/connections/${connection.id}/sync`)).status,
     ).toBe(403);
   });
 
@@ -866,12 +869,12 @@ describe("routes", () => {
     const { connection } = await setup(w);
     const { owner } = await app(w, fakeBank());
     expect(
-      (await owner.post(`/budgets/${w.other}/bank/connections/${connection.id}/sync`)).status,
+      (await owner.post(`/workspaces/${w.other}/bank/connections/${connection.id}/sync`)).status,
     ).toBe(404);
     expect(
-      (await owner.get(`/budgets/${w.other}/bank/connections/${connection.id}/runs`)).status,
+      (await owner.get(`/workspaces/${w.other}/bank/connections/${connection.id}/runs`)).status,
     ).toBe(404);
-    expect((await owner.get(`/budgets/${w.home}/bank/connections/nope/runs`)).status).toBe(404);
+    expect((await owner.get(`/workspaces/${w.home}/bank/connections/nope/runs`)).status).toBe(404);
   });
 
   it("answers 409 for connections that can't sync", async () => {
@@ -879,7 +882,7 @@ describe("routes", () => {
     const { connection } = await setup(w, { status: "pending_authorization" });
     const { owner } = await app(w, fakeBank());
     expect(
-      (await owner.post(`/budgets/${w.home}/bank/connections/${connection.id}/sync`)).status,
+      (await owner.post(`/workspaces/${w.home}/bank/connections/${connection.id}/sync`)).status,
     ).toBe(409);
   });
 });
@@ -897,7 +900,7 @@ describe("scheduled transactions", () => {
     const [row] = await database.db
       .insert(scheduledTransactions)
       .values({
-        budgetId: w.home,
+        workspaceId: w.home,
         accountId,
         nextDate,
         anchorDate: nextDate,
@@ -925,17 +928,17 @@ describe("scheduled transactions", () => {
   const reviewCount = async (w: World) =>
     (
       await json<{ count: number }>(
-        await w.owner.get(`/budgets/${w.home}/transactions/review-count`),
+        await w.owner.get(`/workspaces/${w.home}/transactions/review-count`),
       )
     ).count;
   async function category(w: World) {
     const [group] = await database.db
       .insert(categoryGroups)
-      .values({ budgetId: w.home, name: "Alltag" })
+      .values({ workspaceId: w.home, name: "Alltag" })
       .returning({ id: categoryGroups.id });
     const [row] = await database.db
       .insert(categories)
-      .values({ budgetId: w.home, groupId: group?.id, name: "Essen" })
+      .values({ workspaceId: w.home, groupId: group?.id, name: "Essen" })
       .returning({ id: categories.id });
     return row?.id as string;
   }
@@ -1082,7 +1085,7 @@ describe("scheduled transactions", () => {
     const { connection, account } = await setup(w);
     const [other] = await database.db
       .insert(accounts)
-      .values({ budgetId: w.home, name: "Tagesgeld", type: "savings", currency: "EUR" })
+      .values({ workspaceId: w.home, name: "Tagesgeld", type: "savings", currency: "EUR" })
       .returning();
     if (!other) throw new Error("insert failed");
     // From the synced account to the other one: the import is the outgoing half.
@@ -1133,7 +1136,7 @@ describe("scheduled transactions", () => {
     const [other] = await database.db
       .insert(accounts)
       .values({
-        budgetId: w.home,
+        workspaceId: w.home,
         name: "Zu",
         type: "savings",
         currency: "EUR",

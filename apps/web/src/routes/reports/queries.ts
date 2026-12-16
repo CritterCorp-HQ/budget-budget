@@ -4,7 +4,7 @@ import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { api } from "../../api.ts";
 
-const reportsApi = api.budgets[":budgetId"].reports;
+const reportsApi = api.workspaces[":workspaceId"].reports;
 
 export type SpendingReport = InferResponseType<(typeof reportsApi.spending)["$get"], 200>;
 export type IncomeExpenseReport = InferResponseType<
@@ -26,21 +26,21 @@ async function body<T>(res: Response): Promise<T> {
 
 /** Comma-separated; empty = no filter. */
 const csv = (ids: readonly string[]) => ids.join(",");
-const key = (budgetId: string, name: string, ...rest: unknown[]) =>
-  ["budgets", budgetId, "reports", name, ...rest] as const;
+const key = (workspaceId: string, name: string, ...rest: unknown[]) =>
+  ["workspaces", workspaceId, "reports", name, ...rest] as const;
 
 export const spendingQuery = (
-  budgetId: string,
+  workspaceId: string,
   range: Range,
   accountIds: readonly string[],
   categoryIds: readonly string[],
 ) =>
   queryOptions({
-    queryKey: key(budgetId, "spending", range, accountIds, categoryIds),
+    queryKey: key(workspaceId, "spending", range, accountIds, categoryIds),
     queryFn: async () =>
       body<SpendingReport>(
         await reportsApi.spending.$get({
-          param: { budgetId },
+          param: { workspaceId },
           query: { ...range, accountIds: csv(accountIds), categoryIds: csv(categoryIds) },
         }),
       ),
@@ -48,13 +48,17 @@ export const spendingQuery = (
     staleTime: 30_000,
   });
 
-export const incomeExpenseQuery = (budgetId: string, range: Range, accountIds: readonly string[]) =>
+export const incomeExpenseQuery = (
+  workspaceId: string,
+  range: Range,
+  accountIds: readonly string[],
+) =>
   queryOptions({
-    queryKey: key(budgetId, "income-expense", range, accountIds),
+    queryKey: key(workspaceId, "income-expense", range, accountIds),
     queryFn: async () =>
       body<IncomeExpenseReport>(
         await reportsApi["income-expense"].$get({
-          param: { budgetId },
+          param: { workspaceId },
           query: { ...range, accountIds: csv(accountIds) },
         }),
       ),
@@ -62,24 +66,24 @@ export const incomeExpenseQuery = (budgetId: string, range: Range, accountIds: r
     staleTime: 30_000,
   });
 
-export const netWorthQuery = (budgetId: string, range: Range) =>
+export const netWorthQuery = (workspaceId: string, range: Range) =>
   queryOptions({
-    queryKey: key(budgetId, "net-worth", range),
+    queryKey: key(workspaceId, "net-worth", range),
     queryFn: async () =>
       body<NetWorthReport>(
-        await reportsApi["net-worth"].$get({ param: { budgetId }, query: { ...range } }),
+        await reportsApi["net-worth"].$get({ param: { workspaceId }, query: { ...range } }),
       ),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
 
-export const runwayQuery = (budgetId: string, range: Range, accountIds: readonly string[]) =>
+export const runwayQuery = (workspaceId: string, range: Range, accountIds: readonly string[]) =>
   queryOptions({
-    queryKey: key(budgetId, "runway", range, accountIds),
+    queryKey: key(workspaceId, "runway", range, accountIds),
     queryFn: async () =>
       body<RunwayReport>(
         await reportsApi.runway.$get({
-          param: { budgetId },
+          param: { workspaceId },
           query: { ...range, accountIds: csv(accountIds) },
         }),
       ),

@@ -1,4 +1,4 @@
-/** The navigation of a budget (sidebar, a drawer on phones): budget, reports, accounts, the rest. */
+/** The navigation of a workspace (sidebar, a drawer on phones): budget, reports, accounts, the rest. */
 import { Box, Divider, NavLink, Stack, Text, Title } from "@mantine/core";
 import {
   IconBuildingBank,
@@ -13,39 +13,41 @@ import {
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useCurrency } from "../budget-settings.ts";
+import { useSinglePerson } from "../session.ts";
 import { AccountsNav } from "./accounts/accounts-nav.tsx";
+import { useCurrentWorkspace } from "./workspaces.tsx";
 
 type Section = "bank" | "scheduled" | "rules" | "tags" | "members" | "settings";
 
-export function BudgetNav({
-  budgetId,
+export function WorkspaceNav({
+  workspaceId,
   name,
-  currency,
-  canEdit,
   alwaysOpenAccounts = false,
 }: {
-  budgetId: string;
+  workspaceId: string;
   name: string;
-  currency: string;
-  canEdit: boolean;
   alwaysOpenAccounts?: boolean;
 }) {
   const { t } = useTranslation();
+  const singlePerson = useSinglePerson();
+  const currency = useCurrency();
+  const canEdit = useCurrentWorkspace()?.role !== "viewer";
   // Subscribes to navigation; reading `router.state` directly wouldn't re-render the links.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const base = `/budgets/${budgetId}`;
+  const base = `/workspaces/${workspaceId}`;
   const overviewActive = pathname === base || pathname === `${base}/`;
   const isActive = (path: string) => pathname === `${base}/${path}`;
 
   const link = (
     label: string,
     icon: ReactNode,
-    to: "/budgets/$budgetId" | `/budgets/$budgetId/${Section | "reports"}`,
+    to: "/workspaces/$workspaceId" | `/workspaces/$workspaceId/${Section | "reports"}`,
     active: boolean,
   ) => (
     <NavLink
       renderRoot={(props) => (
-        <Link to={to} params={{ budgetId }} activeOptions={{ exact: true }} {...props} />
+        <Link to={to} params={{ workspaceId }} activeOptions={{ exact: true }} {...props} />
       )}
       label={label}
       leftSection={icon}
@@ -60,15 +62,20 @@ export function BudgetNav({
       <Title order={4} px="sm" mb={4} lineClamp={2}>
         {name}
       </Title>
-      {link(t("budget.overview"), icon(IconPigMoney), "/budgets/$budgetId", overviewActive)}
       {link(
-        t("budget.reports"),
+        t("workspace.overview"),
+        icon(IconPigMoney),
+        "/workspaces/$workspaceId",
+        overviewActive,
+      )}
+      {link(
+        t("workspace.reports"),
         icon(IconChartBar),
-        "/budgets/$budgetId/reports",
+        "/workspaces/$workspaceId/reports",
         isActive("reports"),
       )}
       <AccountsNav
-        budgetId={budgetId}
+        workspaceId={workspaceId}
         currency={currency}
         canEdit={canEdit}
         alwaysOpen={alwaysOpenAccounts}
@@ -76,32 +83,43 @@ export function BudgetNav({
       <Divider my="xs" />
       <Box>
         <Text size="xs" fw={600} c="dimmed" tt="uppercase" px="sm" mb={2}>
-          {t("budget.manage")}
+          {t("workspace.manage")}
         </Text>
         {link(
-          t("budget.scheduled"),
+          t("workspace.scheduled"),
           icon(IconCalendarRepeat),
-          "/budgets/$budgetId/scheduled",
+          "/workspaces/$workspaceId/scheduled",
           isActive("scheduled"),
         )}
         {link(
-          t("budget.bank"),
+          t("workspace.bank"),
           icon(IconBuildingBank),
-          "/budgets/$budgetId/bank",
+          "/workspaces/$workspaceId/bank",
           isActive("bank"),
         )}
-        {link(t("budget.rules"), icon(IconFilter), "/budgets/$budgetId/rules", isActive("rules"))}
-        {link(t("budget.tags"), icon(IconTags), "/budgets/$budgetId/tags", isActive("tags"))}
         {link(
-          t("budget.members"),
-          icon(IconUsers),
-          "/budgets/$budgetId/members",
-          isActive("members"),
+          t("workspace.rules"),
+          icon(IconFilter),
+          "/workspaces/$workspaceId/rules",
+          isActive("rules"),
         )}
         {link(
-          t("budget.settings"),
+          t("workspace.tags"),
+          icon(IconTags),
+          "/workspaces/$workspaceId/tags",
+          isActive("tags"),
+        )}
+        {!singlePerson &&
+          link(
+            t("workspace.members"),
+            icon(IconUsers),
+            "/workspaces/$workspaceId/members",
+            isActive("members"),
+          )}
+        {link(
+          t("workspace.settings"),
           icon(IconSettings),
-          "/budgets/$budgetId/settings",
+          "/workspaces/$workspaceId/settings",
           isActive("settings"),
         )}
       </Box>

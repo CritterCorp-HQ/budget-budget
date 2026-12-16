@@ -31,13 +31,13 @@ import { monthlySavings, schedulesAvailable } from "./model.ts";
 import { InvestmentApiError, type InvestmentView, useSaveInvestmentTerms } from "./queries.ts";
 
 export function InvestmentTermsDialog({
-  budgetId,
+  workspaceId,
   accountId,
   currency,
   view,
   onClose,
 }: {
-  budgetId: string;
+  workspaceId: string;
   accountId: string;
   currency: string;
   view: InvestmentView;
@@ -45,7 +45,7 @@ export function InvestmentTermsDialog({
 }) {
   const { t } = useTranslation();
   const { locale, parseMoney, money } = useFormat();
-  const save = useSaveInvestmentTerms(budgetId, accountId);
+  const save = useSaveInvestmentTerms(workspaceId, accountId);
   const terms = view.terms;
   const available = schedulesAvailable(view.schedules);
 

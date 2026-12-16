@@ -2,7 +2,7 @@
  * Bank connections (docs/integrations/enable-banking.md): link a bank, map its accounts, renew
  * consent, per-connection schedule and Healthchecks URL.
  *
- * - `/api/budgets/:budgetId/bank/…`: aspsps, connections, accounts, attention (viewers read,
+ * - `/api/workspaces/:workspaceId/bank/…`: aspsps, connections, accounts, attention (viewers read,
  *   editors write).
  * - `/api/bank/callback`: where the bank sends the user's browser back; needs the session cookie.
  */
@@ -16,6 +16,7 @@ import {
   type MemberRole,
   type SessionEnv,
 } from "../auth/middleware.ts";
+import { loadBudgetSettings } from "../budget-settings/routes.ts";
 import type { Database } from "../db/client.ts";
 import {
   accounts,
@@ -23,9 +24,9 @@ import {
   bankAccounts,
   bankConnections,
   bankProviderCredentials,
-  budgetMembers,
   syncSchedule,
   transactions,
+  workspaceMembers,
 } from "../db/schema.ts";
 import {
   type EnableBankingClient,
@@ -123,7 +124,7 @@ export function bankConnectionRoutes({
   fetch,
   importer,
   healthchecks,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireSession, requireWorkspaceRole },
 }: {
   db: Database;
   appUrl: string;
@@ -138,15 +139,15 @@ export function bankConnectionRoutes({
   const pingPolicy = () => loadPingPolicy(db);
   const notFound = { error: "not_found" as const };
   const noCredentials = { error: "no_credentials" as const };
-  const bankPage = (budgetId: string, query: Record<string, string>) =>
-    `/budgets/${budgetId}/bank?${new URLSearchParams(query)}`;
+  const bankPage = (workspaceId: string, query: Record<string, string>) =>
+    `/workspaces/${workspaceId}/bank?${new URLSearchParams(query)}`;
 
-  async function ownConnection(budgetId: string, id: string) {
+  async function ownConnection(workspaceId: string, id: string) {
     if (!uuid.safeParse(id).success) return undefined;
     const [row] = await db
       .select()
       .from(bankConnections)
-      .where(and(eq(bankConnections.budgetId, budgetId), eq(bankConnections.id, id)));
+      .where(and(eq(bankConnections.workspaceId, workspaceId), eq(bankConnections.id, id)));
     return row;
   }
 
@@ -237,14 +238,14 @@ export function bankConnectionRoutes({
    * The ping URL is a secret (anyone who has it can report the check as up or down), so only
    * editors see it; everybody else just learns that one is set.
    */
-  async function listConnections(budgetId: string, role: MemberRole, connectionId?: string) {
+  async function listConnections(workspaceId: string, role: MemberRole, connectionId?: string) {
     const canSeePingUrl = hasRole(role, "editor");
     const rows = await db
       .select()
       .from(bankConnections)
       .where(
         and(
-          eq(bankConnections.budgetId, budgetId),
+          eq(bankConnections.workspaceId, workspaceId),
           connectionId ? eq(bankConnections.id, connectionId) : undefined,
         ),
       )
@@ -299,12 +300,12 @@ export function bankConnectionRoutes({
 
   return new Hono<SessionEnv>()
     .get(
-      "/budgets/:budgetId/bank/aspsps",
+      "/workspaces/:workspaceId/bank/aspsps",
       requireSession,
-      requireBudgetRole("editor"),
+      requireWorkspaceRole("editor"),
       queryParams(aspspsQuery),
       async (c) => {
-        const client = await loadEnableBankingClient(deps, c.get("budget").id);
+        const client = await loadEnableBankingClient(deps, c.get("workspace").id);
         if (!client) return c.json(noCredentials, 409);
         try {
           const banks = await client.listAspsps(c.req.valid("query").country);
@@ -324,18 +325,18 @@ export function bankConnectionRoutes({
       },
     )
     .get(
-      "/budgets/:budgetId/bank/connections",
+      "/workspaces/:workspaceId/bank/connections",
       requireSession,
-      requireBudgetRole("viewer"),
+      requireWorkspaceRole("viewer"),
       async (c) =>
-        c.json({ connections: await listConnections(c.get("budget").id, c.get("role")) }),
+        c.json({ connections: await listConnections(c.get("workspace").id, c.get("role")) }),
     )
     .get(
-      "/budgets/:budgetId/bank/attention",
+      "/workspaces/:workspaceId/bank/attention",
       requireSession,
-      requireBudgetRole("viewer"),
+      requireWorkspaceRole("viewer"),
       async (c) => {
-        const rows = await listConnections(c.get("budget").id, c.get("role"));
+        const rows = await listConnections(c.get("workspace").id, c.get("role"));
         const attention = rows
           .filter(
             (r) =>
@@ -358,24 +359,24 @@ export function bankConnectionRoutes({
       },
     )
     .post(
-      "/budgets/:budgetId/bank/connections",
+      "/workspaces/:workspaceId/bank/connections",
       requireSession,
-      requireBudgetRole("editor"),
+      requireWorkspaceRole("editor"),
       jsonBody(startLinking),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const input = c.req.valid("json");
-        const client = await loadEnableBankingClient(deps, budgetId);
+        const client = await loadEnableBankingClient(deps, workspaceId);
         if (!client) return c.json(noCredentials, 409);
         const [credentials] = await db
           .select({ id: bankProviderCredentials.id })
           .from(bankProviderCredentials)
-          .where(eq(bankProviderCredentials.budgetId, budgetId));
+          .where(eq(bankProviderCredentials.workspaceId, workspaceId));
         if (!credentials) return c.json(noCredentials, 409);
         const [created] = await db
           .insert(bankConnections)
           .values({
-            budgetId,
+            workspaceId,
             credentialsId: credentials.id,
             aspspName: input.aspspName,
             aspspCountry: input.aspspCountry,
@@ -400,15 +401,15 @@ export function bankConnectionRoutes({
       },
     )
     .post(
-      "/budgets/:budgetId/bank/connections/:connectionId/reauthorize",
+      "/workspaces/:workspaceId/bank/connections/:connectionId/reauthorize",
       requireSession,
-      requireBudgetRole("editor"),
+      requireWorkspaceRole("editor"),
       jsonBody(reauthorize),
       async (c) => {
-        const budgetId = c.get("budget").id;
-        const connection = await ownConnection(budgetId, c.req.param("connectionId"));
+        const workspaceId = c.get("workspace").id;
+        const connection = await ownConnection(workspaceId, c.req.param("connectionId"));
         if (!connection) return c.json(notFound, 404);
-        const client = await loadEnableBankingClient(deps, budgetId);
+        const client = await loadEnableBankingClient(deps, workspaceId);
         if (!client) return c.json(noCredentials, 409);
         try {
           const result = await authorize(client, connection, c.req.valid("json").validityDays);
@@ -420,12 +421,12 @@ export function bankConnectionRoutes({
       },
     )
     .put(
-      "/budgets/:budgetId/bank/connections/:connectionId/accounts/:bankAccountId",
+      "/workspaces/:workspaceId/bank/connections/:connectionId/accounts/:bankAccountId",
       requireSession,
-      requireBudgetRole("editor"),
+      requireWorkspaceRole("editor"),
       jsonBody(mapAccount),
       async (c) => {
-        const budget = c.get("budget");
+        const budget = c.get("workspace");
         const connection = await ownConnection(budget.id, c.req.param("connectionId"));
         const bankAccountId = c.req.param("bankAccountId");
         if (!connection || !uuid.safeParse(bankAccountId).success) return c.json(notFound, 404);
@@ -445,15 +446,15 @@ export function bankConnectionRoutes({
             const [last] = await tx
               .select({ max: sql<number>`coalesce(max(${accounts.sortOrder}), -1)::int` })
               .from(accounts)
-              .where(eq(accounts.budgetId, budget.id));
+              .where(eq(accounts.workspaceId, budget.id));
             const [row] = await tx
               .insert(accounts)
               .values({
-                budgetId: budget.id,
+                workspaceId: budget.id,
                 name: create.name,
                 type: create.type,
                 onBudget: create.onBudget ?? defaultOnBudget(create.type),
-                currency: budget.currency,
+                currency: (await loadBudgetSettings(tx, budget.id)).currency,
                 sortOrder: (last?.max ?? -1) + 1,
               })
               .returning({ id: accounts.id });
@@ -465,7 +466,7 @@ export function bankConnectionRoutes({
             const [account] = await db
               .select({ id: accounts.id, closedAt: accounts.closedAt })
               .from(accounts)
-              .where(and(eq(accounts.budgetId, budget.id), eq(accounts.id, target)));
+              .where(and(eq(accounts.workspaceId, budget.id), eq(accounts.id, target)));
             if (!account) return c.json({ error: "invalid_reference" as const }, 400);
             if (account.closedAt) return c.json({ error: "account_closed" as const }, 409);
             const [taken] = await db
@@ -492,13 +493,13 @@ export function bankConnectionRoutes({
       },
     )
     .patch(
-      "/budgets/:budgetId/bank/connections/:connectionId",
+      "/workspaces/:workspaceId/bank/connections/:connectionId",
       requireSession,
-      requireBudgetRole("editor"),
+      requireWorkspaceRole("editor"),
       jsonBody(patchConnection),
       async (c) => {
-        const budgetId = c.get("budget").id;
-        const connection = await ownConnection(budgetId, c.req.param("connectionId"));
+        const workspaceId = c.get("workspace").id;
+        const connection = await ownConnection(workspaceId, c.req.param("connectionId"));
         if (!connection) return c.json(notFound, 404);
         const input = c.req.valid("json");
         if (input.healthcheckUrl) {
@@ -531,16 +532,16 @@ export function bankConnectionRoutes({
         if (input.syncSchedule !== undefined && input.syncSchedule !== connection.syncSchedule) {
           await importer.reschedule(connection.id);
         }
-        const [updated] = await listConnections(budgetId, c.get("role"), connection.id);
+        const [updated] = await listConnections(workspaceId, c.get("role"), connection.id);
         return c.json({ connection: updated });
       },
     )
     .post(
-      "/budgets/:budgetId/bank/connections/:connectionId/test-ping",
+      "/workspaces/:workspaceId/bank/connections/:connectionId/test-ping",
       requireSession,
-      requireBudgetRole("editor"),
+      requireWorkspaceRole("editor"),
       async (c) => {
-        const connection = await ownConnection(c.get("budget").id, c.req.param("connectionId"));
+        const connection = await ownConnection(c.get("workspace").id, c.req.param("connectionId"));
         if (!connection) return c.json(notFound, 404);
         if (!connection.healthcheckUrl) {
           return c.json({ error: "no_healthcheck_url" as const }, 409);
@@ -561,16 +562,16 @@ export function bankConnectionRoutes({
       },
     )
     .delete(
-      "/budgets/:budgetId/bank/connections/:connectionId",
+      "/workspaces/:workspaceId/bank/connections/:connectionId",
       requireSession,
-      requireBudgetRole("editor"),
+      requireWorkspaceRole("editor"),
       async (c) => {
-        const budgetId = c.get("budget").id;
-        const connection = await ownConnection(budgetId, c.req.param("connectionId"));
+        const workspaceId = c.get("workspace").id;
+        const connection = await ownConnection(workspaceId, c.req.param("connectionId"));
         if (!connection) return c.json(notFound, 404);
         if (connection.sessionId) {
           try {
-            const client = await loadEnableBankingClient(deps, budgetId);
+            const client = await loadEnableBankingClient(deps, workspaceId);
             await client?.deleteSession(connection.sessionId);
           } catch {
             // Already gone or the bank is unreachable: the local state is what matters.
@@ -589,36 +590,36 @@ export function bankConnectionRoutes({
       const error = c.req.query("error");
       if (!state) return c.redirect("/");
       const [found] = await db
-        .select({ connection: bankConnections, role: budgetMembers.role })
+        .select({ connection: bankConnections, role: workspaceMembers.role })
         .from(bankConnections)
         .innerJoin(
-          budgetMembers,
+          workspaceMembers,
           and(
-            eq(budgetMembers.budgetId, bankConnections.budgetId),
-            eq(budgetMembers.userId, user.id),
+            eq(workspaceMembers.workspaceId, bankConnections.workspaceId),
+            eq(workspaceMembers.userId, user.id),
           ),
         )
         .where(eq(bankConnections.pendingAuthState, state));
       // Unknown state or no edit rights: don't reveal which.
       if (!found || !hasRole(found.role, "editor")) return c.redirect("/");
       const { connection } = found;
-      const budgetId = connection.budgetId;
+      const workspaceId = connection.workspaceId;
       const fail = async (reason: string) => {
         if (!connection.sessionId) {
           // A link that never completed leaves nothing behind.
           await db.delete(bankConnections).where(eq(bankConnections.id, connection.id));
-          return c.redirect(bankPage(budgetId, { bankError: reason }));
+          return c.redirect(bankPage(workspaceId, { bankError: reason }));
         }
         // A renewal keeps the old session.
         await db
           .update(bankConnections)
           .set({ pendingAuthState: null, updatedAt: new Date() })
           .where(eq(bankConnections.id, connection.id));
-        return c.redirect(bankPage(budgetId, { connection: connection.id, bankError: reason }));
+        return c.redirect(bankPage(workspaceId, { connection: connection.id, bankError: reason }));
       };
       if (error || !code) return fail(error ?? "missing_code");
 
-      const client = await loadEnableBankingClient(deps, budgetId);
+      const client = await loadEnableBankingClient(deps, workspaceId);
       if (!client) return fail("no_credentials");
       let session: Awaited<ReturnType<EnableBankingClient["createSession"]>>;
       try {
@@ -651,6 +652,6 @@ export function bankConnectionRoutes({
       if (oldSessionId) {
         await importer.requestSync(connection.id, { trigger: "reauthorization" });
       }
-      return c.redirect(bankPage(budgetId, { connection: connection.id }));
+      return c.redirect(bankPage(workspaceId, { connection: connection.id }));
     });
 }

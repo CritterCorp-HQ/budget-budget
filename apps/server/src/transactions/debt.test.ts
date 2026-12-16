@@ -38,23 +38,23 @@ interface Linked {
 
 /** Two on-budget accounts, a loan (tracking account), a second loan and three categories. */
 async function setup(w: World) {
-  const budgetId = w.home;
+  const workspaceId = w.home;
   const mk = async (name: string, type: string) =>
     (
       await json<{ id: string }>(
-        await w.owner.post(`/budgets/${budgetId}/accounts`, { name, type }),
+        await w.owner.post(`/workspaces/${workspaceId}/accounts`, { name, type }),
       )
     ).id;
   const [group] = await database.db
     .insert(categoryGroups)
-    .values({ budgetId, name: "Alltag" })
+    .values({ workspaceId, name: "Alltag" })
     .returning({ id: categoryGroups.id });
   const [food, debt, other] = await database.db
     .insert(categories)
     .values([
-      { budgetId, groupId: group?.id, name: "Essen" },
-      { budgetId, groupId: group?.id, name: "Kredit" },
-      { budgetId, groupId: group?.id, name: "Auto" },
+      { workspaceId, groupId: group?.id, name: "Essen" },
+      { workspaceId, groupId: group?.id, name: "Kredit" },
+      { workspaceId, groupId: group?.id, name: "Auto" },
     ])
     .returning({ id: categories.id });
   return {
@@ -65,7 +65,7 @@ async function setup(w: World) {
     food: food?.id as string,
     debt: debt?.id as string,
     other: other?.id as string,
-    base: `/budgets/${budgetId}`,
+    base: `/workspaces/${workspaceId}`,
   };
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
@@ -212,7 +212,7 @@ describe("linking a category to an account", () => {
       .set({ categoryId: s.debt })
       .where(eq(transactions.id, savings.id));
     await database.db.insert(scheduledTransactions).values({
-      budgetId: w.home,
+      workspaceId: w.home,
       accountId: s.checking,
       nextDate: "2026-04-01",
       anchorDate: "2026-04-01",
@@ -559,7 +559,7 @@ describe("scheduled transactions", () => {
   it("a stale schedule still enters a transfer with the category", async () => {
     const { w, s } = await linked();
     await database.db.insert(scheduledTransactions).values({
-      budgetId: w.home,
+      workspaceId: w.home,
       accountId: s.checking,
       transferAccountId: s.loan,
       nextDate: "2020-01-01",
@@ -568,7 +568,7 @@ describe("scheduled transactions", () => {
       amount: -500,
       categoryId: s.food,
     });
-    await materializeDue(database.db, { today: "2026-03-10", budgetId: w.home });
+    await materializeDue(database.db, { today: "2026-03-10", workspaceId: w.home });
     const [half] = await rows(s.checking);
     expect(half).toMatchObject({ amount: -500, categoryId: s.debt });
   });

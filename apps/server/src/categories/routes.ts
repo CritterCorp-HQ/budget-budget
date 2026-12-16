@@ -61,7 +61,7 @@ const starter = z.object({ language: z.enum(["de", "en"]).default("de") });
 type Reader = Pick<Database, "select">;
 
 /** The listing shape shared with the accounts/transactions UI (category picker). */
-export async function listCategories(db: Reader, budgetId: string) {
+export async function listCategories(db: Reader, workspaceId: string) {
   const [groupRows, categoryRows] = await Promise.all([
     db
       .select({
@@ -71,7 +71,7 @@ export async function listCategories(db: Reader, budgetId: string) {
         hidden: categoryGroups.hidden,
       })
       .from(categoryGroups)
-      .where(eq(categoryGroups.budgetId, budgetId))
+      .where(eq(categoryGroups.workspaceId, workspaceId))
       .orderBy(asc(categoryGroups.sortOrder), asc(categoryGroups.name)),
     db
       .select({
@@ -86,12 +86,12 @@ export async function listCategories(db: Reader, budgetId: string) {
         debtAccountId: categories.debtAccountId,
       })
       .from(categories)
-      .where(eq(categories.budgetId, budgetId))
+      .where(eq(categories.workspaceId, workspaceId))
       .orderBy(asc(categories.sortOrder), asc(categories.name)),
   ]);
 
   const income = categoryRows.find((row) => row.kind === "income");
-  if (!income) throw new Error(`budget ${budgetId} has no income category`);
+  if (!income) throw new Error(`budget ${workspaceId} has no income category`);
   const groups = groupRows.map((group) => ({
     ...group,
     categories: categoryRows
@@ -110,7 +110,7 @@ export async function listCategories(db: Reader, budgetId: string) {
 }
 
 /** A regular (not income) category of this budget, or undefined. */
-export async function findRegularCategory(tx: Reader, budgetId: string, categoryId: string) {
+export async function findRegularCategory(tx: Reader, workspaceId: string, categoryId: string) {
   const [row] = await tx
     .select({
       id: categories.id,
@@ -122,26 +122,26 @@ export async function findRegularCategory(tx: Reader, budgetId: string, category
     .where(
       and(
         eq(categories.id, categoryId),
-        eq(categories.budgetId, budgetId),
+        eq(categories.workspaceId, workspaceId),
         eq(categories.kind, "regular"),
       ),
     );
   return row;
 }
 
-async function groupExists(tx: Reader, budgetId: string, groupId: string) {
+async function groupExists(tx: Reader, workspaceId: string, groupId: string) {
   const [row] = await tx
     .select({ id: categoryGroups.id })
     .from(categoryGroups)
-    .where(and(eq(categoryGroups.id, groupId), eq(categoryGroups.budgetId, budgetId)));
+    .where(and(eq(categoryGroups.id, groupId), eq(categoryGroups.workspaceId, workspaceId)));
   return row !== undefined;
 }
 
-async function nextGroupOrder(tx: Reader, budgetId: string) {
+async function nextGroupOrder(tx: Reader, workspaceId: string) {
   const [row] = await tx
     .select({ n: sql<number>`coalesce(max(${categoryGroups.sortOrder}) + 1, 0)::int` })
     .from(categoryGroups)
-    .where(eq(categoryGroups.budgetId, budgetId));
+    .where(eq(categoryGroups.workspaceId, workspaceId));
   return row?.n ?? 0;
 }
 
@@ -153,52 +153,52 @@ async function nextCategoryOrder(tx: Reader, groupId: string) {
   return row?.n ?? 0;
 }
 
-const lockBudget = (tx: Pick<Database, "execute">, budgetId: string) =>
-  tx.execute(sql`select 1 from budgets where id = ${budgetId} for update`);
+const lockBudget = (tx: Pick<Database, "execute">, workspaceId: string) =>
+  tx.execute(sql`select 1 from workspaces where id = ${workspaceId} for update`);
 
 export function categoryRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
 }) {
   const notFound = { error: "not_found" as const };
   const invalidReference = (field: string) => ({ error: "invalid_reference" as const, field });
-  const reply = (budgetId: string) => listCategories(db, budgetId);
+  const reply = (workspaceId: string) => listCategories(db, workspaceId);
 
   return (
     new Hono<SessionEnv>()
       .use("*", requireAccess)
-      .get("/:budgetId/categories", requireBudgetRole("viewer"), async (c) =>
-        c.json(await reply(c.get("budget").id)),
+      .get("/:workspaceId/categories", requireWorkspaceRole("viewer"), async (c) =>
+        c.json(await reply(c.get("workspace").id)),
       )
 
       // --- Starter set -----------------------------------------------------------
       .post(
-        "/:budgetId/categories/starter",
-        requireBudgetRole("editor"),
+        "/:workspaceId/categories/starter",
+        requireWorkspaceRole("editor"),
         jsonBody(starter),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const set = starterSet[c.req.valid("json").language];
           const created = await db.transaction(async (tx) => {
-            await lockBudget(tx, budgetId);
+            await lockBudget(tx, workspaceId);
             const [existing] = await tx
               .select({ id: categoryGroups.id })
               .from(categoryGroups)
-              .where(eq(categoryGroups.budgetId, budgetId))
+              .where(eq(categoryGroups.workspaceId, workspaceId))
               .limit(1);
             if (existing) return false;
             for (const [groupIndex, group] of set.entries()) {
               const [row] = await tx
                 .insert(categoryGroups)
-                .values({ budgetId, name: group.name, sortOrder: groupIndex })
+                .values({ workspaceId, name: group.name, sortOrder: groupIndex })
                 .returning({ id: categoryGroups.id });
               if (!row) throw new Error("group insert returned no row");
               await tx.insert(categories).values(
                 group.categories.map((categoryName, index) => ({
-                  budgetId,
+                  workspaceId,
                   groupId: row.id,
                   name: categoryName,
                   sortOrder: index,
@@ -208,56 +208,56 @@ export function categoryRoutes({
             return true;
           });
           if (!created) return c.json({ error: "not_empty" as const }, 409);
-          return c.json(await reply(budgetId), 201);
+          return c.json(await reply(workspaceId), 201);
         },
       )
 
       // --- Groups ----------------------------------------------------------------
       .post(
-        "/:budgetId/category-groups",
-        requireBudgetRole("editor"),
+        "/:workspaceId/category-groups",
+        requireWorkspaceRole("editor"),
         jsonBody(createGroup),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           await db.transaction(async (tx) => {
-            await lockBudget(tx, budgetId);
+            await lockBudget(tx, workspaceId);
             await tx.insert(categoryGroups).values({
-              budgetId,
+              workspaceId,
               name: c.req.valid("json").name,
-              sortOrder: await nextGroupOrder(tx, budgetId),
+              sortOrder: await nextGroupOrder(tx, workspaceId),
             });
           });
-          return c.json(await reply(budgetId), 201);
+          return c.json(await reply(workspaceId), 201);
         },
       )
       // `ids` must be exactly the budget's groups, in the new order.
       .put(
-        "/:budgetId/category-groups/order",
-        requireBudgetRole("editor"),
+        "/:workspaceId/category-groups/order",
+        requireWorkspaceRole("editor"),
         jsonBody(order),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const { ids } = c.req.valid("json");
           const ok = await db.transaction(async (tx) => {
-            await lockBudget(tx, budgetId);
+            await lockBudget(tx, workspaceId);
             const current = await tx
               .select({ id: categoryGroups.id })
               .from(categoryGroups)
-              .where(eq(categoryGroups.budgetId, budgetId));
+              .where(eq(categoryGroups.workspaceId, workspaceId));
             if (!isPermutation(ids, current)) return false;
             await applyOrder(tx, "category_groups", ids);
             return true;
           });
           if (!ok) return c.json({ error: "order_mismatch" as const }, 409);
-          return c.json(await reply(budgetId));
+          return c.json(await reply(workspaceId));
         },
       )
       .patch(
-        "/:budgetId/category-groups/:groupId",
-        requireBudgetRole("editor"),
+        "/:workspaceId/category-groups/:groupId",
+        requireWorkspaceRole("editor"),
         jsonBody(updateGroup),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const groupId = c.req.param("groupId");
           if (!isUuid(groupId)) return c.json(notFound, 404);
           const { name, hidden } = c.req.valid("json");
@@ -267,45 +267,49 @@ export function categoryRoutes({
               ...(name !== undefined && { name }),
               ...(hidden !== undefined && { hidden }),
             })
-            .where(and(eq(categoryGroups.id, groupId), eq(categoryGroups.budgetId, budgetId)))
+            .where(and(eq(categoryGroups.id, groupId), eq(categoryGroups.workspaceId, workspaceId)))
             .returning({ id: categoryGroups.id });
           if (updated.length === 0) return c.json(notFound, 404);
-          return c.json(await reply(budgetId));
+          return c.json(await reply(workspaceId));
         },
       )
-      .delete("/:budgetId/category-groups/:groupId", requireBudgetRole("editor"), async (c) => {
-        const budgetId = c.get("budget").id;
-        const groupId = c.req.param("groupId");
-        if (!isUuid(groupId)) return c.json(notFound, 404);
-        const result = await db.transaction(async (tx) => {
-          await lockBudget(tx, budgetId);
-          if (!(await groupExists(tx, budgetId, groupId))) return "not_found" as const;
-          const [child] = await tx
-            .select({ id: categories.id })
-            .from(categories)
-            .where(eq(categories.groupId, groupId))
-            .limit(1);
-          if (child) return "not_empty" as const;
-          await tx.delete(categoryGroups).where(eq(categoryGroups.id, groupId));
-          return "ok" as const;
-        });
-        if (result === "not_found") return c.json(notFound, 404);
-        if (result === "not_empty") return c.json({ error: "group_not_empty" as const }, 409);
-        return c.json(await reply(budgetId));
-      })
+      .delete(
+        "/:workspaceId/category-groups/:groupId",
+        requireWorkspaceRole("editor"),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const groupId = c.req.param("groupId");
+          if (!isUuid(groupId)) return c.json(notFound, 404);
+          const result = await db.transaction(async (tx) => {
+            await lockBudget(tx, workspaceId);
+            if (!(await groupExists(tx, workspaceId, groupId))) return "not_found" as const;
+            const [child] = await tx
+              .select({ id: categories.id })
+              .from(categories)
+              .where(eq(categories.groupId, groupId))
+              .limit(1);
+            if (child) return "not_empty" as const;
+            await tx.delete(categoryGroups).where(eq(categoryGroups.id, groupId));
+            return "ok" as const;
+          });
+          if (result === "not_found") return c.json(notFound, 404);
+          if (result === "not_empty") return c.json({ error: "group_not_empty" as const }, 409);
+          return c.json(await reply(workspaceId));
+        },
+      )
       // `ids` must be exactly the group's categories, in the new order.
       .put(
-        "/:budgetId/category-groups/:groupId/categories/order",
-        requireBudgetRole("editor"),
+        "/:workspaceId/category-groups/:groupId/categories/order",
+        requireWorkspaceRole("editor"),
         jsonBody(order),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const groupId = c.req.param("groupId");
           if (!isUuid(groupId)) return c.json(notFound, 404);
           const { ids } = c.req.valid("json");
           const result = await db.transaction(async (tx) => {
-            await lockBudget(tx, budgetId);
-            if (!(await groupExists(tx, budgetId, groupId))) return "not_found" as const;
+            await lockBudget(tx, workspaceId);
+            if (!(await groupExists(tx, workspaceId, groupId))) return "not_found" as const;
             const current = await tx
               .select({ id: categories.id })
               .from(categories)
@@ -316,23 +320,23 @@ export function categoryRoutes({
           });
           if (result === "not_found") return c.json(notFound, 404);
           if (result === "mismatch") return c.json({ error: "order_mismatch" as const }, 409);
-          return c.json(await reply(budgetId));
+          return c.json(await reply(workspaceId));
         },
       )
 
       // --- Categories ------------------------------------------------------------
       .post(
-        "/:budgetId/categories",
-        requireBudgetRole("editor"),
+        "/:workspaceId/categories",
+        requireWorkspaceRole("editor"),
         jsonBody(createCategory),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const { groupId, name } = c.req.valid("json");
           const ok = await db.transaction(async (tx) => {
-            await lockBudget(tx, budgetId);
-            if (!(await groupExists(tx, budgetId, groupId))) return false;
+            await lockBudget(tx, workspaceId);
+            if (!(await groupExists(tx, workspaceId, groupId))) return false;
             await tx.insert(categories).values({
-              budgetId,
+              workspaceId,
               groupId,
               name,
               sortOrder: await nextCategoryOrder(tx, groupId),
@@ -340,28 +344,28 @@ export function categoryRoutes({
             return true;
           });
           if (!ok) return c.json(invalidReference("groupId"), 400);
-          return c.json(await reply(budgetId), 201);
+          return c.json(await reply(workspaceId), 201);
         },
       )
       // Moving to another group (`groupId`) appends the category to that group, or inserts it at
       // `position` (also within its own group) and renumbers that group, in one transaction.
       .patch(
-        "/:budgetId/categories/:categoryId",
-        requireBudgetRole("editor"),
+        "/:workspaceId/categories/:categoryId",
+        requireWorkspaceRole("editor"),
         jsonBody(updateCategory),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const categoryId = c.req.param("categoryId");
           if (!isUuid(categoryId)) return c.json(notFound, 404);
           const { name, icon, hidden, groupId, position } = c.req.valid("json");
           const result = await db.transaction(async (tx) => {
-            await lockBudget(tx, budgetId);
+            await lockBudget(tx, workspaceId);
             // The income category is not "regular": it can't be changed at all.
-            const category = await findRegularCategory(tx, budgetId, categoryId);
+            const category = await findRegularCategory(tx, workspaceId, categoryId);
             if (!category) return "not_found" as const;
             let moveTo: { groupId: string; sortOrder: number } | undefined;
             if (groupId !== undefined && groupId !== category.groupId) {
-              if (!(await groupExists(tx, budgetId, groupId))) return "bad_group" as const;
+              if (!(await groupExists(tx, workspaceId, groupId))) return "bad_group" as const;
               moveTo = { groupId, sortOrder: await nextCategoryOrder(tx, groupId) };
             }
             const changes = {
@@ -388,58 +392,62 @@ export function categoryRoutes({
           });
           if (result === "not_found") return c.json(notFound, 404);
           if (result === "bad_group") return c.json(invalidReference("groupId"), 400);
-          return c.json(await reply(budgetId));
+          return c.json(await reply(workspaceId));
         },
       )
       // Moves the leading emoji of every category name without an icon to `icon` (whole budget, one
       // transaction). Answers with the listing; categories without such a name are untouched.
-      .post("/:budgetId/categories/icons-from-names", requireBudgetRole("editor"), async (c) => {
-        const budgetId = c.get("budget").id;
-        await db.transaction(async (tx) => {
-          await lockBudget(tx, budgetId);
-          const rows = await tx
-            .select({
-              id: categories.id,
-              name: categories.name,
-              icon: categories.icon,
-              paymentAccountId: categories.paymentAccountId,
-            })
-            .from(categories)
-            // A card's payment category is matched to the account by name (ADR 0016): leave it.
-            .where(and(eq(categories.budgetId, budgetId), eq(categories.kind, "regular")));
-          const changes = iconsFromNames(rows.filter((row) => row.paymentAccountId === null));
-          for (const change of changes) {
-            await tx
-              .update(categories)
-              .set({ icon: change.icon, name: change.name })
-              .where(eq(categories.id, change.id));
-          }
-        });
-        return c.json(await reply(budgetId));
-      })
+      .post(
+        "/:workspaceId/categories/icons-from-names",
+        requireWorkspaceRole("editor"),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          await db.transaction(async (tx) => {
+            await lockBudget(tx, workspaceId);
+            const rows = await tx
+              .select({
+                id: categories.id,
+                name: categories.name,
+                icon: categories.icon,
+                paymentAccountId: categories.paymentAccountId,
+              })
+              .from(categories)
+              // A card's payment category is matched to the account by name (ADR 0016): leave it.
+              .where(and(eq(categories.workspaceId, workspaceId), eq(categories.kind, "regular")));
+            const changes = iconsFromNames(rows.filter((row) => row.paymentAccountId === null));
+            for (const change of changes) {
+              await tx
+                .update(categories)
+                .set({ icon: change.icon, name: change.name })
+                .where(eq(categories.id, change.id));
+            }
+          });
+          return c.json(await reply(workspaceId));
+        },
+      )
       // Links the category to a tracking account (a loan) or removes the link (ADR 0020). Linking
       // turns the category's transactions into transfers to the account, in one transaction;
       // the answer is the listing plus how many were converted or adjusted.
       .put(
-        "/:budgetId/categories/:categoryId/debt-account",
-        requireBudgetRole("editor"),
+        "/:workspaceId/categories/:categoryId/debt-account",
+        requireWorkspaceRole("editor"),
         jsonBody(debtAccount),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const categoryId = c.req.param("categoryId");
           if (!isUuid(categoryId)) return c.json(notFound, 404);
           const { accountId } = c.req.valid("json");
           const result = await db
             .transaction(async (tx) => {
-              await lockBudget(tx, budgetId);
+              await lockBudget(tx, workspaceId);
               if (accountId === null) {
-                if (!(await findRegularCategory(tx, budgetId, categoryId))) {
+                if (!(await findRegularCategory(tx, workspaceId, categoryId))) {
                   return { failure: notFound, status: 404 as const };
                 }
                 await disableDebtCategory(tx, categoryId);
                 return { done: { converted: 0, adjusted: 0 } };
               }
-              const enabled = await enableDebtCategory(tx, budgetId, categoryId, accountId);
+              const enabled = await enableDebtCategory(tx, workspaceId, categoryId, accountId);
               if (enabled.ok) return { done: enabled.result };
               switch (enabled.error) {
                 case "category_not_found":
@@ -459,22 +467,22 @@ export function categoryRoutes({
               throw error;
             });
           if ("failure" in result) return c.json(result.failure, result.status);
-          return c.json({ ...(await reply(budgetId)), ...result.done });
+          return c.json({ ...(await reply(workspaceId)), ...result.done });
         },
       )
       // `?replacementId=…`: the category that takes over transactions and assigned money.
       .delete(
-        "/:budgetId/categories/:categoryId",
-        requireBudgetRole("editor"),
+        "/:workspaceId/categories/:categoryId",
+        requireWorkspaceRole("editor"),
         queryParams(deleteQuery),
         async (c) => {
-          const budgetId = c.get("budget").id;
+          const workspaceId = c.get("workspace").id;
           const categoryId = c.req.param("categoryId");
           if (!isUuid(categoryId)) return c.json(notFound, 404);
           const { replacementId } = c.req.valid("query");
           const result = await db.transaction(async (tx) => {
-            await lockBudget(tx, budgetId);
-            const category = await findRegularCategory(tx, budgetId, categoryId);
+            await lockBudget(tx, workspaceId);
+            const category = await findRegularCategory(tx, workspaceId, categoryId);
             if (!category) return "not_found" as const;
             // A card's payment category goes with turning it off in the account (ADR 0016).
             if (category.paymentAccountId) return "payment_category" as const;
@@ -494,7 +502,7 @@ export function categoryRoutes({
                 return "replacement_required" as const;
               }
             } else {
-              const replacement = await findRegularCategory(tx, budgetId, replacementId);
+              const replacement = await findRegularCategory(tx, workspaceId, replacementId);
               if (replacementId === categoryId || !replacement) return "bad_replacement" as const;
               // Moving transactions into a debt category would have to turn them into transfers.
               if (replacement.debtAccountId) return "debt_category" as const;
@@ -522,7 +530,7 @@ export function categoryRoutes({
             return c.json({ error: "replacement_required" as const }, 409);
           }
           if (result === "bad_replacement") return c.json(invalidReference("replacementId"), 400);
-          return c.json(await reply(budgetId));
+          return c.json(await reply(workspaceId));
         },
       )
   );

@@ -2,7 +2,8 @@
 # End-to-end test of the app without Docker images: starts the server and the updater straight
 # from the sources (like `pnpm dev`, but without Vite), then checks the first-start flow: the
 # bank sync scheduler runs, the first sign-up becomes the instance owner and closes registration,
-# and the app reaches the updater.
+# the owner can create a workspace (or, in single-person mode, has exactly one), and the app
+# reaches the updater.
 # Needs an EMPTY PostgreSQL database in DATABASE_URL (default: a fresh database "budget_e2e" on the
 # server of `pnpm db:up`; CI passes a service container). The update flow, which needs images and
 # Docker, is update.sh.
@@ -71,6 +72,20 @@ echo "✓ first sign-up created the owner, sign-up is closed"
 
 curl -fsS -b "$jar" "$base/api/admin/system" | jq -e '.updater.kind == "ok"' > /dev/null
 echo "✓ app reaches the updater"
+
+if curl -fsS -b "$jar" "$base/api/me" | jq -e '.singlePerson' > /dev/null; then
+  # Single-person mode (docs/platform.md): the owner's workspace exists, a second one is refused.
+  curl -fsS -b "$jar" "$base/api/me" |
+    jq -e '.workspaces | length == 1 and .[0].role == "owner"' > /dev/null
+  [ "$(status_of -b "$jar" -H "origin: $base" -H 'content-type: application/json' \
+    -d '{"name":"Home"}' "$base/api/workspaces")" = 403 ]
+  echo "✓ owner has exactly one workspace (single-person mode)"
+else
+  curl -fsS -b "$jar" -H "origin: $base" -H 'content-type: application/json' \
+    -d '{"name":"Home"}' "$base/api/workspaces" | jq -e '.role == "owner"' > /dev/null
+  curl -fsS -b "$jar" "$base/api/me" | jq -e '.workspaces | map(.name) == ["Home"]' > /dev/null
+  echo "✓ owner created a workspace"
+fi
 
 # State-changing requests only from the app's own origin (ADR 0026), over a real HTTP connection
 # with the owner's cookie. The route is harmless: an unknown invitation answers 404 once the guard

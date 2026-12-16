@@ -16,14 +16,14 @@ type Reader = Pick<Database, "select">;
  * the budget's first month: the earliest month with a transaction in an on-budget account (any
  * category, also uncategorized) or a non-zero assignment.
  */
-export async function loadAverages(db: Reader, budgetId: string, month: MonthKey) {
+export async function loadAverages(db: Reader, workspaceId: string, month: MonthKey) {
   const [{ data, regularIds }, [first]] = await Promise.all([
-    loadBudgetData(db, budgetId),
+    loadBudgetData(db, workspaceId),
     db
       .select({ month: sql<MonthKey | null>`to_char(min(${transactions.date}), 'YYYY-MM')` })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-      .where(and(eq(accounts.budgetId, budgetId), eq(accounts.onBudget, true))),
+      .where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.onBudget, true))),
   ]);
   let firstMonth = first?.month ?? null;
   const assignedNow = new Map<string, number>();
@@ -38,14 +38,14 @@ export async function loadAverages(db: Reader, budgetId: string, month: MonthKey
 }
 
 /** Regular categories that are not hidden, in a group that is not hidden. */
-export async function visibleCategoryIds(db: Reader, budgetId: string): Promise<string[]> {
+export async function visibleCategoryIds(db: Reader, workspaceId: string): Promise<string[]> {
   const rows = await db
     .select({ id: categories.id })
     .from(categories)
     .innerJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
     .where(
       and(
-        eq(categories.budgetId, budgetId),
+        eq(categories.workspaceId, workspaceId),
         eq(categories.kind, "regular"),
         eq(categories.hidden, false),
         eq(categoryGroups.hidden, false),

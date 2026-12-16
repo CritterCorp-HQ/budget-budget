@@ -44,19 +44,19 @@ async function setup() {
   const account = async (name: string, type = "checking", onBudget = true) =>
     (
       await json<{ id: string }>(
-        await w.owner.post(`/budgets/${w.home}/accounts`, { name, type, onBudget }),
+        await w.owner.post(`/workspaces/${w.home}/accounts`, { name, type, onBudget }),
       )
     ).id;
   const giro = await account("Giro");
   const [group] = await database.db
     .insert(categoryGroups)
-    .values({ budgetId: w.home, name: "Alltag" })
+    .values({ workspaceId: w.home, name: "Alltag" })
     .returning({ id: categoryGroups.id });
   const cat = async (name: string) =>
     (
       await database.db
         .insert(categories)
-        .values({ budgetId: w.home, groupId: group?.id, name })
+        .values({ workspaceId: w.home, groupId: group?.id, name })
         .returning({ id: categories.id })
     )[0]?.id as string;
   return { w, giro, food: await cat("Essen"), fun: await cat("Spaß"), account };
@@ -85,7 +85,7 @@ async function importedRow(
 const rowOf = async (id: string) =>
   (await database.db.select().from(transactions).where(eq(transactions.id, id)))[0];
 
-const rules = (w: World) => `/budgets/${w.home}/rules`;
+const rules = (w: World) => `/workspaces/${w.home}/rules`;
 async function rule(w: World, body: Record<string, unknown>) {
   const res = await w.owner.post(rules(w), body);
   expect(res.status).toBe(201);
@@ -255,11 +255,11 @@ describe("applying rules to existing transactions", () => {
     const [group] = await database.db.select().from(categoryGroups);
     const [debt] = await database.db
       .insert(categories)
-      .values({ budgetId: w.home, groupId: group?.id, name: "Kredit" })
+      .values({ workspaceId: w.home, groupId: group?.id, name: "Kredit" })
       .returning({ id: categories.id });
     const linked = await w.owner.request(
       "PUT",
-      `/budgets/${w.home}/categories/${debt?.id}/debt-account`,
+      `/workspaces/${w.home}/categories/${debt?.id}/debt-account`,
       { accountId: loan },
     );
     expect(linked.status).toBe(200);
@@ -346,7 +346,9 @@ describe("applying rules to existing transactions", () => {
       setCategoryId: food,
     });
     expect((await applyTo(w, `/${ruleId}/apply`, {}, w.outsider)).status).toBe(404);
-    expect((await w.owner.post(`/budgets/${w.other}/rules/${ruleId}/apply`, {})).status).toBe(404);
+    expect((await w.owner.post(`/workspaces/${w.other}/rules/${ruleId}/apply`, {})).status).toBe(
+      404,
+    );
     expect((await applyTo(w, `/${crypto.randomUUID()}/apply`, {})).status).toBe(404);
     expect((await applyTo(w, "/nope/apply", {})).status).toBe(404);
     expect((await applyTo(w, `/${ruleId}/apply`, {}, w.viewer)).status).toBe(403);

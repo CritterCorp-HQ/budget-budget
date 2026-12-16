@@ -21,12 +21,12 @@ import { type ApplyScope, applyPreviewQuery, useApplyRules } from "./queries.ts"
  * rules (null) to imported transactions (docs/domain/data-model.md#rules).
  */
 export function ApplyPanel({
-  budgetId,
+  workspaceId,
   currency,
   ruleId,
   onClose,
 }: {
-  budgetId: string;
+  workspaceId: string;
   currency: string;
   ruleId: string | null;
   onClose: () => void;
@@ -34,8 +34,8 @@ export function ApplyPanel({
   const { t } = useTranslation();
   const { money, calendarDate } = useFormat();
   const [scope, setScope] = useState<ApplyScope>("unreviewed");
-  const preview = useQuery(applyPreviewQuery(budgetId, ruleId, scope));
-  const apply = useApplyRules(budgetId);
+  const preview = useQuery(applyPreviewQuery(workspaceId, ruleId, scope));
+  const apply = useApplyRules(workspaceId);
   const done = apply.data;
   const data = preview.data;
 

@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { ApiError } from "../accounts/queries.ts";
 
-const rulesApi = api.budgets[":budgetId"].rules;
+const rulesApi = api.workspaces[":workspaceId"].rules;
 
 export type RuleList = InferResponseType<typeof rulesApi.$get, 200>;
 export type RuleRow = RuleList["rules"][number];
@@ -24,75 +24,77 @@ async function check<R extends Response>(res: R): Promise<R> {
   throw new ApiError(res.status, body.error);
 }
 
-const key = (budgetId: string) => ["budgets", budgetId, "rules"] as const;
+const key = (workspaceId: string) => ["workspaces", workspaceId, "rules"] as const;
 
-export const rulesQuery = (budgetId: string) =>
+export const rulesQuery = (workspaceId: string) =>
   queryOptions({
-    queryKey: key(budgetId),
-    queryFn: async () => (await check(await rulesApi.$get({ param: { budgetId } }))).json(),
+    queryKey: key(workspaceId),
+    queryFn: async () => (await check(await rulesApi.$get({ param: { workspaceId } }))).json(),
     staleTime: 30_000,
   });
 
-export function useRuleMutations(budgetId: string) {
+export function useRuleMutations(workspaceId: string) {
   const client = useQueryClient();
   const { t } = useTranslation();
   const done = async () => {
-    await client.invalidateQueries({ queryKey: key(budgetId) });
+    await client.invalidateQueries({ queryKey: key(workspaceId) });
     // New payee names show up in the payee suggestions.
-    await client.invalidateQueries({ queryKey: ["budgets", budgetId, "payees"] });
+    await client.invalidateQueries({ queryKey: ["workspaces", workspaceId, "payees"] });
   };
   return {
     create: useMutation({
       mutationFn: async (json: RuleInput) =>
         // `check` throws for every non-2xx status, so only the 201 shape is left.
         (await (
-          await check(await rulesApi.$post({ param: { budgetId }, json }))
+          await check(await rulesApi.$post({ param: { workspaceId }, json }))
         ).json()) as RuleRow,
       onSuccess: done,
     }),
     update: useMutation({
       mutationFn: async ({ id, ...json }: RuleChanges & { id: string }) =>
         (
-          await check(await rulesApi[":ruleId"].$patch({ param: { budgetId, ruleId: id }, json }))
+          await check(
+            await rulesApi[":ruleId"].$patch({ param: { workspaceId, ruleId: id }, json }),
+          )
         ).json(),
       onSuccess: done,
     }),
     remove: useMutation({
       mutationFn: async (id: string) =>
-        check(await rulesApi[":ruleId"].$delete({ param: { budgetId, ruleId: id } })),
+        check(await rulesApi[":ruleId"].$delete({ param: { workspaceId, ruleId: id } })),
       onSuccess: done,
     }),
     test: useMutation({
       // `check` throws for every non-2xx status, so only the success shape is left.
       mutationFn: async (json: RuleTestInput) =>
         (await (
-          await check(await rulesApi.test.$post({ param: { budgetId }, json }))
+          await check(await rulesApi.test.$post({ param: { workspaceId }, json }))
         ).json()) as RuleTestResult,
     }),
-    reorder: useReorderRules(budgetId, client, t("dnd.failed")),
+    reorder: useReorderRules(workspaceId, client, t("dnd.failed")),
   };
 }
 
 function useReorderRules(
-  budgetId: string,
+  workspaceId: string,
   client: ReturnType<typeof useQueryClient>,
   failedMessage: string,
 ) {
   const mutation = useMutation({
     mutationFn: async ({ ids }: { ids: string[]; before: RuleList | undefined }) =>
-      check(await rulesApi.reorder.$post({ param: { budgetId }, json: { ids } })),
+      check(await rulesApi.reorder.$post({ param: { workspaceId }, json: { ids } })),
     onError: (_error, { before }) => {
-      client.setQueryData(key(budgetId), before);
+      client.setQueryData(key(workspaceId), before);
       notifications.show({ color: "red", message: failedMessage });
     },
-    onSettled: () => client.invalidateQueries({ queryKey: key(budgetId) }),
+    onSettled: () => client.invalidateQueries({ queryKey: key(workspaceId) }),
   });
   return (ids: string[]) => {
-    void client.cancelQueries({ queryKey: key(budgetId) });
-    const before = client.getQueryData<RuleList>(key(budgetId));
+    void client.cancelQueries({ queryKey: key(workspaceId) });
+    const before = client.getQueryData<RuleList>(key(workspaceId));
     if (before) {
       const byId = new Map(before.rules.map((r) => [r.id, r]));
-      client.setQueryData<RuleList>(key(budgetId), {
+      client.setQueryData<RuleList>(key(workspaceId), {
         rules: ids.flatMap((id) => byId.get(id) ?? []),
       });
     }
@@ -102,7 +104,7 @@ function useReorderRules(
 
 /** Applies one rule (`ruleId`) or all rules (null) to imported transactions; `dryRun` only counts. */
 async function callApply(
-  budgetId: string,
+  workspaceId: string,
   ruleId: string | null,
   scope: ApplyScope,
   dryRun: boolean,
@@ -110,26 +112,26 @@ async function callApply(
   const json = { scope, dryRun };
   const res =
     ruleId === null
-      ? await rulesApi.apply.$post({ param: { budgetId }, json })
-      : await rulesApi[":ruleId"].apply.$post({ param: { budgetId, ruleId }, json });
+      ? await rulesApi.apply.$post({ param: { workspaceId }, json })
+      : await rulesApi[":ruleId"].apply.$post({ param: { workspaceId, ruleId }, json });
   return (await (await check(res)).json()) as ApplyResult;
 }
 
 /** What applying would change. Never cached: transactions change under it. */
-export const applyPreviewQuery = (budgetId: string, ruleId: string | null, scope: ApplyScope) =>
+export const applyPreviewQuery = (workspaceId: string, ruleId: string | null, scope: ApplyScope) =>
   queryOptions({
-    queryKey: [...key(budgetId), "apply-preview", ruleId ?? "all", scope] as const,
-    queryFn: () => callApply(budgetId, ruleId, scope, true),
+    queryKey: [...key(workspaceId), "apply-preview", ruleId ?? "all", scope] as const,
+    queryFn: () => callApply(workspaceId, ruleId, scope, true),
     staleTime: 0,
     gcTime: 0,
   });
 
-export function useApplyRules(budgetId: string) {
+export function useApplyRules(workspaceId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ ruleId, scope }: { ruleId: string | null; scope: ApplyScope }) =>
-      callApply(budgetId, ruleId, scope, false),
+      callApply(workspaceId, ruleId, scope, false),
     // Transactions, the review count, account balances and budget months all depend on them.
-    onSuccess: () => client.invalidateQueries({ queryKey: ["budgets", budgetId] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["workspaces", workspaceId] }),
   });
 }

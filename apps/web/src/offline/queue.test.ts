@@ -33,10 +33,10 @@ beforeEach(async () => {
 
 describe("offline queue", () => {
   it("keeps entries in the order they were made, per user and budget", async () => {
-    await enqueue({ id: "a", userId: "u1", budgetId: "b1", input: input({ memo: "first" }) });
-    await enqueue({ id: "b", userId: "u2", budgetId: "b1", input: input() });
-    await enqueue({ id: "c", userId: "u1", budgetId: "b2", input: input() });
-    await enqueue({ id: "d", userId: "u1", budgetId: "b1", input: input({ memo: "last" }) });
+    await enqueue({ id: "a", userId: "u1", workspaceId: "b1", input: input({ memo: "first" }) });
+    await enqueue({ id: "b", userId: "u2", workspaceId: "b1", input: input() });
+    await enqueue({ id: "c", userId: "u1", workspaceId: "b2", input: input() });
+    await enqueue({ id: "d", userId: "u1", workspaceId: "b1", input: input({ memo: "last" }) });
 
     expect(entriesOf(getQueue(), "u1").map((e) => e.id)).toEqual(["a", "c", "d"]);
     expect(entriesOf(getQueue(), "u1", "b1").map((e) => e.id)).toEqual(["a", "d"]);
@@ -44,7 +44,7 @@ describe("offline queue", () => {
   });
 
   it("survives a reload: it is read back from IndexedDB", async () => {
-    await enqueue({ id: "a", userId: "u1", budgetId: "b1", input: input({ memo: "kept" }) });
+    await enqueue({ id: "a", userId: "u1", workspaceId: "b1", input: input({ memo: "kept" }) });
     await markFailed("a", { code: "account_closed", status: 409 });
 
     await loadQueue();
@@ -52,7 +52,7 @@ describe("offline queue", () => {
     expect(entry).toMatchObject({
       id: "a",
       userId: "u1",
-      budgetId: "b1",
+      workspaceId: "b1",
       status: "failed",
       error: { code: "account_closed", status: 409 },
       input: { memo: "kept", amount: -450 },
@@ -60,7 +60,7 @@ describe("offline queue", () => {
   });
 
   it("makes an edited entry pending again and clears its error", async () => {
-    await enqueue({ id: "a", userId: "u1", budgetId: "b1", input: input() });
+    await enqueue({ id: "a", userId: "u1", workspaceId: "b1", input: input() });
     await markFailed("a", { code: "invalid_reference", field: "categoryId", status: 400 });
     await editEntry("a", input({ categoryId: "cat-2" }));
 
@@ -72,9 +72,9 @@ describe("offline queue", () => {
   });
 
   it("removes single entries and everything of one user", async () => {
-    await enqueue({ id: "a", userId: "u1", budgetId: "b1", input: input() });
-    await enqueue({ id: "b", userId: "u1", budgetId: "b1", input: input() });
-    await enqueue({ id: "c", userId: "u2", budgetId: "b1", input: input() });
+    await enqueue({ id: "a", userId: "u1", workspaceId: "b1", input: input() });
+    await enqueue({ id: "b", userId: "u1", workspaceId: "b1", input: input() });
+    await enqueue({ id: "c", userId: "u2", workspaceId: "b1", input: input() });
 
     await removeEntry("a");
     expect(getQueue().map((e) => e.id)).toEqual(["b", "c"]);
@@ -90,11 +90,11 @@ describe("offline queue", () => {
     const unsubscribe = subscribeQueue(() => {
       calls += 1;
     });
-    await enqueue({ id: "a", userId: "u1", budgetId: "b1", input: input() });
+    await enqueue({ id: "a", userId: "u1", workspaceId: "b1", input: input() });
     await markFailed("a", { code: "x", status: 400 });
     await removeEntry("a");
     unsubscribe();
-    await enqueue({ id: "b", userId: "u1", budgetId: "b1", input: input() });
+    await enqueue({ id: "b", userId: "u1", workspaceId: "b1", input: input() });
     expect(calls).toBe(3);
   });
 
@@ -102,7 +102,7 @@ describe("offline queue", () => {
     await enqueue({
       id: "a",
       userId: "u1",
-      budgetId: "b1",
+      workspaceId: "b1",
       input: input({
         splits: [
           { amount: -300, categoryId: "c1", memo: "" },

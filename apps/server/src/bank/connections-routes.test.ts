@@ -122,13 +122,13 @@ async function setup() {
     editor: await as("editor@example.com"),
     viewer: await as("viewer@example.com"),
     outsider: await as("outsider@example.com"),
-    base: `/budgets/${w.home}/bank`,
+    base: `/workspaces/${w.home}/bank`,
   };
   // Credentials: set directly through the API (validated by the fake's /application).
   const origFetch = fakeFetch;
   void origFetch;
   await database.client.query(
-    "insert into bank_provider_credentials (budget_id, application_id, private_key_sealed) values ($1, 'app-1', $2)",
+    "insert into bank_provider_credentials (workspace_id, application_id, private_key_sealed) values ($1, 'app-1', $2)",
     [w.home, app.secrets.seal(privateKeyPem)],
   );
   return s;
@@ -192,10 +192,10 @@ async function callback(
 
 async function newAccount(s: Setup, name: string, withTransaction = false) {
   const acc = await json<{ id: string }>(
-    await s.owner.post(`/budgets/${s.w.home}/accounts`, { name, type: "checking" }),
+    await s.owner.post(`/workspaces/${s.w.home}/accounts`, { name, type: "checking" }),
   );
   if (withTransaction) {
-    await s.owner.post(`/budgets/${s.w.home}/transactions`, {
+    await s.owner.post(`/workspaces/${s.w.home}/transactions`, {
       accountId: acc.id,
       date: "2026-03-01",
       amount: 100,
@@ -249,7 +249,7 @@ describe("linking a bank", () => {
     expect((await list(s))[0]?.status).toBe("pending_authorization");
 
     const location = await callback(s, s.editor, connectionId);
-    expect(location).toBe(`/budgets/${s.w.home}/bank?connection=${connectionId}`);
+    expect(location).toBe(`/workspaces/${s.w.home}/bank?connection=${connectionId}`);
     const [connection] = await list(s);
     expect(connection).toMatchObject({ status: "active", syncSchedule: "twice_daily" });
     expect(connection?.bankAccounts.map((a) => a.iban)).toEqual(["DE001", "DE002"]);
@@ -310,7 +310,9 @@ describe("linking a bank", () => {
     );
     const state = await stateOf(connectionId);
     const res = await s.editor.get(`/bank/callback?error=access_denied&state=${state}`);
-    expect(res.headers.get("location")).toBe(`/budgets/${s.w.home}/bank?bankError=access_denied`);
+    expect(res.headers.get("location")).toBe(
+      `/workspaces/${s.w.home}/bank?bankError=access_denied`,
+    );
     expect(await list(s)).toEqual([]);
   });
 
@@ -349,7 +351,7 @@ describe("re-authorization", () => {
     ];
     const re = await s.editor.post(`${s.base}/connections/${id}/reauthorize`, {});
     expect(re.status).toBe(200);
-    expect(await callback(s, s.editor, id)).toBe(`/budgets/${s.w.home}/bank?connection=${id}`);
+    expect(await callback(s, s.editor, id)).toBe(`/workspaces/${s.w.home}/bank?connection=${id}`);
 
     const [after] = await list(s);
     expect(after?.bankAccounts).toHaveLength(3);
@@ -388,7 +390,7 @@ describe("re-authorization", () => {
     const state = await stateOf(id);
     const res = await s.editor.get(`/bank/callback?error=access_denied&state=${state}`);
     expect(res.headers.get("location")).toBe(
-      `/budgets/${s.w.home}/bank?connection=${id}&bankError=access_denied`,
+      `/workspaces/${s.w.home}/bank?connection=${id}&bankError=access_denied`,
     );
     expect(await list(s)).toHaveLength(1);
   });
@@ -435,12 +437,12 @@ describe("account mapping", () => {
     );
     // Account of another budget
     const foreign = await json<{ id: string }>(
-      await s.owner.post(`/budgets/${s.w.other}/accounts`, { name: "X", type: "checking" }),
+      await s.owner.post(`/workspaces/${s.w.other}/accounts`, { name: "X", type: "checking" }),
     );
     expect((await put(a?.id, { accountId: foreign.id })).status).toBe(400);
     // Closed account
     const closed = await newAccount(s, "Zu");
-    await s.owner.post(`/budgets/${s.w.home}/accounts/${closed}/close`);
+    await s.owner.post(`/workspaces/${s.w.home}/accounts/${closed}/close`);
     expect((await put(a?.id, { accountId: closed })).status).toBe(409);
     // Roles
     expect((await put(a?.id, { accountId: null }, s.viewer)).status).toBe(403);
@@ -468,7 +470,7 @@ describe("account mapping", () => {
     expect(mapped?.accountName).toBe("Sparkasse Giro");
     const accounts = await json<{
       accounts: { id: string; name: string; currency: string; onBudget: boolean }[];
-    }>(await s.owner.get(`/budgets/${s.w.home}/accounts`));
+    }>(await s.owner.get(`/workspaces/${s.w.home}/accounts`));
     expect(accounts.accounts.find((a) => a.id === mapped?.accountId)).toMatchObject({
       name: "Sparkasse Giro",
       currency: "EUR",
@@ -476,7 +478,7 @@ describe("account mapping", () => {
     });
   });
 
-  it("does not reach into other connections or budgets", async () => {
+  it("does not reach into other connections or workspaces", async () => {
     const s = await setup();
     const id = await link(s);
     const [connection] = await list(s);
@@ -492,7 +494,7 @@ describe("account mapping", () => {
       (
         await s.owner.request(
           "PUT",
-          `/budgets/${s.w.other}/bank/connections/${id}/accounts/${bankAccountId}`,
+          `/workspaces/${s.w.other}/bank/connections/${id}/accounts/${bankAccountId}`,
           { accountId: null },
         )
       ).status,
@@ -741,7 +743,7 @@ describe("schedule, healthcheck, attention and deletion", () => {
     expect(await list(s)).toEqual([]);
     expect(await database.db.select().from(bankAccounts)).toEqual([]);
     const accounts = await json<{ accounts: { id: string }[] }>(
-      await s.owner.get(`/budgets/${s.w.home}/accounts`),
+      await s.owner.get(`/workspaces/${s.w.home}/accounts`),
     );
     expect(accounts.accounts.map((a) => a.id)).toContain(account);
     expect((await s.editor.delete(`${s.base}/connections/${id}`)).status).toBe(404);

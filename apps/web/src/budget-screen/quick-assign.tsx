@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { type MonthData, monthKey, monthsKey } from "./data.ts";
 
-const budgetApi = api.budgets[":budgetId"];
+const budgetApi = api.workspaces[":workspaceId"];
 
 export type Averages = InferResponseType<
   (typeof budgetApi.months)[":month"]["averages"]["$get"],
@@ -22,11 +22,11 @@ export type Averages = InferResponseType<
 export type AverageSource = "assigned" | "spent";
 export type AveragePeriod = "last3" | "all";
 
-const averagesQuery = (budgetId: string, month: MonthKey) =>
+const averagesQuery = (workspaceId: string, month: MonthKey) =>
   queryOptions({
-    queryKey: [...monthKey(budgetId, month), "averages"] as const,
+    queryKey: [...monthKey(workspaceId, month), "averages"] as const,
     queryFn: async (): Promise<Averages> => {
-      const res = await budgetApi.months[":month"].averages.$get({ param: { budgetId, month } });
+      const res = await budgetApi.months[":month"].averages.$get({ param: { workspaceId, month } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
@@ -52,11 +52,11 @@ const OPTIONS: {
  * The history averages of the shown month (loaded when a menu is opened) and the action that sets
  * the assigned amounts to one of them. `categoryIds` omitted = the whole budget's visible categories.
  */
-export function useQuickAssign(budgetId: string, month: MonthKey) {
+export function useQuickAssign(workspaceId: string, month: MonthKey) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [wantedFor, setWantedFor] = useState<MonthKey | null>(null);
-  const query = useQuery({ ...averagesQuery(budgetId, month), enabled: wantedFor === month });
+  const query = useQuery({ ...averagesQuery(workspaceId, month), enabled: wantedFor === month });
 
   return {
     averages: query.data,
@@ -67,17 +67,17 @@ export function useQuickAssign(budgetId: string, month: MonthKey) {
     },
     assignAverage: async (source: AverageSource, period: AveragePeriod, categoryIds?: string[]) => {
       const res = await budgetApi.months[":month"]["assign-average"].$post({
-        param: { budgetId, month },
+        param: { workspaceId, month },
         json: { source, period, ...(categoryIds && { categoryIds }) },
       });
       if (!res.ok) {
         notifications.show({ color: "red", message: t("budgetScreen.actionFailed") });
-        void queryClient.invalidateQueries({ queryKey: monthsKey(budgetId) });
+        void queryClient.invalidateQueries({ queryKey: monthsKey(workspaceId) });
         return;
       }
-      queryClient.setQueryData(monthKey(budgetId, month), (await res.json()) as MonthData);
+      queryClient.setQueryData(monthKey(workspaceId, month), (await res.json()) as MonthData);
       void queryClient.invalidateQueries({
-        queryKey: monthsKey(budgetId),
+        queryKey: monthsKey(workspaceId),
         predicate: (q) => q.queryKey[3] !== month,
       });
     },

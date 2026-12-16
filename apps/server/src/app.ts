@@ -1,4 +1,4 @@
-import { MAX_DISPLAY_NAME_LENGTH } from "@budget-budget/core";
+import { MAX_DISPLAY_NAME_LENGTH, SINGLE_PERSON_MODE } from "@budget-budget/core";
 import { CHANNELS, type UpdaterStatus } from "@budget-budget/updater";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { APIError } from "better-auth/api";
@@ -16,10 +16,10 @@ import { bankDetailsRoutes } from "./bank/details-routes.ts";
 import { createInProcessImporter, type Importer } from "./bank/importer.ts";
 import { syncRoutes } from "./bank/sync-routes.ts";
 import { budgetMonthRoutes } from "./budget-months/routes.ts";
-import { budgetRoutes } from "./budgets/routes.ts";
+import { budgetSettingsRoutes } from "./budget-settings/routes.ts";
 import { categoryRoutes } from "./categories/routes.ts";
 import type { Database } from "./db/client.ts";
-import { budgetMembers, budgets, users } from "./db/schema.ts";
+import { users, workspaceMembers, workspaces } from "./db/schema.ts";
 import type { HealthchecksDeps } from "./integrations/healthchecks/healthchecks.ts";
 import { investmentRoutes } from "./investments/routes.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
@@ -38,6 +38,8 @@ import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
 import { tagRoutes } from "./tags/routes.ts";
 import { targetRoutes } from "./targets/routes.ts";
 import { transactionRoutes } from "./transactions/routes.ts";
+import { ensureOwnWorkspace } from "./workspaces/create.ts";
+import { workspaceRoutes } from "./workspaces/routes.ts";
 import { ynabRoutes } from "./ynab/routes.ts";
 
 export interface AppDeps {
@@ -62,6 +64,11 @@ export interface AppDeps {
   proxies?: TrustedProxies | undefined;
   /** Where rejected cross-origin requests are reported (once per distinct origin). */
   log?: CsrfLog | undefined;
+  /**
+   * Single-person mode (docs/platform.md#single-person-mode); default `SINGLE_PERSON_MODE` from
+   * `@budget-budget/core`. Tests choose it per app.
+   */
+  singlePerson?: boolean | undefined;
 }
 
 const signUpViaInvitation = z.object({
@@ -82,6 +89,7 @@ export function createApi({
   healthchecks,
   today = localToday,
   proxies = trustedProxies([]),
+  singlePerson = SINGLE_PERSON_MODE,
 }: AppDeps) {
   const bankImporter =
     importer ?? createInProcessImporter({ db, secrets, fetch, appUrl, today, healthchecks });
@@ -140,11 +148,13 @@ export function createApi({
         return c.json({ needed: (row?.n ?? 0) === 0 });
       })
       // Public: what an invitation link is for, so the page can greet before anyone logs in.
+      // In single-person mode nobody joins: links left from before answer like unknown ones.
       .get("/invitations/:token", async (c) => {
+        if (singlePerson) return c.json({ error: "not_found" as const }, 404);
         const open = await findOpenInvitation(db, c.req.param("token"));
         if (!open) return c.json({ error: "not_found" as const }, 404);
         return c.json({
-          budgetName: open.budgetName,
+          workspaceName: open.workspaceName,
           role: open.role,
           email: open.email,
           inviterName: open.inviterName,
@@ -155,7 +165,7 @@ export function createApi({
       .post("/invitations/:token/sign-up", jsonBody(signUpViaInvitation), async (c) => {
         const token = c.req.param("token");
         const body = c.req.valid("json");
-        if (!(await findOpenInvitation(db, token)))
+        if (singlePerson || !(await findOpenInvitation(db, token)))
           return c.json({ error: "not_found" as const }, 404);
         try {
           const { headers, response } = await withInvitation(token, () =>
@@ -163,7 +173,7 @@ export function createApi({
           );
           const accepted = await acceptInvitation(db, response.user, token);
           const res = c.json(
-            { budgetId: accepted.ok ? accepted.budgetId : null },
+            { workspaceId: accepted.ok ? accepted.workspaceId : null },
             accepted.ok ? 201 : 409,
           );
           for (const cookie of headers.getSetCookie()) res.headers.append("set-cookie", cookie);
@@ -178,28 +188,30 @@ export function createApi({
           throw error;
         }
       })
-      // Logged-in users join a budget through an invitation.
+      // Logged-in users join a workspace through an invitation.
       .post("/invitations/:token/accept", requireSession, async (c) => {
+        if (singlePerson) return c.json({ error: "invalid" as const }, 404);
         const result = await acceptInvitation(db, c.get("user"), c.req.param("token"));
         if (!result.ok) {
           return c.json({ error: result.reason }, result.reason === "invalid" ? 404 : 403);
         }
-        return c.json({ budgetId: result.budgetId });
+        return c.json({ workspaceId: result.workspaceId });
       })
       .get("/me", requireSession, async (c) => {
         const user = c.get("user");
+        // Single-person mode: the account's workspace is created the first time the app asks.
+        if (singlePerson) await ensureOwnWorkspace(db, user.id);
         const memberships = await db
           .select({
-            id: budgets.id,
-            name: budgets.name,
-            currency: budgets.currency,
-            role: budgetMembers.role,
+            id: workspaces.id,
+            name: workspaces.name,
+            role: workspaceMembers.role,
           })
-          .from(budgetMembers)
-          .innerJoin(budgets, eq(budgets.id, budgetMembers.budgetId))
-          .where(eq(budgetMembers.userId, user.id))
-          .orderBy(budgets.createdAt);
-        return c.json({ user, budgets: memberships });
+          .from(workspaceMembers)
+          .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+          .where(eq(workspaceMembers.userId, user.id))
+          .orderBy(workspaces.createdAt);
+        return c.json({ user, workspaces: memberships, singlePerson });
       })
       // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
       // better-auth (`/api/auth/two-factor/*`, ADR 0021).
@@ -234,22 +246,23 @@ export function createApi({
       // Personal API tokens (ADR 0027).
       .route("/account/tokens", apiTokenRoutes({ db, requireSession }))
       .route("/admin", admin)
-      .route("/budgets", budgetRoutes({ db, appUrl, mw }))
-      .route("/budgets", categoryRoutes({ db, mw }))
-      .route("/budgets", budgetMonthRoutes({ db, mw }))
-      .route("/budgets", targetRoutes({ db, mw }))
-      .route("/budgets", reportRoutes({ db, mw, today }))
-      .route("/budgets", accountRoutes({ db, mw, today }))
-      .route("/budgets", loanRoutes({ db, mw, today }))
-      .route("/budgets", investmentRoutes({ db, mw, today }))
-      .route("/budgets", transactionRoutes({ db, mw }))
-      .route("/budgets", tagRoutes({ db, mw }))
-      .route("/budgets", scheduledTransactionRoutes({ db, mw, today }))
-      .route("/budgets", bankDetailsRoutes({ db, mw }))
-      .route("/budgets", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
-      .route("/budgets", ruleRoutes({ db, mw }))
-      .route("/budgets", ruleApplyRoutes({ db, mw }))
-      // Full paths inside: /budgets/:budgetId/bank/connections… and /bank/callback.
+      .route("/workspaces", workspaceRoutes({ db, appUrl, singlePerson, mw }))
+      .route("/workspaces", budgetSettingsRoutes({ db, mw }))
+      .route("/workspaces", categoryRoutes({ db, mw }))
+      .route("/workspaces", budgetMonthRoutes({ db, mw }))
+      .route("/workspaces", targetRoutes({ db, mw }))
+      .route("/workspaces", reportRoutes({ db, mw, today }))
+      .route("/workspaces", accountRoutes({ db, mw, today }))
+      .route("/workspaces", loanRoutes({ db, mw, today }))
+      .route("/workspaces", investmentRoutes({ db, mw, today }))
+      .route("/workspaces", transactionRoutes({ db, mw }))
+      .route("/workspaces", tagRoutes({ db, mw }))
+      .route("/workspaces", scheduledTransactionRoutes({ db, mw, today }))
+      .route("/workspaces", bankDetailsRoutes({ db, mw }))
+      .route("/workspaces", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
+      .route("/workspaces", ruleRoutes({ db, mw }))
+      .route("/workspaces", ruleApplyRoutes({ db, mw }))
+      // Full paths inside: /workspaces/:workspaceId/bank/connections… and /bank/callback.
       .route(
         "/",
         bankConnectionRoutes({
@@ -262,7 +275,7 @@ export function createApi({
           mw,
         }),
       )
-      .route("/budgets", syncRoutes({ db, importer: bankImporter, mw }))
+      .route("/workspaces", syncRoutes({ db, importer: bankImporter, mw }))
       .route("/ynab", ynabRoutes({ db, fetch, today, mw }))
   );
 }

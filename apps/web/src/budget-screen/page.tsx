@@ -49,13 +49,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCurrency } from "../budget-settings.ts";
 import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../dnd.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { useOnline } from "../offline/network.ts";
 import { OfflineNotice } from "../offline/status.tsx";
 import { toReviewCountQuery } from "../routes/accounts/queries.ts";
 import { BankAttentionBanner } from "../routes/bank/attention-banner.tsx";
-import { useBudgetId, useCurrentBudget } from "../routes/budgets.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../routes/workspaces.tsx";
 import { AssignDialog } from "./assign-dialog.tsx";
 import { AssignedInput } from "./assigned-input.tsx";
 import {
@@ -138,8 +139,8 @@ type View = {
 export function BudgetOverviewPage() {
   const { t, i18n } = useTranslation();
   const format = useFormat();
-  const budgetId = useBudgetId();
-  const budget = useCurrentBudget();
+  const workspaceId = useWorkspaceId();
+  const budget = useCurrentWorkspace();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { month?: string; filter?: string };
   const today = currentMonth();
@@ -148,8 +149,8 @@ export function BudgetOverviewPage() {
   /** Month and filter live in the URL; "this month" and "all" are the defaults and omitted. */
   const goTo = (next: MonthKey, filter: CategoryFilter = filterParam) =>
     navigate({
-      to: "/budgets/$budgetId",
-      params: { budgetId },
+      to: "/workspaces/$workspaceId",
+      params: { workspaceId },
       search: {
         ...(next !== today && { month: next }),
         ...(filter !== "all" && { filter }),
@@ -158,12 +159,12 @@ export function BudgetOverviewPage() {
     });
 
   const online = useOnline();
-  const categories = useQuery(categoriesQuery(budgetId));
-  const data = useQuery({ ...monthQuery(budgetId, month), placeholderData: (prev) => prev });
-  const reviewCount = useQuery(toReviewCountQuery(budgetId)).data?.count ?? 0;
-  const actions = useBudgetActions(budgetId, month);
-  const targetActions = useTargetActions(budgetId, month);
-  const quick = useQuickAssign(budgetId, month);
+  const categories = useQuery(categoriesQuery(workspaceId));
+  const data = useQuery({ ...monthQuery(workspaceId, month), placeholderData: (prev) => prev });
+  const reviewCount = useQuery(toReviewCountQuery(workspaceId)).data?.count ?? 0;
+  const actions = useBudgetActions(workspaceId, month);
+  const targetActions = useTargetActions(workspaceId, month);
+  const quick = useQuickAssign(workspaceId, month);
   const [targetFor, setTargetFor] = useState<{ id: string; name: string } | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const mobile = useMediaQuery("(max-width: 47.99em)", false, { getInitialValueInEffect: false });
@@ -181,8 +182,8 @@ export function BudgetOverviewPage() {
   );
   const [deletingGroup, setDeletingGroup] = useState<{ id: string; name: string } | null>(null);
 
+  const currency = useCurrency();
   if (!budget) return null;
-  const currency = budget.currency;
   const canEdit = budget.role !== "viewer";
   const money = (amount: number) => format.money(amount, currency);
   const list = categories.data;
@@ -349,8 +350,8 @@ export function BudgetOverviewPage() {
           <Anchor
             renderRoot={(props) => (
               <Link
-                to="/budgets/$budgetId/accounts"
-                params={{ budgetId }}
+                to="/workspaces/$workspaceId/accounts"
+                params={{ workspaceId }}
                 search={{ review: true }}
                 {...props}
               />

@@ -73,7 +73,7 @@ describe("useEnterTransaction", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(getQueue()[0]).toMatchObject({
       userId: "u1",
-      budgetId: "b1",
+      workspaceId: "b1",
       status: "pending",
       input: { amount: -450, payeeName: "Bäcker", tagIds: ["t1"] },
     });

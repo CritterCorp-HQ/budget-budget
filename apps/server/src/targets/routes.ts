@@ -6,7 +6,7 @@
  *   The income category has none (404, like assigning to it).
  * - `POST months/:month/assign-needed` adds `needed` to the assigned amount of each category with a
  *   target (all of them, or the `categoryIds` given) in one transaction and answers with the new
- *   month summary. Ids of other budgets are 400 `invalid_reference`. With `withinAvailable` only
+ *   month summary. Ids of other workspaces are 400 `invalid_reference`. With `withinAvailable` only
  *   Ready to Assign is distributed, top to bottom in display order (the last one may get less).
  */
 import { distributeNeeded, isMonthKey, type MonthKey } from "@budget-budget/core";
@@ -53,7 +53,7 @@ const assignNeeded = z.object({
 
 export function targetRoutes({
   db,
-  mw: { requireAccess, requireBudgetRole },
+  mw: { requireAccess, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -63,11 +63,11 @@ export function targetRoutes({
   return new Hono<SessionEnv>()
     .use("*", requireAccess)
     .put(
-      "/:budgetId/categories/:categoryId/target",
-      requireBudgetRole("editor"),
+      "/:workspaceId/categories/:categoryId/target",
+      requireWorkspaceRole("editor"),
       jsonBody(body),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const categoryId = c.req.param("categoryId");
         if (!isUuid(categoryId)) return c.json(notFound, 404);
         const input = c.req.valid("json");
@@ -80,7 +80,7 @@ export function targetRoutes({
           dueDate: input.type === "set_aside" || input.type === "refill" ? input.due : null,
         } as const;
         const found = await db.transaction(async (tx) => {
-          if (!(await findRegularCategory(tx, budgetId, categoryId))) return false;
+          if (!(await findRegularCategory(tx, workspaceId, categoryId))) return false;
           await tx
             .insert(categoryTargets)
             .values({ categoryId, ...fields })
@@ -94,40 +94,44 @@ export function targetRoutes({
         return c.json(input);
       },
     )
-    .delete("/:budgetId/categories/:categoryId/target", requireBudgetRole("editor"), async (c) => {
-      const budgetId = c.get("budget").id;
-      const categoryId = c.req.param("categoryId");
-      if (!isUuid(categoryId)) return c.json(notFound, 404);
-      const found = await db.transaction(async (tx) => {
-        if (!(await findRegularCategory(tx, budgetId, categoryId))) return false;
-        const removed = await tx
-          .delete(categoryTargets)
-          .where(eq(categoryTargets.categoryId, categoryId))
-          .returning({ id: categoryTargets.categoryId });
-        return removed.length > 0;
-      });
-      if (!found) return c.json(notFound, 404);
-      return c.body(null, 204);
-    })
+    .delete(
+      "/:workspaceId/categories/:categoryId/target",
+      requireWorkspaceRole("editor"),
+      async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const categoryId = c.req.param("categoryId");
+        if (!isUuid(categoryId)) return c.json(notFound, 404);
+        const found = await db.transaction(async (tx) => {
+          if (!(await findRegularCategory(tx, workspaceId, categoryId))) return false;
+          const removed = await tx
+            .delete(categoryTargets)
+            .where(eq(categoryTargets.categoryId, categoryId))
+            .returning({ id: categoryTargets.categoryId });
+          return removed.length > 0;
+        });
+        if (!found) return c.json(notFound, 404);
+        return c.body(null, 204);
+      },
+    )
     .post(
-      "/:budgetId/months/:month/assign-needed",
-      requireBudgetRole("editor"),
+      "/:workspaceId/months/:month/assign-needed",
+      requireWorkspaceRole("editor"),
       jsonBody(assignNeeded),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const monthKey = c.req.param("month");
         if (!isMonthKey(monthKey)) return c.json(notFound, 404);
         const { categoryIds, withinAvailable } = c.req.valid("json");
         const result = await db.transaction(async (tx) => {
           // Serializes concurrent "assign needed" of one budget, so nothing is assigned twice.
-          await tx.execute(sql`select 1 from budgets where id = ${budgetId} for update`);
+          await tx.execute(sql`select 1 from workspaces where id = ${workspaceId} for update`);
           for (const id of categoryIds ?? []) {
-            if (!(await findRegularCategory(tx, budgetId, id))) return null;
+            if (!(await findRegularCategory(tx, workspaceId, id))) return null;
           }
-          const summary = await monthSummary(tx, budgetId, monthKey);
+          const summary = await monthSummary(tx, workspaceId, monthKey);
           const wanted = categoryIds ? new Set(categoryIds) : null;
           const order = withinAvailable
-            ? await displayOrder(tx, budgetId)
+            ? await displayOrder(tx, workspaceId)
             : Object.keys(summary.categories);
           const needs = order
             .filter((id) => !wanted || wanted.has(id))
@@ -140,7 +144,7 @@ export function targetRoutes({
             await addAssigned(tx, id, monthKey, delta);
             changed = true;
           }
-          return changed ? await monthSummary(tx, budgetId, monthKey) : summary;
+          return changed ? await monthSummary(tx, workspaceId, monthKey) : summary;
         });
         if (!result) return c.json({ error: "invalid_reference" as const }, 400);
         return c.json(result);
@@ -162,12 +166,12 @@ const addAssigned = (
     do update set assigned = category_months.assigned + excluded.assigned`);
 
 /** Regular category ids as the budget screen lists them: by group, then by position. */
-async function displayOrder(tx: Pick<Database, "select">, budgetId: string) {
+async function displayOrder(tx: Pick<Database, "select">, workspaceId: string) {
   const rows = await tx
     .select({ id: categories.id })
     .from(categories)
     .innerJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
-    .where(eq(categories.budgetId, budgetId))
+    .where(eq(categories.workspaceId, workspaceId))
     .orderBy(
       asc(categoryGroups.sortOrder),
       asc(categoryGroups.name),

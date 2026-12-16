@@ -24,12 +24,12 @@ import { AccountDialog } from "./account-dialog.tsx";
 import { type Account, accountsQuery, toReviewCountQuery, useReorderAccounts } from "./queries.ts";
 
 export function AccountsNav({
-  budgetId,
+  workspaceId,
   currency,
   canEdit,
   alwaysOpen = false,
 }: {
-  budgetId: string;
+  workspaceId: string;
   currency: string;
   canEdit: boolean;
   /** Phones: the drawer closes on every navigation, so the accounts are listed right away. */
@@ -43,9 +43,9 @@ export function AccountsNav({
   const [adding, setAdding] = useState(false);
   // Unfolds while an accounts page is shown and folds again once you leave: no state of its own.
   const onAccounts = pathname.includes("/accounts");
-  const accounts = useQuery(accountsQuery(budgetId, showClosed));
-  const review = useQuery(toReviewCountQuery(budgetId));
-  const reorder = useReorderAccounts(budgetId);
+  const accounts = useQuery(accountsQuery(workspaceId, showClosed));
+  const review = useQuery(toReviewCountQuery(workspaceId));
+  const reorder = useReorderAccounts(workspaceId);
 
   const section = (onBudget: boolean) =>
     accounts.data?.accounts.filter((a) => a.onBudget === onBudget) ?? [];
@@ -74,8 +74,8 @@ export function AccountsNav({
             <NavLink
               renderRoot={(props) => (
                 <Link
-                  to="/budgets/$budgetId/accounts/$accountId"
-                  params={{ budgetId, accountId: account.id }}
+                  to="/workspaces/$workspaceId/accounts/$accountId"
+                  params={{ workspaceId, accountId: account.id }}
                   {...props}
                 />
               )}
@@ -119,8 +119,8 @@ export function AccountsNav({
         <NavLink
           renderRoot={(props) => (
             <Link
-              to="/budgets/$budgetId/accounts"
-              params={{ budgetId }}
+              to="/workspaces/$workspaceId/accounts"
+              params={{ workspaceId }}
               activeOptions={{ exact: true }}
               {...props}
             />
@@ -186,7 +186,7 @@ export function AccountsNav({
       </Collapse>
       {adding && (
         <AccountDialog
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           currency={currency}
           opened
           onClose={() => setAdding(false)}

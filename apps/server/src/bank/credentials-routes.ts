@@ -1,5 +1,5 @@
 /**
- * `/api/budgets/:budgetId/bank/credentials`: the budget's Enable Banking application
+ * `/api/workspaces/:workspaceId/bank/credentials`: the budget's Enable Banking application
  * (docs/integrations/enable-banking.md#setup-flow-ui). Viewers see whether it is set up, only
  * owners change it. The private key is validated against the API, stored sealed and never returned.
  */
@@ -44,7 +44,7 @@ export function bankCredentialsRoutes({
   appUrl,
   secrets,
   fetch,
-  mw: { requireSession, requireBudgetRole },
+  mw: { requireSession, requireWorkspaceRole },
 }: {
   db: Database;
   appUrl: string;
@@ -55,33 +55,38 @@ export function bankCredentialsRoutes({
   const redirectUrl = `${appUrl.replace(/\/+$/, "")}/api/bank/callback`;
 
   return new Hono()
-    .get("/:budgetId/bank/credentials", requireSession, requireBudgetRole("viewer"), async (c) => {
-      const [row] = await db
-        .select({
-          applicationId: bankProviderCredentials.applicationId,
-          createdAt: bankProviderCredentials.createdAt,
-          updatedAt: bankProviderCredentials.updatedAt,
-        })
-        .from(bankProviderCredentials)
-        .where(eq(bankProviderCredentials.budgetId, c.get("budget").id));
-      return c.json({
-        credentials: row
-          ? {
-              applicationId: row.applicationId,
-              createdAt: row.createdAt.toISOString(),
-              updatedAt: row.updatedAt.toISOString(),
-            }
-          : null,
-        redirectUrl,
-      });
-    })
-    .put(
-      "/:budgetId/bank/credentials",
+    .get(
+      "/:workspaceId/bank/credentials",
       requireSession,
-      requireBudgetRole("owner"),
+      requireWorkspaceRole("viewer"),
+      async (c) => {
+        const [row] = await db
+          .select({
+            applicationId: bankProviderCredentials.applicationId,
+            createdAt: bankProviderCredentials.createdAt,
+            updatedAt: bankProviderCredentials.updatedAt,
+          })
+          .from(bankProviderCredentials)
+          .where(eq(bankProviderCredentials.workspaceId, c.get("workspace").id));
+        return c.json({
+          credentials: row
+            ? {
+                applicationId: row.applicationId,
+                createdAt: row.createdAt.toISOString(),
+                updatedAt: row.updatedAt.toISOString(),
+              }
+            : null,
+          redirectUrl,
+        });
+      },
+    )
+    .put(
+      "/:workspaceId/bank/credentials",
+      requireSession,
+      requireWorkspaceRole("owner"),
       jsonBody(putCredentials),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const { applicationId, privateKeyPem } = c.req.valid("json");
         if (!isRsaPrivateKey(privateKeyPem)) return c.json({ error: "invalid_key" as const }, 400);
 
@@ -104,9 +109,9 @@ export function bankCredentialsRoutes({
         const privateKeySealed = secrets.seal(privateKeyPem);
         const [saved] = await db
           .insert(bankProviderCredentials)
-          .values({ budgetId, applicationId, privateKeySealed })
+          .values({ workspaceId, applicationId, privateKeySealed })
           .onConflictDoUpdate({
-            target: bankProviderCredentials.budgetId,
+            target: bankProviderCredentials.workspaceId,
             set: { applicationId, privateKeySealed, updatedAt: new Date() },
           })
           .returning({
@@ -138,20 +143,20 @@ export function bankCredentialsRoutes({
       },
     )
     .delete(
-      "/:budgetId/bank/credentials",
+      "/:workspaceId/bank/credentials",
       requireSession,
-      requireBudgetRole("owner"),
+      requireWorkspaceRole("owner"),
       async (c) => {
-        const budgetId = c.get("budget").id;
+        const workspaceId = c.get("workspace").id;
         const [connection] = await db
           .select({ id: bankConnections.id })
           .from(bankConnections)
-          .where(eq(bankConnections.budgetId, budgetId))
+          .where(eq(bankConnections.workspaceId, workspaceId))
           .limit(1);
         if (connection) return c.json({ error: "has_connections" as const }, 409);
         await db
           .delete(bankProviderCredentials)
-          .where(eq(bankProviderCredentials.budgetId, budgetId));
+          .where(eq(bankProviderCredentials.workspaceId, workspaceId));
         return c.body(null, 204);
       },
     );

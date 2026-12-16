@@ -1,11 +1,13 @@
 /** Runway ("Puffer"): how many days the available money lasts at the usual spending. */
+
 import { LineChart } from "@mantine/charts";
 import { Alert, Group, MultiSelect, Paper, Skeleton, Stack, Table, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCurrency } from "../../budget-settings.ts";
 import { accountsQuery } from "../accounts/queries.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
 import { runwayQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
@@ -16,13 +18,13 @@ const NO_VALUE = "–";
 
 export function RunwayTab() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
-  const currency = useCurrentBudget()?.currency ?? "EUR";
+  const workspaceId = useWorkspaceId();
+  const currency = useCurrency();
   const { money, monthShort } = useChartFormat();
   const [selection, setSelection] = useState<Selection>(() => initialSelection("last12"));
   const [accountIds, setAccountIds] = useState<string[]>([]);
-  const accounts = useQuery(accountsQuery(budgetId, true));
-  const query = useQuery(runwayQuery(budgetId, selection.range, accountIds));
+  const accounts = useQuery(accountsQuery(workspaceId, true));
+  const query = useQuery(runwayQuery(workspaceId, selection.range, accountIds));
   const report = query.data;
 
   const days = (value: number | null) =>

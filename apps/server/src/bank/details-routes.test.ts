@@ -26,7 +26,7 @@ async function setup() {
   const w = await createWorld(database);
   const accountId = (
     await json<{ id: string }>(
-      await w.owner.post(`/budgets/${w.home}/accounts`, { name: "Giro", type: "checking" }),
+      await w.owner.post(`/workspaces/${w.home}/accounts`, { name: "Giro", type: "checking" }),
     )
   ).id;
   const [imported, manual] = await database.db
@@ -42,7 +42,7 @@ async function setup() {
 describe("GET …/transactions/:id/bank-details", () => {
   it("returns the parsed details, counterparty and the original text", async () => {
     const { w, imported } = await setup();
-    const res = await w.viewer.get(`/budgets/${w.home}/transactions/${imported}/bank-details`);
+    const res = await w.viewer.get(`/workspaces/${w.home}/transactions/${imported}/bank-details`);
     expect(res.status).toBe(200);
     expect(await json(res)).toEqual({
       purpose: "Beitrag",
@@ -61,19 +61,19 @@ describe("GET …/transactions/:id/bank-details", () => {
   it("is 404 for manual, foreign and malformed ids", async () => {
     const { w, imported, manual } = await setup();
     expect(
-      (await w.owner.get(`/budgets/${w.home}/transactions/${manual}/bank-details`)).status,
+      (await w.owner.get(`/workspaces/${w.home}/transactions/${manual}/bank-details`)).status,
     ).toBe(404);
     expect(
-      (await w.owner.get(`/budgets/${w.other}/transactions/${imported}/bank-details`)).status,
+      (await w.owner.get(`/workspaces/${w.other}/transactions/${imported}/bank-details`)).status,
     ).toBe(404);
-    expect((await w.owner.get(`/budgets/${w.home}/transactions/nope/bank-details`)).status).toBe(
+    expect((await w.owner.get(`/workspaces/${w.home}/transactions/nope/bank-details`)).status).toBe(
       404,
     );
   });
 
   it("is closed to non-members", async () => {
     const { w, imported } = await setup();
-    const res = await w.outsider.get(`/budgets/${w.home}/transactions/${imported}/bank-details`);
+    const res = await w.outsider.get(`/workspaces/${w.home}/transactions/${imported}/bank-details`);
     expect(res.status).toBeGreaterThanOrEqual(400);
   });
 });

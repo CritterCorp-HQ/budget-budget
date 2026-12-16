@@ -82,7 +82,7 @@ export const accrualFrom = (terms: Pick<LoanTermsRow, "accrualStart">, last: str
 async function bookAccount(tx: Tx, accountId: string, today: string): Promise<number> {
   await tx.execute(sql`select 1 from ${accounts} where ${accounts.id} = ${accountId} for update`);
   const [row] = await tx
-    .select({ budgetId: accounts.budgetId, terms: loanTerms })
+    .select({ workspaceId: accounts.workspaceId, terms: loanTerms })
     .from(accounts)
     .innerJoin(loanTerms, eq(loanTerms.accountId, accounts.id))
     .where(
@@ -94,7 +94,7 @@ async function bookAccount(tx: Tx, accountId: string, today: string): Promise<nu
       ),
     );
   if (!row) return 0;
-  const { budgetId, terms } = row;
+  const { workspaceId, terms } = row;
   const rate = annualRate(terms.interestRate, terms.ratePeriod as RatePeriod);
   const due = dueBookings(
     scheduleOf(terms),
@@ -120,7 +120,7 @@ async function bookAccount(tx: Tx, accountId: string, today: string): Promise<nu
     const debt = Math.max(0, -(sum?.balance ?? 0));
     const interest = interestFor(debt, rate, booking.days);
     if (interest === 0) continue;
-    const payeeId = await payeeByName(tx, budgetId, INTEREST_PAYEE);
+    const payeeId = await payeeByName(tx, workspaceId, INTEREST_PAYEE);
     const [created] = await tx
       .insert(transactions)
       .values({
@@ -143,7 +143,7 @@ async function bookAccount(tx: Tx, accountId: string, today: string): Promise<nu
 
 export interface BookInterestOptions {
   today: string;
-  budgetId?: string | undefined;
+  workspaceId?: string | undefined;
   accountId?: string | undefined;
   log?: BookingLogger | undefined;
 }
@@ -155,7 +155,7 @@ export interface BookInterestOptions {
  */
 export async function bookDueInterest(
   db: Database,
-  { today, budgetId, accountId, log }: BookInterestOptions,
+  { today, workspaceId, accountId, log }: BookInterestOptions,
 ): Promise<number> {
   const candidates = await db
     .select({ id: accounts.id })
@@ -166,7 +166,7 @@ export async function bookDueInterest(
         eq(accounts.type, "loan"),
         isNull(accounts.closedAt),
         eq(loanTerms.autoBooking, true),
-        budgetId ? eq(accounts.budgetId, budgetId) : undefined,
+        workspaceId ? eq(accounts.workspaceId, workspaceId) : undefined,
         accountId ? eq(accounts.id, accountId) : undefined,
       ),
     );

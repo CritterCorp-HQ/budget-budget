@@ -115,9 +115,9 @@ export const en: Translation = {
   },
   shell: {
     navigation: "Navigation",
-    budget: "Budget",
-    newBudget: "New budget …",
-    allBudgets: "All budgets",
+    workspace: "Budget",
+    newWorkspace: "New budget …",
+    allWorkspaces: "All budgets",
     account: "Account & security",
     logout: "Log out",
     loggedInAs: "Logged in as {{name}}",
@@ -369,7 +369,7 @@ export const en: Translation = {
       create: "Create token",
       name: "Name",
       namePlaceholder: "e.g. Claude Code",
-      budgets: "Budgets",
+      workspaces: "Budgets",
       scope: "Access",
       scopeRead: "Read only",
       scopeWrite: "Read and write",
@@ -396,7 +396,7 @@ export const en: Translation = {
       revoke: "Revoke",
       revokeConfirm:
         "Really revoke the token “{{name}}”? Clients using it lose access immediately.",
-      noBudgets: "You are not a member of any budget.",
+      noWorkspaces: "You are not a member of any budget.",
       failed: "That didn't work. Please try again.",
     },
     twoFactor: {
@@ -449,8 +449,8 @@ export const en: Translation = {
     created: "Created",
     lastActive: "Last active",
     never: "never",
-    budgets: "Budgets",
-    noBudgets: "none",
+    workspaces: "Budgets",
+    noWorkspaces: "none",
     status: "Status",
     active: "Active",
     disabled: "Disabled",
@@ -470,22 +470,23 @@ export const en: Translation = {
       "The account, all sessions and the memberships of {{name}} are deleted. This can't be undone. Other people's budgets stay.",
     deleteBlocked:
       "{{name}} is the only owner of budgets that others use as well. As long as no other member has been made owner, the account can't be deleted. {{name}} has to do that on the budget's members page (enable a disabled account first). Until then you can only disable the account. Affected budgets:",
-    deleteOwnBudgets:
+    deleteOwnWorkspaces:
       "{{name}} is the only member of these budgets. They are deleted irrevocably together with the account:",
-    deleteOwnBudgetsConfirm: "Yes, delete these budgets too",
+    deleteOwnWorkspacesConfirm: "Yes, delete these budgets too",
     membersCount_one: "{{count}} member",
     membersCount_other: "{{count}} members",
     errors: {
       instance_owner: "The instance owner can't be disabled or deleted.",
       not_found: "This account no longer exists.",
-      owns_shared_budgets: "The account is the last owner of a shared budget and can't be deleted.",
-      owns_budgets: "The account still owns budgets. Please confirm that they are deleted.",
+      owns_shared_workspaces:
+        "The account is the last owner of a shared budget and can't be deleted.",
+      owns_workspaces: "The account still owns budgets. Please confirm that they are deleted.",
     },
   },
   invite: {
     invalidTitle: "Invitation invalid",
     invalidBody: "This link has expired or was already used. Please ask for a new one.",
-    summary: "{{inviter}} invites you to the budget \u201c{{budget}}\u201d as {{role}}.",
+    summary: "{{inviter}} invites you to the budget \u201c{{workspace}}\u201d as {{role}}.",
     onlyForEmail: "This invitation is only valid for {{email}}.",
     join: "Join",
     createAccount: "Create account and join",
@@ -496,7 +497,7 @@ export const en: Translation = {
     otherAccount: "Continue with another account",
     mismatch: "This invitation is meant for a different email address.",
   },
-  budgets: {
+  workspaces: {
     title: "Budgets",
     empty: "You don't have a budget yet. Create your first one.",
     createTitle: "New budget",
@@ -663,7 +664,7 @@ export const en: Translation = {
       generic: "That didn't work.",
     },
   },
-  budget: {
+  workspace: {
     manage: "Manage",
     overview: "Overview",
     bank: "Bank import",

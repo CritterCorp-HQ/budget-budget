@@ -96,6 +96,14 @@ are cut separately ([releasing.md](operations/releasing.md)). Give pull requests
 titles and a `type:` label (or `skip-changelog`), because they become the release
 notes ([releasing.md](operations/releasing.md#release-notes)).
 
+## Template updates
+
+Platform code is shared with the app template (ADR 0100). To take its changes: `git fetch
+template`, a branch, `git merge template/main`, resolve conflicts as described in
+[template.md](template.md#taking-template-updates), rename what came in with
+`node scripts/new-app.ts budget-budget "Budget Budget"`, `pnpm install && pnpm fix`, run test,
+typecheck and check, open a pull request (`type: chore`) and merge it **with a merge commit**.
+
 ## Workflow
 
 Work is planned and tracked as **work items** in the owner's Leeroy, in English, in this app's

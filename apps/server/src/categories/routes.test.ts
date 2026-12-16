@@ -14,23 +14,23 @@ describe("listing categories", () => {
     const { client } = createTestApp(database.db);
     const owner = client();
     await owner.signUp("owner@example.com");
-    const budget = (await (await owner.post("/budgets", { name: "Home" })).json()) as {
+    const budget = (await (await owner.post("/workspaces", { name: "Home" })).json()) as {
       id: string;
     };
     const [fixed, daily] = await database.db
       .insert(categoryGroups)
       .values([
-        { budgetId: budget.id, name: "Fixkosten", sortOrder: 1 },
-        { budgetId: budget.id, name: "Alltag", sortOrder: 0 },
+        { workspaceId: budget.id, name: "Fixkosten", sortOrder: 1 },
+        { workspaceId: budget.id, name: "Alltag", sortOrder: 0 },
       ])
       .returning({ id: categoryGroups.id });
     await database.db.insert(categories).values([
-      { budgetId: budget.id, groupId: fixed?.id, name: "Miete" },
-      { budgetId: budget.id, groupId: daily?.id, name: "Lebensmittel", sortOrder: 1 },
-      { budgetId: budget.id, groupId: daily?.id, name: "Tanken", sortOrder: 0, hidden: true },
+      { workspaceId: budget.id, groupId: fixed?.id, name: "Miete" },
+      { workspaceId: budget.id, groupId: daily?.id, name: "Lebensmittel", sortOrder: 1 },
+      { workspaceId: budget.id, groupId: daily?.id, name: "Tanken", sortOrder: 0, hidden: true },
     ]);
 
-    const res = await owner.get(`/budgets/${budget.id}/categories`);
+    const res = await owner.get(`/workspaces/${budget.id}/categories`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       income: { id: expect.any(String), name: "Ready to Assign" },
@@ -86,9 +86,9 @@ describe("listing categories", () => {
     const { client } = createTestApp(database.db);
     const owner = client();
     await owner.signUp("owner@example.com");
-    const budget = (await (await owner.post("/budgets", { name: "Home" })).json()) as {
+    const budget = (await (await owner.post("/workspaces", { name: "Home" })).json()) as {
       id: string;
     };
-    expect((await client().get(`/budgets/${budget.id}/categories`)).status).toBe(401);
+    expect((await client().get(`/workspaces/${budget.id}/categories`)).status).toBe(401);
   });
 });

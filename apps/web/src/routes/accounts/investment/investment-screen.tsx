@@ -25,19 +25,19 @@ import { TermsCard } from "./terms-card.tsx";
 import { InvestmentTermsDialog } from "./terms-dialog.tsx";
 
 export function InvestmentSections({
-  budgetId,
+  workspaceId,
   account,
   currency,
   canEdit,
 }: {
-  budgetId: string;
+  workspaceId: string;
   account: Account;
   currency: string;
   canEdit: boolean;
 }) {
   const { t } = useTranslation();
   const { money, locale, month, calendarDate } = useFormat();
-  const query = useQuery(investmentQuery(budgetId, account.id));
+  const query = useQuery(investmentQuery(workspaceId, account.id));
   const view = query.data;
   const [scenario, setScenario] = useState<InvestmentScenario | undefined>();
   const [editing, setEditing] = useState(false);
@@ -189,7 +189,7 @@ export function InvestmentSections({
 
       {editing && (
         <InvestmentTermsDialog
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           accountId={account.id}
           currency={currency}
           view={view}

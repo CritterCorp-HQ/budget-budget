@@ -25,19 +25,19 @@ import { TermsCard } from "./terms-card.tsx";
 import { LoanTermsDialog, type PaymentPrefill } from "./terms-dialog.tsx";
 
 export function LoanSections({
-  budgetId,
+  workspaceId,
   account,
   currency,
   canEdit,
 }: {
-  budgetId: string;
+  workspaceId: string;
   account: Account;
   currency: string;
   canEdit: boolean;
 }) {
   const { t } = useTranslation();
   const { money, month } = useFormat();
-  const query = useQuery(loanQuery(budgetId, account.id));
+  const query = useQuery(loanQuery(workspaceId, account.id));
   const view = query.data;
   const [scenario, setScenario] = useState<Scenario | undefined>();
   const [editing, setEditing] = useState(false);
@@ -136,7 +136,7 @@ export function LoanSections({
             scenario={scenarioProjection}
           />
           <Planner
-            budgetId={budgetId}
+            workspaceId={workspaceId}
             input={input}
             current={current}
             scenarioProjection={scenarioProjection}
@@ -158,7 +158,7 @@ export function LoanSections({
 
       {editing && (
         <LoanTermsDialog
-          budgetId={budgetId}
+          workspaceId={workspaceId}
           accountId={account.id}
           currency={currency}
           view={view}

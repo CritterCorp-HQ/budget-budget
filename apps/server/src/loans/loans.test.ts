@@ -66,7 +66,7 @@ const terms = (overrides: Record<string, unknown> = {}) => ({
 });
 
 async function setup(w: World, { onBudget }: { onBudget?: boolean } = {}) {
-  const base = `/budgets/${w.home}`;
+  const base = `/workspaces/${w.home}`;
   const mk = async (name: string, type: string, extra: Record<string, unknown> = {}) =>
     (await json<{ id: string }>(await w.owner.post(`${base}/accounts`, { name, type, ...extra })))
       .id;
@@ -92,7 +92,8 @@ const rowsOf = (accountId: string) =>
     .from(transactions)
     .where(eq(transactions.accountId, accountId))
     .orderBy(transactions.date, transactions.createdAt);
-const book = (w: World, today = now) => bookDueInterest(database.db, { today, budgetId: w.home });
+const book = (w: World, today = now) =>
+  bookDueInterest(database.db, { today, workspaceId: w.home });
 const interestRows = async (s: Setup) => (await rowsOf(s.loan)).filter((r) => !r.startingBalance);
 
 describe("loan terms routes", () => {
@@ -205,12 +206,12 @@ describe("loan terms routes", () => {
     const s = await setup(w);
     const [credentials] = await database.db
       .insert(bankProviderCredentials)
-      .values({ budgetId: w.home, applicationId: "app", privateKeySealed: "x" })
+      .values({ workspaceId: w.home, applicationId: "app", privateKeySealed: "x" })
       .returning({ id: bankProviderCredentials.id });
     const [connection] = await database.db
       .insert(bankConnections)
       .values({
-        budgetId: w.home,
+        workspaceId: w.home,
         credentialsId: credentials?.id as string,
         aspspName: "Bank",
         aspspCountry: "DE",
@@ -601,7 +602,7 @@ describe("interest booking", () => {
     const s = await setup(w);
     await put(w, s);
     now = "2026-11-02";
-    expect(await bookDueInterest(database.db, { today: now, budgetId: w.other })).toBe(0);
+    expect(await bookDueInterest(database.db, { today: now, workspaceId: w.other })).toBe(0);
     expect(await bookDueInterest(database.db, { today: now, accountId: s.loan })).toBe(1);
   });
 });

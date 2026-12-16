@@ -25,7 +25,7 @@ export interface QueuedEntry {
   /** Client-generated; the id of the transaction once it exists. */
   id: string;
   userId: string;
-  budgetId: string;
+  workspaceId: string;
   createdAt: number;
   input: QueuedInput;
   /** `failed`: the server refused it; it stays until it is edited (and retried) or discarded. */
@@ -52,10 +52,21 @@ function publish(next: QueuedEntry[], tellOtherTabs = true) {
   if (tellOtherTabs) channel?.postMessage("changed");
 }
 
+/** Entries written before the workspaces rename (BB-55) carry `budgetId`: the same id. */
+function withWorkspaceId(entry: QueuedEntry & { budgetId?: string }): QueuedEntry {
+  const { budgetId, ...rest } = entry;
+  return rest.workspaceId === undefined && budgetId !== undefined
+    ? { ...rest, workspaceId: budgetId }
+    : rest;
+}
+
 /** (Re)reads the queue from IndexedDB. Called at start, before each sync and when another tab changed it. */
 export async function loadQueue(): Promise<void> {
   try {
-    publish(await idbGetAll<QueuedEntry>("queue"), false);
+    publish(
+      (await idbGetAll<QueuedEntry & { budgetId?: string }>("queue")).map(withWorkspaceId),
+      false,
+    );
   } catch {
     // No storage: the queue stays as it is in memory.
   }
@@ -71,8 +82,10 @@ export function subscribeQueue(listener: () => void) {
 }
 
 /** The entries of one user in the order they were entered, optionally of one budget. */
-export const entriesOf = (queue: readonly QueuedEntry[], userId: string, budgetId?: string) =>
-  queue.filter((e) => e.userId === userId && (budgetId === undefined || e.budgetId === budgetId));
+export const entriesOf = (queue: readonly QueuedEntry[], userId: string, workspaceId?: string) =>
+  queue.filter(
+    (e) => e.userId === userId && (workspaceId === undefined || e.workspaceId === workspaceId),
+  );
 
 /** Writes an entry to IndexedDB; throws when that fails, so the caller can tell the user. */
 async function store(entry: QueuedEntry) {
@@ -83,7 +96,7 @@ async function store(entry: QueuedEntry) {
 export async function enqueue(params: {
   id: string;
   userId: string;
-  budgetId: string;
+  workspaceId: string;
   input: QueuedInput;
 }): Promise<QueuedEntry> {
   lastCreatedAt = Math.max(Date.now(), lastCreatedAt + 1);

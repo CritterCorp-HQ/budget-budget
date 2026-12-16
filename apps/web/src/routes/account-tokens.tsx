@@ -32,7 +32,7 @@ export function ApiTokensCard() {
   const me = useQuery(meQuery);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
-  const [budgetIds, setBudgetIds] = useState<string[]>([]);
+  const [workspaceIds, setWorkspaceIds] = useState<string[]>([]);
   const [scope, setScope] = useState<"read" | "write">("read");
   const [expiresInDays, setExpiresInDays] = useState<string>("");
   /** The plain token of the one just created: lives in this state only and is never fetched again. */
@@ -54,7 +54,7 @@ export function ApiTokensCard() {
         json: {
           name: name.trim(),
           scope,
-          budgetIds,
+          workspaceIds,
           ...(expiresInDays && { expiresInDays: Number(expiresInDays) }),
         },
       });
@@ -65,7 +65,7 @@ export function ApiTokensCard() {
       setCreated(token);
       setCreating(false);
       setName("");
-      setBudgetIds([]);
+      setWorkspaceIds([]);
       setScope("read");
       setExpiresInDays("");
     },
@@ -79,10 +79,10 @@ export function ApiTokensCard() {
     onSettled: refresh,
   });
 
-  const budgets = me.data?.budgets ?? [];
+  const workspaces = me.data?.workspaces ?? [];
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (name.trim() && budgetIds.length > 0) create.mutate();
+    if (name.trim() && workspaceIds.length > 0) create.mutate();
   };
   const error = create.error ?? revoke.error;
 
@@ -157,7 +157,7 @@ export function ApiTokensCard() {
                         {token.prefix}…
                       </Text>
                       <Text size="sm" c="dimmed">
-                        {token.budgets.map((b) => b.name).join(", ")}
+                        {token.workspaces.map((b) => b.name).join(", ")}
                       </Text>
                       <Text size="sm" c="dimmed">
                         {[
@@ -209,12 +209,12 @@ export function ApiTokensCard() {
                 onChange={(e) => setName(e.currentTarget.value)}
               />
               <MultiSelect
-                label={t("account.apiTokens.budgets")}
-                data={budgets.map((b) => ({ value: b.id, label: b.name }))}
-                value={budgetIds}
-                nothingFoundMessage={t("account.apiTokens.noBudgets")}
+                label={t("account.apiTokens.workspaces")}
+                data={workspaces.map((b) => ({ value: b.id, label: b.name }))}
+                value={workspaceIds}
+                nothingFoundMessage={t("account.apiTokens.noWorkspaces")}
                 required
-                onChange={setBudgetIds}
+                onChange={setWorkspaceIds}
               />
               <div>
                 <Text size="sm" fw={500} mb={4}>
@@ -245,7 +245,7 @@ export function ApiTokensCard() {
                 <Button
                   type="submit"
                   loading={create.isPending}
-                  disabled={!name.trim() || budgetIds.length === 0}
+                  disabled={!name.trim() || workspaceIds.length === 0}
                 >
                   {t("account.apiTokens.submit")}
                 </Button>

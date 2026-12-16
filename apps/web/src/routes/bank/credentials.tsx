@@ -22,7 +22,7 @@ import { type FormEvent, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
-import { useBudgetId, useCurrentBudget } from "../budgets.tsx";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { bankCredentialsQuery, useBankCredentials } from "./queries.ts";
 
 const ENABLE_BANKING = "https://enablebanking.com";
@@ -42,9 +42,9 @@ class SaveError extends Error {
 /** Enable Banking application: setup wizard for owners, status for everyone else. */
 export function CredentialsSection() {
   const { t } = useTranslation();
-  const budgetId = useBudgetId();
-  const budget = useCurrentBudget();
-  const credentials = useBankCredentials(budgetId);
+  const workspaceId = useWorkspaceId();
+  const budget = useCurrentWorkspace();
+  const credentials = useBankCredentials(workspaceId);
 
   if (credentials.isPending) return <Loader size="sm" />;
   if (credentials.isError) return <Alert color="red">{t("bankCredentials.loadFailed")}</Alert>;
@@ -55,7 +55,7 @@ export function CredentialsSection() {
     <Stack gap="md">
       <Title order={3}>{t("bankCredentials.title")}</Title>
       {budget?.role === "owner" ? (
-        <OwnerView budgetId={budgetId} current={current} redirectUrl={redirectUrl} />
+        <OwnerView workspaceId={workspaceId} current={current} redirectUrl={redirectUrl} />
       ) : (
         <Text c="dimmed">
           {current ? t("bankCredentials.readOnlyDone") : t("bankCredentials.readOnlyMissing")}
@@ -66,11 +66,11 @@ export function CredentialsSection() {
 }
 
 function OwnerView({
-  budgetId,
+  workspaceId,
   current,
   redirectUrl,
 }: {
-  budgetId: string;
+  workspaceId: string;
   current: { applicationId: string; createdAt: string } | null;
   redirectUrl: string;
 }) {
@@ -79,12 +79,16 @@ function OwnerView({
   const [wizard, setWizard] = useState(false);
   if (current && !wizard) {
     return (
-      <ConfiguredCard budgetId={budgetId} current={current} onReplace={() => setWizard(true)} />
+      <ConfiguredCard
+        workspaceId={workspaceId}
+        current={current}
+        onReplace={() => setWizard(true)}
+      />
     );
   }
   return (
     <Wizard
-      budgetId={budgetId}
+      workspaceId={workspaceId}
       redirectUrl={redirectUrl}
       startStep={current ? 1 : 0}
       onCancel={current ? () => setWizard(false) : undefined}
@@ -95,11 +99,11 @@ function OwnerView({
 }
 
 function ConfiguredCard({
-  budgetId,
+  workspaceId,
   current,
   onReplace,
 }: {
-  budgetId: string;
+  workspaceId: string;
   current: { applicationId: string; createdAt: string };
   onReplace: () => void;
 }) {
@@ -110,13 +114,15 @@ function ConfiguredCard({
 
   const remove = useMutation({
     mutationFn: async () => {
-      const res = await api.budgets[":budgetId"].bank.credentials.$delete({ param: { budgetId } });
+      const res = await api.workspaces[":workspaceId"].bank.credentials.$delete({
+        param: { workspaceId },
+      });
       if (res.status === 409) throw new SaveError("has_connections");
       if (!res.ok) throw new SaveError("failed");
     },
     onSuccess: async () => {
       close();
-      await queryClient.invalidateQueries({ queryKey: bankCredentialsQuery(budgetId).queryKey });
+      await queryClient.invalidateQueries({ queryKey: bankCredentialsQuery(workspaceId).queryKey });
     },
   });
 
@@ -173,14 +179,14 @@ function ConfiguredCard({
 }
 
 function Wizard({
-  budgetId,
+  workspaceId,
   redirectUrl,
   startStep,
   onCancel,
   onSaving,
   onDone,
 }: {
-  budgetId: string;
+  workspaceId: string;
   redirectUrl: string;
   startStep: number;
   onCancel: (() => void) | undefined;
@@ -198,8 +204,8 @@ function Wizard({
 
   const save = useMutation({
     mutationFn: async () => {
-      const res = await api.budgets[":budgetId"].bank.credentials.$put({
-        param: { budgetId },
+      const res = await api.workspaces[":workspaceId"].bank.credentials.$put({
+        param: { workspaceId },
         json: { applicationId: applicationId.trim(), privateKeyPem: pem.trim() },
       });
       if (res.ok) return (await res.json()).warnings as Warning[];
@@ -213,7 +219,7 @@ function Wizard({
       setPem("");
       setFile(null);
       setActive(2);
-      await queryClient.invalidateQueries({ queryKey: bankCredentialsQuery(budgetId).queryKey });
+      await queryClient.invalidateQueries({ queryKey: bankCredentialsQuery(workspaceId).queryKey });
     },
   });
 
