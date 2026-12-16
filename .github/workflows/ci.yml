@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/frdnspnzr/budget-budget
+  IMAGE: ghcr.io/crittercorp-hq/budget-budget
 
 jobs:
   # Lint, typecheck, unit tests, web build and the end-to-end tests run side by side; the end-to-end test and the
