@@ -34,7 +34,7 @@ describe("YnabClient", () => {
     expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
   });
 
-  it("falls back to the old /workspaces paths", async () => {
+  it("falls back to the old /budgets paths", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
       String(input).endsWith("/plans")
         ? ok({ error: { id: "404" } }, 404)
@@ -43,7 +43,7 @@ describe("YnabClient", () => {
     expect((await client(fetch).listBudgets()).map((b) => b.name)).toEqual(["Old"]);
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
       "https://api.ynab.com/v1/plans",
-      "https://api.ynab.com/v1/workspaces",
+      "https://api.ynab.com/v1/budgets",
     ]);
   });
 

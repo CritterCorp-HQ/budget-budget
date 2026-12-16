@@ -25,7 +25,7 @@ async function world() {
   const token = async (budgetIds: string[], scope: "read" | "write" = "read") =>
     (
       await json<{ token: string }>(
-        await olga.post("/account/tokens", { name: "mcp", scope, budgetIds }),
+        await olga.post("/account/tokens", { name: "mcp", scope, workspaceIds: budgetIds }),
       )
     ).token;
 

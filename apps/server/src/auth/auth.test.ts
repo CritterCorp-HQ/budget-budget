@@ -92,7 +92,7 @@ describe("sign-up after the first user", () => {
 
     // The link tells what it is for, without logging in.
     const info = await json(await client().get(`/invitations/${token}`));
-    expect(info).toMatchObject({ budgetName: "Home", role: "viewer" });
+    expect(info).toMatchObject({ workspaceName: "Home", role: "viewer" });
 
     const guest = client();
     const res = await guest.post(`/invitations/${token}/sign-up`, {

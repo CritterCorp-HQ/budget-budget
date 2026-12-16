@@ -58,7 +58,7 @@ async function setup(ynab = fakeYnab()) {
 }
 
 interface ImportResponse {
-  budgetId: string | null;
+  workspaceId: string | null;
   report: ImportReport;
 }
 const importBody = (extra: object = {}) => ({
@@ -137,22 +137,26 @@ describe("POST /api/ynab/budgets", () => {
 describe("POST /api/ynab/import", () => {
   it("creates a new budget with everything, owned by the importing user", async () => {
     const { owner, ynab } = await setup();
-    const { budgetId, report } = await doImport(owner);
-    expect(budgetId).toBeTruthy();
+    const { workspaceId, report } = await doImport(owner);
+    expect(workspaceId).toBeTruthy();
 
     // Exactly one request for the full budget.
     expect(ynab.calls.filter((c) => c.url.endsWith(`/plans/${YNAB_BUDGET_ID}`))).toHaveLength(1);
     expect(ynab.calls).toHaveLength(1);
 
     const me = await json<{
-      budgets: { id: string; name: string; currency: string; role: string }[];
+      workspaces: { id: string; name: string; role: string }[];
     }>(await owner.get("/me"));
-    expect(me.budgets.find((b) => b.id === budgetId)).toEqual({
-      id: budgetId,
+    expect(me.workspaces.find((b) => b.id === workspaceId)).toEqual({
+      id: workspaceId,
       name: "Haushalt (YNAB)",
-      currency: "EUR",
       role: "owner",
     });
+    expect(await json(await owner.get(`/workspaces/${workspaceId}/budget-settings`))).toMatchObject(
+      {
+        currency: "EUR",
+      },
+    );
 
     expect(report.counts).toMatchObject({
       accounts: 7,
@@ -170,7 +174,7 @@ describe("POST /api/ynab/import", () => {
       targets: 7,
       assignments: 15,
     });
-    expect(await count("budgets")).toBe(1);
+    expect(await count("workspaces")).toBe(1);
     expect(await count("transactions")).toBe(27);
     expect(await count("transaction_splits")).toBe(4);
     expect(await count("scheduled_transactions")).toBe(9);
@@ -180,14 +184,14 @@ describe("POST /api/ynab/import", () => {
 
   it("takes the name from the request and falls back to YNAB's", async () => {
     const { owner } = await setup();
-    const { budgetId } = await doImport(owner, { name: "  Mein Haushalt " });
-    const budget = await json<{ name: string }>(await owner.get(`/budgets/${budgetId}`));
+    const { workspaceId } = await doImport(owner, { name: "  Mein Haushalt " });
+    const budget = await json<{ name: string }>(await owner.get(`/workspaces/${workspaceId}`));
     expect(budget.name).toBe("Mein Haushalt");
   });
 
   it("reproduces the account balances exactly", async () => {
     const { owner } = await setup();
-    const { budgetId, report } = await doImport(owner);
+    const { workspaceId, report } = await doImport(owner);
     const list = await json<{
       accounts: {
         name: string;
@@ -197,7 +201,7 @@ describe("POST /api/ynab/import", () => {
         paymentCategoryId: string | null;
       }[];
       totals: { onBudget: number; tracking: number };
-    }>(await owner.get(`/budgets/${budgetId}/accounts?includeClosed=true`));
+    }>(await owner.get(`/workspaces/${workspaceId}/accounts?includeClosed=true`));
     const balances = Object.fromEntries(list.accounts.map((a) => [a.name, a.balance]));
     expect(balances).toEqual({
       Girokonto: 804000,
@@ -248,7 +252,7 @@ describe("POST /api/ynab/import", () => {
 
   it("makes a working budget: the month summary shows what the report says", async () => {
     const { owner } = await setup();
-    const { budgetId, report } = await doImport(owner);
+    const { workspaceId, report } = await doImport(owner);
     const categories = await json<{
       groups: {
         name: string;
@@ -259,7 +263,7 @@ describe("POST /api/ynab/import", () => {
           paymentAccountId: string | null;
         }[];
       }[];
-    }>(await owner.get(`/budgets/${budgetId}/categories`));
+    }>(await owner.get(`/workspaces/${workspaceId}/categories`));
     const byName = Object.fromEntries(
       categories.groups.flatMap((g) => g.categories).map((c) => [c.name, c]),
     );
@@ -274,7 +278,7 @@ describe("POST /api/ynab/import", () => {
     const summary = await json<{
       categories: Record<string, { assigned: number; activity: number; available: number }>;
       readyToAssign: number;
-    }>(await owner.get(`/budgets/${budgetId}/months/2026-11`));
+    }>(await owner.get(`/workspaces/${workspaceId}/months/2026-11`));
     const available = (name: string) => summary.categories[byName[name]?.id ?? ""]?.available;
     expect(available("Miete")).toBe(90000);
     expect(available("Lebensmittel")).toBe(40000);
@@ -317,23 +321,23 @@ describe("POST /api/ynab/import", () => {
   it("previews with a dry run: same report, nothing kept", async () => {
     const { owner } = await setup();
     const preview = await doImport(owner, { dryRun: true });
-    expect(preview.budgetId).toBeNull();
-    expect(await count("budgets")).toBe(0);
+    expect(preview.workspaceId).toBeNull();
+    expect(await count("workspaces")).toBe(0);
     expect(await count("accounts")).toBe(0);
     expect(await count("transactions")).toBe(0);
-    expect(await count("budget_members")).toBe(0);
+    expect(await count("workspace_members")).toBe(0);
 
     const real = await doImport(owner);
     expect(real.report).toEqual(preview.report);
-    expect(await count("budgets")).toBe(1);
+    expect(await count("workspaces")).toBe(1);
   });
 
   it("can be repeated: every import is a new budget", async () => {
     const { owner } = await setup();
     const first = await doImport(owner);
     const second = await doImport(owner);
-    expect(first.budgetId).not.toBe(second.budgetId);
-    expect(await count("budgets")).toBe(2);
+    expect(first.workspaceId).not.toBe(second.workspaceId);
+    expect(await count("workspaces")).toBe(2);
     expect(await count("transactions")).toBe(54);
   });
 
@@ -379,7 +383,7 @@ describe("POST /api/ynab/import", () => {
     const res = await owner.post("/ynab/import", importBody({ token: "wrong-token-wrong-token" }));
     expect(res.status).toBe(400);
     expect(await json(res)).toEqual({ error: "invalid_token" });
-    expect(await count("budgets")).toBe(0);
+    expect(await count("workspaces")).toBe(0);
   });
 
   it("leaves nothing behind when the mapping fails", async () => {
@@ -393,7 +397,7 @@ describe("POST /api/ynab/import", () => {
     const res = await owner.post("/ynab/import", importBody());
     expect(res.status).toBe(422);
     expect(await json(res)).toMatchObject({ error: "import_failed", code: "split_mismatch" });
-    for (const table of ["budgets", "accounts", "categories", "transactions", "payees"]) {
+    for (const table of ["workspaces", "accounts", "categories", "transactions", "payees"]) {
       expect(await count(table), table).toBe(0);
     }
   });
@@ -414,7 +418,13 @@ describe("POST /api/ynab/import", () => {
         "drop trigger fail_payee on payees; drop function fail_on_payee()",
       );
     }
-    for (const table of ["budgets", "accounts", "categories", "transactions", "budget_members"]) {
+    for (const table of [
+      "workspaces",
+      "accounts",
+      "categories",
+      "transactions",
+      "workspace_members",
+    ]) {
       expect(await count(table), table).toBe(0);
     }
   });
@@ -430,7 +440,7 @@ describe("POST /api/ynab/import", () => {
     const res = await owner.post("/ynab/import", importBody());
     expect(res.status).toBe(422);
     expect(await json(res)).toMatchObject({ code: "balance_mismatch" });
-    expect(await count("budgets")).toBe(0);
+    expect(await count("workspaces")).toBe(0);
   });
 
   it("refuses amounts that don't convert exactly", async () => {

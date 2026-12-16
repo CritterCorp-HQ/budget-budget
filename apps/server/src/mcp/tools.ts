@@ -53,7 +53,7 @@ async function get<T = unknown>(api: ApiCall, path: string): Promise<T> {
 }
 
 async function currencyOf(api: ApiCall, id: string) {
-  return (await get<{ currency: string }>(api, `/workspaces/${id}`)).currency;
+  return (await get<{ currency: string }>(api, `/workspaces/${id}/budget-settings`)).currency;
 }
 
 const qs = (params: Record<string, string | number | boolean | string[] | undefined>) => {
@@ -85,7 +85,14 @@ export const tools: ToolDefinition[] = [
     description:
       "Lists the budgets this token can access, with id, name, currency and the user's role. Call this first: every other tool needs a budget id.",
     input: {},
-    run: async (_input, api) => ({ budgets: await get(api, "/workspaces") }),
+    run: async (_input, api) => ({
+      budgets: await Promise.all(
+        (await get<{ id: string }[]>(api, "/workspaces")).map(async (workspace) => ({
+          ...workspace,
+          currency: await currencyOf(api, workspace.id),
+        })),
+      ),
+    }),
   },
   {
     name: "list_accounts",

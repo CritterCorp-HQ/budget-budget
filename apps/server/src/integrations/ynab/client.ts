@@ -58,7 +58,7 @@ export interface YnabClientOptions {
  * the `Authorization` header of the requests made here; it is not stored or logged.
  *
  * YNAB is renaming "budgets" to "plans": the spec now documents `/plans`. That is asked for first
- * and a 404 falls back to the old `/workspaces` path (so the happy path is one request).
+ * and a 404 falls back to the old `/budgets` path (so the happy path is one request).
  */
 export class YnabClient {
   readonly #token: string;

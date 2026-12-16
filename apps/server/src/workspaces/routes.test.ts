@@ -41,10 +41,14 @@ async function world() {
 describe("creating workspaces", () => {
   it("makes the creator owner and creates the income category in one go", async () => {
     const { owner } = await world();
-    const res = await owner.post("/workspaces", { name: "Trip", currency: "chf" });
+    const res = await owner.post("/workspaces", { name: "Trip" });
     expect(res.status).toBe(201);
     const created = await json<{ id: string }>(res);
-    expect(created).toMatchObject({ name: "Trip", currency: "CHF", role: "owner" });
+    expect(created).toMatchObject({ name: "Trip", role: "owner" });
+    expect(await json(await owner.get(`/workspaces/${created.id}/budget-settings`))).toEqual({
+      currency: "EUR",
+      method: "zero_based_envelope",
+    });
 
     const rows = await database.db
       .select()
@@ -54,14 +58,12 @@ describe("creating workspaces", () => {
     expect(rows[0]).toMatchObject({ kind: "income", groupId: null, name: "Ready to Assign" });
   });
 
-  it("defaults to EUR and validates the input", async () => {
+  it("trims the name and validates the input", async () => {
     const { owner } = await world();
     expect(await json(await owner.post("/workspaces", { name: "  Fun  " }))).toMatchObject({
       name: "Fun",
-      currency: "EUR",
     });
     expect((await owner.post("/workspaces", { name: "" })).status).toBe(400);
-    expect((await owner.post("/workspaces", { name: "X", currency: "EURO" })).status).toBe(400);
   });
 
   it("lists only my workspaces, with my role", async () => {

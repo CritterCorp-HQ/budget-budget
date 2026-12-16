@@ -211,7 +211,7 @@ export function createApi({
           .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
           .where(eq(workspaceMembers.userId, user.id))
           .orderBy(workspaces.createdAt);
-        return c.json({ user, workspaces: memberships });
+        return c.json({ user, workspaces: memberships, singlePerson });
       })
       // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
       // better-auth (`/api/auth/two-factor/*`, ADR 0021).
