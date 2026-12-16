@@ -2,7 +2,7 @@
 
 Source of truth: [`apps/server/src/db/schema.ts`](../../apps/server/src/db/schema.ts). This page
 explains the why. In code, database and API a budget is a **workspace** (the platform's data
-boundary, [platform.md](../platform.md), [ADR 0100](../adr/0100-budget-budget-follows-the-app-template.md));
+boundary, [platform.md](../platform.md), [ADR 0100](../adr/0100-budget-budget-follows-the-template.md));
 the interface and this page say "budget". Users, sessions, roles and invitations are described in
 [platform.md](../platform.md).
 

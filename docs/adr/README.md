@@ -44,4 +44,4 @@ to it.
 | [0030](0030-offline-entry-and-pwa.md)                     | Offline entry and PWA: IndexedDB queue, idempotent create by id       | Proposed |
 | [0031](0031-investment-return-model.md)                   | Investment accounts: effective return, contribution vs. gain, booking | Accepted |
 | [0032](0032-pending-bank-transactions.md)                 | Pending bank transactions: imported, reconciled with the booking      | Accepted |
-| [0100](0100-budget-budget-follows-the-app-template.md)    | Budget Budget follows the app template; a budget is a workspace       | Accepted |
+| [0100](0100-budget-budget-follows-the-template.md)        | Budget Budget follows the app template; a budget is a workspace       | Accepted |
