@@ -283,6 +283,8 @@ export const en: Translation = {
     },
   },
   auth: {
+    setupToken: "Setup token",
+    setupTokenHint: "Find the token in the server log (docker compose logs app) or in SETUP_TOKEN.",
     setupTitle: "Welcome to Budget Budget",
     setupIntro:
       "Create the first account. It becomes the owner of this installation and can invite more people later. After that, sign-up is closed.",
@@ -308,6 +310,7 @@ export const en: Translation = {
       passwordTooShort: "The password is too short (at least 12 characters).",
       passwordCompromised:
         "This password appears in known data breaches. Please choose a different one.",
+      invalidSetupToken: "Invalid setup token.",
       signupClosed: "Sign-up is closed. You need an invitation.",
       generic: "That didn't work. Please try again.",
       invalidCode: "That code is not correct.",
@@ -1269,7 +1272,8 @@ export const en: Translation = {
       "An invitation is a link that can be used once and is valid for {{days}} days. It also lets someone without an account sign up.",
     inviteRole: "Role",
     inviteEmail: "Email (optional)",
-    inviteEmailHint: "If set, the link only works for this address.",
+    inviteEmailHint:
+      "Only this address can accept the invitation. We do not verify who owns the address.",
     createInvite: "Create invitation link",
     linkReady: "Invitation link for {{role}} \u2013 shown only now:",
     copy: "Copy",

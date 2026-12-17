@@ -102,6 +102,8 @@ export function authErrorMessage(
       return t("auth.errors.passwordTooShort");
     case "PASSWORD_COMPROMISED":
       return t("auth.errors.passwordCompromised");
+    case "INVALID_SETUP_TOKEN":
+      return t("auth.errors.invalidSetupToken");
     case "SIGNUP_CLOSED":
       return t("auth.errors.signupClosed");
     case "INVALID_CODE":
@@ -136,7 +138,12 @@ export async function refreshSession() {
   ]);
 }
 
-export async function signUp(input: { name: string; email: string; password: string }) {
+export async function signUp(input: {
+  setupToken: string;
+  name: string;
+  email: string;
+  password: string;
+}) {
   await authCall("sign-up/email", input);
   await refreshSession();
 }
