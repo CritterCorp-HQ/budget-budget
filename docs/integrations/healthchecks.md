@@ -32,12 +32,12 @@ that a ping URL is set (`healthcheckConfigured`). It is not logged or put into e
 
 ## What gets reported
 
-| Event                               | Ping                  | Body                                                                                  |
-| ----------------------------------- | --------------------- | ------------------------------------------------------------------------------------- |
-| Run starts                          | `/start?rid=<run id>` | —                                                                                     |
-| Run succeeded                       | `?rid=<run id>`       | summary: accounts, new transactions, balance differences                              |
-| Run failed                          | `/fail?rid=<run id>`  | error; for expired consent: "Bank access expired — renew it in Budget Budget: <link>" |
-| Run skipped because consent expired | `/fail?rid=<run id>`  | same as above, so you're alerted even though nothing ran                              |
+| Event                               | Ping                  | Body                                                                                            |
+| ----------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------- |
+| Run starts                          | `/start?rid=<run id>` | —                                                                                               |
+| Run succeeded                       | `?rid=<run id>`       | counts of accounts, new transactions and matches (no account names)                             |
+| Run failed                          | `/fail?rid=<run id>`  | Generic failure; for expired consent: "Bank access expired — renew it in Budget Budget: <link>" |
+| Run skipped because consent expired | `/fail?rid=<run id>`  | same as above, so you're alerted even though nothing ran                                        |
 
 `rid` lets Healthchecks pair start and finish to measure run time. Bodies are truncated to the
 last 100 kB (Healthchecks' default limit).

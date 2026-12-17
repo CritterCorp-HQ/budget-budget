@@ -28,17 +28,6 @@ function isRsaPrivateKey(pem: string) {
   }
 }
 
-/** Message from an Enable Banking error body (`{ message, error, … }`), if there is one. */
-function apiMessage(error: EnableBankingError) {
-  const body = error.body;
-  if (body && typeof body === "object") {
-    const { message, error: code } = body as { message?: unknown; error?: unknown };
-    if (typeof message === "string") return message;
-    if (typeof code === "string") return code;
-  }
-  return error.message;
-}
-
 export function bankCredentialsRoutes({
   db,
   appUrl,
@@ -97,13 +86,11 @@ export function bankCredentialsRoutes({
             { fetch },
           ).getApplication();
         } catch (error) {
+          console.warn("Bank credential check failed", error);
           if (error instanceof EnableBankingError && error.status < 500) {
-            return c.json(
-              { error: "credentials_rejected" as const, message: apiMessage(error) },
-              422,
-            );
+            return c.json({ error: "credentials_rejected" as const }, 422);
           }
-          return c.json({ error: "provider_unreachable" as const, message: String(error) }, 502);
+          return c.json({ error: "provider_unreachable" as const }, 502);
         }
 
         const privateKeySealed = secrets.seal(privateKeyPem);

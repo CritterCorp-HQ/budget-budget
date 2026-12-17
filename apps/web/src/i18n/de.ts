@@ -663,7 +663,7 @@ export const de = {
       ynab_unavailable: "YNAB ist nicht erreichbar oder antwortet unerwartet.",
       invalid_request: "Die Eingabe ist ungültig.",
       payload_too_large: "Die Anfrage ist zu groß.",
-      import_failed: "Der Import wurde abgebrochen, es wurde nichts angelegt: {{message}}",
+      import_failed: "Der Import wurde abgebrochen, es wurde nichts angelegt.",
       generic: "Das hat nicht geklappt.",
     },
   },
@@ -1343,7 +1343,7 @@ export const de = {
     },
     errors: {
       invalidKey: "Das ist kein gültiger privater RSA-Schlüssel im PEM-Format.",
-      rejected: "Enable Banking hat die Zugangsdaten abgelehnt: {{message}}",
+      rejected: "Enable Banking hat die Zugangsdaten abgelehnt.",
       unreachable: "Enable Banking ist gerade nicht erreichbar. Bitte später erneut versuchen.",
     },
     warnings: {

@@ -660,7 +660,7 @@ export const en: Translation = {
       ynab_unavailable: "YNAB is unreachable or answered unexpectedly.",
       invalid_request: "The input is invalid.",
       payload_too_large: "The request is too large.",
-      import_failed: "The import was aborted, nothing was created: {{message}}",
+      import_failed: "The import was aborted, nothing was created.",
       generic: "That didn't work.",
     },
   },
@@ -1335,7 +1335,7 @@ export const en: Translation = {
     },
     errors: {
       invalidKey: "That isn't a valid RSA private key in PEM format.",
-      rejected: "Enable Banking rejected the credentials: {{message}}",
+      rejected: "Enable Banking rejected the credentials.",
       unreachable: "Enable Banking isn't reachable right now. Please try again later.",
     },
     warnings: {

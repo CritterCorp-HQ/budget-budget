@@ -102,21 +102,12 @@ function effectiveStatus(status: string, validUntil: Date | null, now: Date) {
   return status === "active" && validUntil && validUntil <= now ? "expired" : status;
 }
 
-function apiMessage(error: EnableBankingError) {
-  const body = error.body;
-  if (body && typeof body === "object") {
-    const { message, error: code } = body as { message?: unknown; error?: unknown };
-    if (typeof message === "string") return message;
-    if (typeof code === "string") return code;
-  }
-  return error.message;
+function providerError(error: unknown) {
+  console.warn("Bank provider request failed", error);
+  return error instanceof EnableBankingError
+    ? { error: "provider_error" as const }
+    : { error: "provider_unreachable" as const };
 }
-
-const providerError = (error: unknown) =>
-  error instanceof EnableBankingError
-    ? { error: "provider_error" as const, message: apiMessage(error) }
-    : { error: "provider_unreachable" as const, message: String(error) };
-
 export function bankConnectionRoutes({
   db,
   appUrl,
@@ -555,7 +546,7 @@ export function bankConnectionRoutes({
         const result = await testPing(
           pinger,
           randomUUID(),
-          `Test ping from Budget Budget (${connection.aspspName}). Pings reach Healthchecks.`,
+          `Test ping from Budget Budget. Pings reach Healthchecks.`,
           healthchecks,
         );
         return c.json({ result });

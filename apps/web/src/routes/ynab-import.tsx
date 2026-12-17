@@ -42,18 +42,18 @@ const YNAB_DEVELOPER_SETTINGS = "https://app.ynab.com/settings/developer";
 class ImportError extends Error {
   readonly code: string;
 
-  constructor(code: string, message: string) {
-    super(message);
+  constructor(code: string) {
+    super(code);
     this.code = code;
   }
 }
 
 async function readError(res: Response): Promise<ImportError> {
   try {
-    const body = (await res.json()) as { error?: string; message?: string };
-    return new ImportError(body.error ?? "generic", body.message ?? "");
+    const body = (await res.json()) as { error?: string };
+    return new ImportError(body.error ?? "generic");
   } catch {
-    return new ImportError("generic", "");
+    return new ImportError("generic");
   }
 }
 
@@ -93,7 +93,6 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
     if (!(error instanceof ImportError)) return t("ynab.errors.generic");
     return t(`ynab.errors.${error.code}` as "ynab.errors.generic", {
       defaultValue: t("ynab.errors.generic"),
-      message: error.message,
     });
   };
 
@@ -114,7 +113,7 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
 
   const runImport = useMutation({
     mutationFn: async (dryRun: boolean) => {
-      if (!ynabBudgetId) throw new ImportError("generic", "");
+      if (!ynabBudgetId) throw new ImportError("generic");
       const res = await api.ynab.import.$post({
         json: {
           token: token.trim(),

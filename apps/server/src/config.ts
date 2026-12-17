@@ -7,7 +7,7 @@ const schema = z.object({
   DATABASE_URL: z.url(),
   APP_SECRET: z.string().min(32, "APP_SECRET must be at least 32 characters"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
-  /** Shown in the UI and /api/health; set by the image build (branch@commit or release tag). */
+  /** Shown in the admin UI; set by the image build (branch@commit or release tag). */
   APP_VERSION: z.string().default("dev"),
   /** Internal URL of the updater sidecar; enables updates from the admin page. */
   UPDATER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),

@@ -48,7 +48,7 @@ wait_for() { # wait_for <description> <command>
 
 docker tag budget-budget:e2e-v1 budget-budget:e2e
 docker compose up --detach --wait
-api GET /health | grep -q '"version":"e2e-v1"'
+api GET /health | jq -e '. == {status:"ok"}' > /dev/null
 echo "✓ v1 is running"
 # A failing scheduler doesn't stop the app (main.ts), so check that it really started.
 wait_for "bank sync scheduler started (pg-boss)" \
@@ -77,6 +77,7 @@ auth_post sign-out '{}' > /dev/null
   -d '{"email":"owner@example.com","password":"wrong-password-1"}' \
   localhost:3000/api/auth/sign-in/email)" = 401 ]
 auth_post sign-in/email '{"email":"owner@example.com","password":"e2e-password-1"}' > /dev/null
+api GET /admin/system | jq -e '.version == "e2e-v1"' > /dev/null
 api GET /me | jq -e '.user.instanceRole == "owner"' > /dev/null
 echo "✓ sign-in works after signing out, a wrong password is refused"
 
@@ -89,7 +90,7 @@ api POST /admin/system/check |
 echo "✓ updater sees v2"
 
 api POST /admin/system/update > /dev/null
-wait_for "app runs v2" "curl -fsS localhost:3000/api/health | grep -q '\"version\":\"e2e-v2\"'"
+wait_for "app runs v2" "curl -fsS -b '$jar' localhost:3000/api/admin/system | jq -e '.version == \"e2e-v2\"'"
 wait_for "update recorded as successful" \
   "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.lastUpdate.ok == true and .updater.status.state == \"idle\"'"
 
@@ -114,7 +115,7 @@ api_json /admin/system/channel '{"channel":"dev"}' |
 echo "✓ dev channel offers v3"
 
 api POST /admin/system/update > /dev/null
-wait_for "app runs v3" "curl -fsS localhost:3000/api/health | grep -q '\"version\":\"e2e-v3\"'"
+wait_for "app runs v3" "curl -fsS -b '$jar' localhost:3000/api/admin/system | jq -e '.version == \"e2e-v3\"'"
 # The tag that pins this build: sha-<commit>, or the version for a release build.
 pinned="$(jq -r .imageTag "$repo/release-info.json")"
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
@@ -126,7 +127,7 @@ wait_for "updater replaced itself with v3 and remembers the channel" \
 
 # A plain `docker compose up -d` keeps the pinned version.
 docker compose up --detach --wait
-api GET /health | grep -q '"version":"e2e-v3"'
+api GET /admin/system | jq -e '.version == "e2e-v3"' > /dev/null
 echo "✓ docker compose up keeps v3"
 
 # No update without a valid migration path: a build whose applied migration was edited.
@@ -143,7 +144,7 @@ echo "✓ updater sees the broken migration path"
 api POST /admin/system/update > /dev/null
 wait_for "update refused" \
   "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.state == \"failed\" and (.updater.status.lastError | test(\"no valid migration path\"))'"
-api GET /health | grep -q '"version":"e2e-v3"'
+api GET /admin/system | jq -e '.version == "e2e-v3"' > /dev/null
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
 echo "✓ blocked update changed nothing"
 
@@ -170,7 +171,7 @@ echo "$status" | jq -e '.state == "idle" and .available == null and .current.ver
   { echo "✗ unexpected updater status: $status" >&2; exit 1; }
 # The refused image no longer sits under the channel tag, so `docker compose` can't start it.
 [ "$(docker image inspect -f '{{.Id}}' budget-budget:edge)" = "$v3" ]
-api GET /health | grep -q '"version":"e2e-v3"'
+api GET /admin/system | jq -e '.version == "e2e-v3"' > /dev/null
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
 echo "✓ refused update changed nothing"
 
