@@ -79,6 +79,9 @@ export function createAuth(options: AuthOptions) {
       headers: Headers,
     ) {
       return options.db.transaction(async (db) => {
+        // Same hooks, password rules, hasher and breach check. Two-factor registers
+        // stateless handlers. The limiter store is module-wide and its HTTP middleware
+        // does not run on direct API calls, just as before.
         const scoped = buildAuth({ ...options, db }, token);
         const result = await scoped.api.signUpEmail({ body, headers, returnHeaders: true });
         const accepted = await acceptInvitation(db, result.response.user, token);
@@ -99,6 +102,8 @@ function buildAuth(
 ) {
   return betterAuth({
     baseURL,
+    // The main instance already emits configuration warnings at startup.
+    ...(invitation && { logger: { level: "error" as const } }),
     basePath: "/api/auth",
     secret,
     rateLimit: { enabled: rateLimit?.enabled ?? true },

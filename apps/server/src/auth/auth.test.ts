@@ -95,6 +95,38 @@ describe("sign-up after the first user", () => {
     expect(n).toBe(1);
   });
 
+  it("rolls back the new account when the invitation update loses the race", async () => {
+    const client = setup();
+    const owner = client();
+    await owner.signUp("owner@example.com");
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const invite = await json<{ url: string }>(
+      await owner.post(`/workspaces/${workspace.id}/invitations`, { role: "viewer" }),
+    );
+    const token = invite.url.split("/").pop();
+    // PGlite serializes transactions. Simulate the zero-row UPDATE a losing
+    // PostgreSQL transaction sees after waiting for the winner's row lock.
+    await database.client.exec(`
+      CREATE FUNCTION skip_claim() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN RETURN NULL; END $$;
+      CREATE TRIGGER skip_claim BEFORE UPDATE ON invitations
+        FOR EACH ROW EXECUTE FUNCTION skip_claim();
+    `);
+    try {
+      const result = await client().post(`/invitations/${token}/sign-up`, {
+        name: "Guest",
+        email: "guest@example.com",
+        password: "correct horse battery",
+      });
+      expect(result.status).toBe(409);
+      expect(await database.db.select().from(users)).toHaveLength(1);
+    } finally {
+      await database.client.exec(
+        "DROP TRIGGER skip_claim ON invitations; DROP FUNCTION skip_claim();",
+      );
+    }
+  });
+
   it("creates only one account for simultaneous sign-ups with one invitation", async () => {
     const client = setup();
     const owner = client();
