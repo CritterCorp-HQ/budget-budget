@@ -1,7 +1,7 @@
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContainerInfo, DockerOps } from "./docker.ts";
 import type { AppliedMigration, Migration } from "./migrations.ts";
 import type { ReleaseInfo } from "./types.ts";
@@ -657,4 +657,26 @@ describe("Updater signature verification", () => {
   it("explains a refusal", () => {
     expect(new SignatureError("x").message).toMatch(/Nothing was run from it/);
   });
+});
+
+it("restricts existing backup permissions on startup", async () => {
+  const dir = join(options.dataDir, "backups");
+  const file = join(dir, "old.sql.gz");
+  await mkdir(dir, { recursive: true });
+  await writeFile(file, "dump");
+  await chmod(file, 0o644);
+  for (const path of [options.dataDir, dir]) await chmod(path, 0o755);
+  await new Updater(docker, options).restore();
+  for (const path of [options.dataDir, dir]) expect((await stat(path)).mode & 0o777).toBe(0o700);
+  expect((await stat(file)).mode & 0o777).toBe(0o600);
+});
+
+it("warns and starts when backup permissions cannot be repaired", async ({ onTestFinished }) => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  onTestFinished(() => {
+    warn.mockRestore();
+  });
+  await writeFile(join(options.dataDir, "backups"), "not a directory");
+  await new Updater(docker, options).restore();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("Could not secure backup permissions"));
 });

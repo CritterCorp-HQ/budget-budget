@@ -103,8 +103,23 @@ wait_for "updater is back and remembers the update" \
 api GET /me | jq -e '.user.email == "owner@example.com"' > /dev/null
 echo "✓ session and account survived the update"
 
-ls data/backups/*.sql.gz > /dev/null
-gunzip -c data/backups/*.sql.gz | grep -q "PostgreSQL database dump"
+# Read through the root updater, since the CI runner cannot traverse /data.
+docker compose exec -T updater sh -ec '
+  test "$(stat -c %a /data)" = 700
+  test "$(stat -c %a /data/backups)" = 700
+  test "$(stat -c %a /data/backups/*.sql.gz)" = 600
+  gunzip -c /data/backups/*.sql.gz
+' | docker compose exec -T db sh -ec '
+  createdb -U budget restore_test
+  psql -v ON_ERROR_STOP=1 -q -U budget -d restore_test
+  test "$(psql -At -U budget -d restore_test -c "select count(*) from users")" = 1
+  test "$(psql -At -U budget -d restore_test -c "select count(*) from sessions")" = 0
+  test "$(psql -At -U budget -d restore_test -c "select count(*) from verifications")" = 0
+  if psql -At -U budget -d restore_test -c "\dt public.*" | grep -q "|known_devices|"; then
+    test "$(psql -At -U budget -d restore_test -c "select count(*) from known_devices")" = 0
+  fi
+  dropdb -U budget restore_test
+'
 echo "✓ database backup written"
 
 # Update channels: the dev channel follows the moving tag :edge and pins the exact build.
