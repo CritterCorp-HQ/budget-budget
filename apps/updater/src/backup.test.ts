@@ -31,5 +31,6 @@ it("creates private dumps without transient authentication data", async ({ onTes
     "budget",
     "--exclude-table-data=public.sessions",
     "--exclude-table-data=public.verifications",
+    "--exclude-table-data=public.known_devices",
   ]);
 });

@@ -358,8 +358,10 @@ limit and the bank sees the proxy's address.
 ## Backups
 
 The updater and `update.sh` back up PostgreSQL before updates. At startup the updater sets
-`data/` and `data/backups/` to `0700` and existing SQL archives to `0600`. Compose runs it as
-root. Only the operator should own these paths. The app does not need access.
+`data/` and `data/backups/` to `0700` and existing SQL archives to `0600`. If permission repair
+fails, the updater logs a warning and continues. Correct the ownership and modes manually
+in that case. Compose runs the updater as root.
+Only the operator should own these paths. The app does not need access.
 
 For scheduled backups run this in Bash as the same operator after the updater has started.
 Use a separate directory so update retention never deletes scheduled backups.
@@ -371,11 +373,11 @@ mkdir -p data/scheduled
 chmod 700 data/scheduled
 set -C
 docker compose exec -T db pg_dump -U budget -d budget \
-  --exclude-table-data=public.sessions --exclude-table-data=public.verifications |
+  --exclude-table-data=public.sessions --exclude-table-data=public.verifications --exclude-table-data=public.known_devices |
   gzip > "data/scheduled/budget-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
 ```
 
-Dumps keep the schema and API token hashes but omit sessions and pending verifications.
+Dumps keep the schema and API token hashes but omit sessions, known devices and pending verifications.
 After [restoring](#rolling-back), everyone must sign in again and restart pending verification
 flows. A normal update preserves logins. Older dumps can still contain live tokens even after
 the permission repair. Replace them with fresh backups and retire old copies when safe.

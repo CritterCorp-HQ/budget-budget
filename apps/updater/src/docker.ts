@@ -195,6 +195,7 @@ export class DockerCli implements DockerOps {
         database,
         "--exclude-table-data=public.sessions",
         "--exclude-table-data=public.verifications",
+        "--exclude-table-data=public.known_devices",
       ],
       { stdout: gzip },
     );

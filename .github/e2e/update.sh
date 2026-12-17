@@ -115,6 +115,9 @@ docker compose exec -T updater sh -ec '
   test "$(psql -At -U budget -d restore_test -c "select count(*) from users")" = 1
   test "$(psql -At -U budget -d restore_test -c "select count(*) from sessions")" = 0
   test "$(psql -At -U budget -d restore_test -c "select count(*) from verifications")" = 0
+  if psql -At -U budget -d restore_test -c "\dt public.*" | grep -q "|known_devices|"; then
+    test "$(psql -At -U budget -d restore_test -c "select count(*) from known_devices")" = 0
+  fi
   dropdb -U budget restore_test
 '
 echo "✓ database backup written"

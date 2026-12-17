@@ -84,7 +84,7 @@ if [ -n "$(docker compose ps --status running -q db)" ]; then
     docker compose exec -T db sh -ec '
       set -o pipefail
       pg_dump -U budget -d budget \
-        --exclude-table-data=public.sessions --exclude-table-data=public.verifications | gzip
+        --exclude-table-data=public.sessions --exclude-table-data=public.verifications --exclude-table-data=public.known_devices | gzip
     ' > "$backup"
   )
   # Keep only the newest $KEEP_BACKUPS backups.
