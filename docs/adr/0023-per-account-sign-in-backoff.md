@@ -1,6 +1,6 @@
 # 0023 — Per-account backoff for wrong passwords
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0034](0034-known-device-backoff.md)
 - **Date:** 2026-11-18 (verified against better-auth 1.7.22)
 
 ## Context

@@ -10,7 +10,7 @@
  */
 import { sql } from "drizzle-orm";
 import { type Database, executedRows } from "../db/client.ts";
-import { signInAttempts } from "../db/schema.ts";
+import { knownDevices, signInAttempts, users } from "../db/schema.ts";
 
 export const FREE_ATTEMPTS = 5;
 export const BASE_DELAY_SECONDS = 30;
@@ -72,4 +72,17 @@ export async function clearSignInAttempts(db: Database, email: string): Promise<
     returning 1
   `);
   return executedRows(cleared).length > 0;
+}
+
+/** Operator recovery also resets a device throttled by a copied cookie. */
+export async function clearAllSignInAttempts(db: Database, email: string) {
+  return db.transaction(async (tx) => {
+    const account = await clearSignInAttempts(tx, email);
+    const devices = await tx.execute(sql`
+      update ${knownDevices} set failures = 0, locked_until = null
+      where user_id = (select id from ${users} where email = ${normalizeEmail(email)})
+        and failures > 0 returning 1
+    `);
+    return account || executedRows(devices).length > 0;
+  });
 }

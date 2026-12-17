@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { users } from "../db/schema.ts";
+import { knownDevices, users } from "../db/schema.ts";
 import { createTestApp, createTestDatabase } from "../test/harness.ts";
 import { clearSignInAttempts } from "./sign-in-lockout.ts";
 
@@ -220,6 +220,22 @@ describe("sign-in lockout per account", () => {
   const wrong = (email: string, ip: string) =>
     setup()({ peer: ip }).post("/auth/sign-in/email", { email, password: "wrong password here" });
 
+  it("keeps a familiar browser usable without reopening distributed guesses", async () => {
+    const email = "owner@example.com";
+    await setup()().signUp(email);
+    const browser = setup()();
+    expect((await browser.signIn(email)).status).toBe(200);
+    await browser.post("/auth/sign-out", {});
+    for (let i = 1; i <= 5; i++) expect((await wrong(email, `192.0.2.${i}`)).status).toBe(401);
+    expect((await browser.signIn(email)).status).toBe(200);
+    expect((await wrong(email, "192.0.2.99")).status).toBe(429);
+    for (let i = 0; i < 5; i++)
+      expect(
+        (await browser.post("/auth/sign-in/email", { email, password: "incorrect" })).status,
+      ).toBe(401);
+    expect((await browser.signIn(email)).status).toBe(429);
+  });
+
   it("blocks an account after repeated wrong passwords, whatever the IP", async () => {
     await setup()().signUp("owner@example.com");
     for (let i = 1; i <= 5; i++)
@@ -356,6 +372,7 @@ describe("password rules and change", () => {
     expect((await laptop.signIn("owner@example.com")).status).toBe(200);
 
     expect((await changePassword(laptop)).status).toBe(200);
+    expect(await database.db.select().from(knownDevices)).toHaveLength(0);
 
     expect((await laptop.get("/me")).status).toBe(200);
     expect((await phone.get("/me")).status).toBe(401);

@@ -146,6 +146,23 @@ export const twoFactors = pgTable(
   (t) => [index().on(t.userId)],
 );
 
+// Session id identifies the issuing login for remote revocation. Recognition survives logout.
+export const knownDevices = pgTable(
+  "known_devices",
+  {
+    tokenHash: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    failures: integer().notNull().default(0),
+    lockedUntil: timestamp({ withTimezone: true }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.userId)],
+);
+
 /**
  * Wrong-password counter per account (ADR 0023), keyed by the lower-cased sign-in email — also
  * for emails without an account, so unknown and known emails behave the same. Not a foreign key

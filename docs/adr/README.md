@@ -33,7 +33,7 @@ to it.
 | [0020](0020-debt-categories.md)                           | Debt categories: a category linked to a loan account                  | Accepted |
 | [0021](0021-two-factor-authentication-with-totp.md)       | Two-factor authentication with TOTP (optional, per user)              | Accepted |
 | [0022](0022-password-rules-and-breach-check.md)           | Password rules: 12 characters, breached passwords rejected            | Accepted |
-| [0023](0023-per-account-sign-in-backoff.md)               | Per-account backoff for wrong passwords                               | Accepted |
+| [0023](0023-per-account-sign-in-backoff.md)               | Per-account backoff for wrong passwords                               | See 0034 |
 | [0024](0024-sessions-and-user-management.md)              | Sessions, disabling and deleting users, one instance owner            | Accepted |
 | [0025](0025-signed-images-and-verified-updates.md)        | Signed images, verified by the updater; pinned build inputs           | Accepted |
 | [0026](0026-csrf-protection-by-origin.md)                 | CSRF protection: state-changing requests only from the app origin     | Accepted |
@@ -44,4 +44,5 @@ to it.
 | [0030](0030-offline-entry-and-pwa.md)                     | Offline entry and PWA: IndexedDB queue, idempotent create by id       | Proposed |
 | [0031](0031-investment-return-model.md)                   | Investment accounts: effective return, contribution vs. gain, booking | Accepted |
 | [0032](0032-pending-bank-transactions.md)                 | Pending bank transactions: imported, reconciled with the booking      | Accepted |
+| [0034](0034-known-device-backoff.md)                      | Independent password backoff for known devices                        | Accepted |
 | [0100](0100-budget-budget-follows-the-template.md)        | Budget Budget follows the app template; a budget is a workspace       | Accepted |

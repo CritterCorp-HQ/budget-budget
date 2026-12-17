@@ -100,10 +100,12 @@ enforced. Operators should know:
 
 ### Wrong-password lockout
 
-Besides the per-IP limit, wrong passwords are counted **per account** ([ADR 0023](../adr/0023-per-account-sign-in-backoff.md)):
+Besides the per-IP limit, wrong passwords are counted **per account** ([ADR 0034](../adr/0034-known-device-backoff.md)):
 from the fifth attempt the account is blocked for 30 s, doubling up to 15 min, regardless of the
-source IP (unknown emails behave the same). A successful sign-in resets the counter. To clear a
-lock early:
+source IP (unknown emails behave the same). After a full sign-in, that browser uses a separate
+counter for 90 days, even after logout. A correct password resets only the counter used.
+A new browser can still be locked out by guesses from elsewhere. To reset the account
+and all its device counters:
 
 ```sh
 docker compose exec app node src/auth/clear-sign-in-lock-cli.ts person@example.com
