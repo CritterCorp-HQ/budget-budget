@@ -182,11 +182,20 @@ export class DockerCli implements DockerOps {
 
   async dumpDatabase(service: string, user: string, database: string, file: string) {
     const gzip = createGzip();
-    const written = pipeline(gzip, createWriteStream(file, { flags: "wx" }));
+    const written = pipeline(gzip, createWriteStream(file, { flags: "wx", mode: 0o600 }));
     const args = [...(await this.#composeBase()), "exec", "-T", service];
     const result = await this.#exec(
       "docker",
-      [...args, "pg_dump", "--username", user, "--dbname", database],
+      [
+        ...args,
+        "pg_dump",
+        "--username",
+        user,
+        "--dbname",
+        database,
+        "--exclude-table-data=public.sessions",
+        "--exclude-table-data=public.verifications",
+      ],
       { stdout: gzip },
     );
     if (!gzip.writableEnded) gzip.end();

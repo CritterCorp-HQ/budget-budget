@@ -92,7 +92,7 @@ enforced. Operators should know:
 
 - The TOTP secrets and backup codes are encrypted with a key derived from `APP_SECRET`. If
   `APP_SECRET` changes, users with 2FA can't pass the second step until you disable it for them
-  (below). Keep `APP_SECRET` with the backups.
+  (below). Store `APP_SECRET` [separately from backups](#backups).
 - Brute-force protection relies on better-auth's rate limiter (always on), keyed by the client
   IP. Behind a reverse proxy, set [`TRUSTED_PROXIES`](#client-ip-and-trusted_proxies), otherwise
   all users share the proxy's limit. In addition, five wrong codes void the login attempt and ten
@@ -224,6 +224,9 @@ must be the `.docker` directory of the user who ran `docker login ghcr.io`.
 
 ### From the command line
 
+Run this as the owner of the backup directory (normally root), with access to Docker and
+the registry login. Refresh the host copy of `update.sh` when upgrading older installations.
+
 ```sh
 ./update.sh
 ```
@@ -240,15 +243,19 @@ version from the command line, set `BUDGET_BUDGET_IMAGE` (a pinned tag, or a mov
 
 ### Rolling back
 
-Migrations only go forward, so rolling back means old image **and** old database:
+Migrations only go forward, so rolling back means old image **and** old database.
+Run as the backup directory owner (normally root). Restoring a [new backup](#backups)
+signs everyone out. Check the archive before dropping the database.
 
 ```sh
 # 1. pin the previous version in .env, e.g. BUDGET_BUDGET_IMAGE=ghcr.io/crittercorp-hq/budget-budget:1.2.0
 #    (the update log names the previous image)
 # 2. restore the backup taken before the update
+backup=data/backups/REPLACE_WITH_FILENAME.sql.gz
+gunzip -t "$backup" || exit 1
 docker compose stop app
-gunzip -c data/backups/<backup>.sql.gz | docker compose exec -T db \
-  sh -c 'dropdb -U budget budget && createdb -U budget budget && psql -q -U budget -d budget'
+gunzip -c "$backup" | docker compose exec -T db \
+  sh -c 'dropdb -U budget budget && createdb -U budget budget && psql -v ON_ERROR_STOP=1 -q -U budget -d budget' || exit 1
 docker compose up -d
 ```
 
@@ -350,14 +357,34 @@ limit and the bank sees the proxy's address.
 
 ## Backups
 
-All state is in PostgreSQL. Every update (admin page or `update.sh`) backs up first, into
-`data/backups/`; for regular backups use the same command:
+The updater and `update.sh` back up PostgreSQL before updates. At startup the updater sets
+`data/` and `data/backups/` to `0700` and existing SQL archives to `0600`. Compose runs it as
+root. Only the operator should own these paths. The app does not need access.
 
-```sh
-docker compose exec -T db pg_dump -U budget -d budget | gzip > backup.sql.gz
+For scheduled backups run this in Bash as the same operator after the updater has started.
+Use a separate directory so update retention never deletes scheduled backups.
+
+```bash
+set -euo pipefail
+umask 077
+mkdir -p data/scheduled
+chmod 700 data/scheduled
+set -C
+docker compose exec -T db pg_dump -U budget -d budget \
+  --exclude-table-data=public.sessions --exclude-table-data=public.verifications |
+  gzip > "data/scheduled/budget-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
 ```
 
-Keep `APP_SECRET` with the backups — without it, stored bank credentials can't be decrypted.
+Dumps keep the schema and API token hashes but omit sessions and pending verifications.
+After [restoring](#rolling-back), everyone must sign in again and restart pending verification
+flows. A normal update preserves logins. Older dumps can still contain live tokens even after
+the permission repair. Replace them with fresh backups and retire old copies when safe.
+
+Encrypt backups **before sending them offsite** with age or an encrypted restic repository.
+Gzip only compresses financial data and password hashes. Keep `.env` private (`chmod 600 .env`)
+and out of the backup set. Save `APP_SECRET` separately in a password manager and recover it
+before starting a restored instance. Without it, bank credentials, TOTP secrets and recovery
+codes cannot be decrypted.
 
 ## Building the image yourself
 
