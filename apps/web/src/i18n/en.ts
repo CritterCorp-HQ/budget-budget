@@ -1645,6 +1645,8 @@ export const en: Translation = {
     },
   },
   bankSync: {
+    unreachable: "The banking service is unreachable.",
+    providerError: "Banking service error",
     syncNow: "Sync now",
     done: "Sync finished.",
     failed: "The sync failed.",

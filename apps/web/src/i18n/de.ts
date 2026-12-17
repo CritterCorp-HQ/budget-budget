@@ -1657,6 +1657,8 @@ export const de = {
     },
   },
   bankSync: {
+    unreachable: "Der Bankdienst ist nicht erreichbar.",
+    providerError: "Fehler beim Bankdienst",
     syncNow: "Jetzt abrufen",
     done: "Abruf abgeschlossen.",
     failed: "Der Abruf hat nicht geklappt.",

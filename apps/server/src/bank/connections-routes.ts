@@ -39,6 +39,7 @@ import {
   type HealthchecksDeps,
   testPing,
 } from "../integrations/healthchecks/healthchecks.ts";
+import type { CsrfLog } from "../lib/csrf.ts";
 import { calendarDate } from "../lib/schemas.ts";
 import type { SecretBox } from "../lib/secret-box.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
@@ -102,12 +103,6 @@ function effectiveStatus(status: string, validUntil: Date | null, now: Date) {
   return status === "active" && validUntil && validUntil <= now ? "expired" : status;
 }
 
-function providerError(error: unknown) {
-  console.warn("Bank provider request failed", error);
-  return error instanceof EnableBankingError
-    ? { error: "provider_error" as const }
-    : { error: "provider_unreachable" as const };
-}
 export function bankConnectionRoutes({
   db,
   appUrl,
@@ -115,6 +110,7 @@ export function bankConnectionRoutes({
   fetch,
   importer,
   healthchecks,
+  log,
   mw: { requireSession, requireWorkspaceRole },
 }: {
   db: Database;
@@ -123,6 +119,7 @@ export function bankConnectionRoutes({
   fetch: typeof globalThis.fetch;
   importer: Importer;
   healthchecks?: HealthchecksDeps | undefined;
+  log?: CsrfLog | undefined;
   mw: ReturnType<typeof authMiddleware>;
 }) {
   const redirectUrl = `${appUrl.replace(/\/+$/, "")}/api/bank/callback`;
@@ -132,6 +129,13 @@ export function bankConnectionRoutes({
   const noCredentials = { error: "no_credentials" as const };
   const bankPage = (workspaceId: string, query: Record<string, string>) =>
     `/workspaces/${workspaceId}/bank?${new URLSearchParams(query)}`;
+
+  function providerError(error: unknown) {
+    log?.warn({ err: error }, "Bank provider request failed");
+    return error instanceof EnableBankingError
+      ? { error: "provider_error" as const }
+      : { error: "provider_unreachable" as const };
+  }
 
   async function ownConnection(workspaceId: string, id: string) {
     if (!uuid.safeParse(id).success) return undefined;

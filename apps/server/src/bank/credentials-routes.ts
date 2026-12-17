@@ -12,6 +12,7 @@ import type { Database } from "../db/client.ts";
 import { bankConnections, bankProviderCredentials } from "../db/schema.ts";
 import { EnableBankingClient, EnableBankingError } from "../integrations/enable-banking/client.ts";
 import type { ApplicationInfo } from "../integrations/enable-banking/types.ts";
+import type { CsrfLog } from "../lib/csrf.ts";
 import type { SecretBox } from "../lib/secret-box.ts";
 import { jsonBody } from "../lib/validate.ts";
 
@@ -33,12 +34,14 @@ export function bankCredentialsRoutes({
   appUrl,
   secrets,
   fetch,
+  log,
   mw: { requireSession, requireWorkspaceRole },
 }: {
   db: Database;
   appUrl: string;
   secrets: SecretBox;
   fetch: typeof globalThis.fetch;
+  log?: CsrfLog | undefined;
   mw: ReturnType<typeof authMiddleware>;
 }) {
   const redirectUrl = `${appUrl.replace(/\/+$/, "")}/api/bank/callback`;
@@ -86,7 +89,7 @@ export function bankCredentialsRoutes({
             { fetch },
           ).getApplication();
         } catch (error) {
-          console.warn("Bank credential check failed", error);
+          log?.warn({ err: error }, "Bank credential check failed");
           if (error instanceof EnableBankingError && error.status < 500) {
             return c.json({ error: "credentials_rejected" as const }, 422);
           }

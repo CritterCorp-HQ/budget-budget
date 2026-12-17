@@ -271,13 +271,14 @@ export function createApi({
       .route("/workspaces", tagRoutes({ db, mw }))
       .route("/workspaces", scheduledTransactionRoutes({ db, mw, today }))
       .route("/workspaces", bankDetailsRoutes({ db, mw }))
-      .route("/workspaces", bankCredentialsRoutes({ db, appUrl, secrets, fetch, mw }))
+      .route("/workspaces", bankCredentialsRoutes({ log, db, appUrl, secrets, fetch, mw }))
       .route("/workspaces", ruleRoutes({ db, mw }))
       .route("/workspaces", ruleApplyRoutes({ db, mw }))
       // Full paths inside: /workspaces/:workspaceId/bank/connections… and /bank/callback.
       .route(
         "/",
         bankConnectionRoutes({
+          log,
           db,
           appUrl,
           secrets,
@@ -311,7 +312,7 @@ export function createApp(deps: AppDeps) {
           baseUri: ["'none'"],
           objectSrc: ["'none'"],
           frameAncestors: ["'none'"],
-          imgSrc: ["'self'", "data:", "https://enablebanking.com", "https://*.enablebanking.com"],
+          imgSrc: ["'self'", "data:", "https://enablebanking.com"],
           // Mantine injects style elements and component style attributes.
           styleSrc: ["'self'", "'unsafe-inline'"],
         },
