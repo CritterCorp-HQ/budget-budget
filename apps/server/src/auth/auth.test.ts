@@ -19,6 +19,21 @@ function setup() {
 }
 
 describe("first user", () => {
+  it("requires the setup token before creating any account", async () => {
+    const client = setup();
+    for (const setupToken of [undefined, "wrong"]) {
+      const res = await client().post("/auth/sign-up/email", {
+        setupToken,
+        name: "Guest",
+        email: "guest@example.com",
+        password: "correct horse battery",
+      });
+      expect(res.status).toBe(403);
+      expect(await json(res)).toMatchObject({ code: "INVALID_SETUP_TOKEN" });
+    }
+    expect(await database.db.select().from(users)).toHaveLength(0);
+  });
+
   it("is told that setup is needed until an account exists", async () => {
     const client = setup();
     expect(await json(await client().get("/setup"))).toEqual({ needed: true });
@@ -78,6 +93,28 @@ describe("sign-up after the first user", () => {
     expect(await json(res)).toMatchObject({ code: "SIGNUP_CLOSED" });
     const [{ n } = { n: 0 }] = await database.db.select({ n: count() }).from(users);
     expect(n).toBe(1);
+  });
+
+  it("creates only one account for simultaneous sign-ups with one invitation", async () => {
+    const client = setup();
+    const owner = client();
+    await owner.signUp("owner@example.com");
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const invite = await json<{ url: string }>(
+      await owner.post(`/workspaces/${workspace.id}/invitations`, { role: "viewer" }),
+    );
+    const token = invite.url.split("/").pop();
+    const results = await Promise.all(
+      ["a", "b"].map((name) =>
+        client().post(`/invitations/${token}/sign-up`, {
+          name,
+          email: `${name}@example.com`,
+          password: "correct horse battery",
+        }),
+      ),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(await database.db.select().from(users)).toHaveLength(2);
   });
 
   it("is open with an invitation, once", async () => {

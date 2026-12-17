@@ -4,11 +4,11 @@
  *
  * Who may sign up is decided here, in one place (`user.create.before`), so no route can
  * accidentally bypass it:
- * - on a fresh installation (no users) anyone may — and becomes the **instance owner**;
+ * - on a fresh installation (no users) the setup token is required — and becomes the **instance owner**;
  * - afterwards only with a valid invitation. The invitation routes run the sign-up inside
- *   {@link withInvitation}; calling `/api/auth/sign-up/email` directly is rejected.
+ *   a transaction with the invitation claim; calling `/api/auth/sign-up/email` directly is rejected.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
+import { timingSafeEqual } from "node:crypto";
 import { MIN_PASSWORD_LENGTH } from "@budget-budget/core";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -18,7 +18,7 @@ import { count, eq } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
 import { authAccounts, sessions, twoFactors, users, verifications } from "../db/schema.ts";
 import { CLIENT_IP_HEADER } from "../lib/client-ip.ts";
-import { findOpenInvitation } from "./invitations.ts";
+import { acceptInvitation, findOpenInvitation, hashToken } from "./invitations.ts";
 import { isBreachedPassword } from "./pwned-passwords.ts";
 import {
   discardIfDead,
@@ -31,6 +31,7 @@ import { clearSignInAttempts, registerSignInAttempt } from "./sign-in-lockout.ts
 export interface AuthOptions {
   db: Database;
   secret: string;
+  setupToken: string | undefined;
   /** Public URL (`APP_URL`). */
   baseURL: string;
   /**
@@ -50,13 +51,6 @@ export interface AuthOptions {
   };
 }
 
-/** The invitation token a sign-up is currently running under (set by the invitation routes only). */
-const signUpInvitation = new AsyncLocalStorage<{ token: string }>();
-
-export function withInvitation<T>(token: string, run: () => Promise<T>): Promise<T> {
-  return signUpInvitation.run({ token }, run);
-}
-
 export const SIGNUP_CLOSED = "SIGNUP_CLOSED";
 export const PASSWORD_COMPROMISED = "PASSWORD_COMPROMISED";
 export const SIGN_IN_LOCKED = "SIGN_IN_LOCKED";
@@ -74,14 +68,35 @@ const NEW_PASSWORD_FIELD: Record<string, string> = {
   "/change-password": "newPassword",
 };
 
-export function createAuth({
-  db,
-  secret,
-  baseURL,
-  rateLimit,
-  breachCheck,
-  passwordHasher,
-}: AuthOptions) {
+export function createAuth(options: AuthOptions) {
+  const auth = buildAuth(options);
+  return Object.assign(auth, {
+    // The adapter and our hooks normally use independent queries. Bind both to the
+    // same transaction so even a concurrent /accept rolls back the losing account.
+    async signUpInvited(
+      token: string,
+      body: { name: string; email: string; password: string },
+      headers: Headers,
+    ) {
+      return options.db.transaction(async (db) => {
+        const scoped = buildAuth({ ...options, db }, token);
+        const result = await scoped.api.signUpEmail({ body, headers, returnHeaders: true });
+        const accepted = await acceptInvitation(db, result.response.user, token);
+        if (!accepted.ok)
+          throw new APIError("CONFLICT", {
+            code: SIGNUP_CLOSED,
+            message: "Invitation unavailable.",
+          });
+        return { headers: result.headers, workspaceId: accepted.workspaceId };
+      });
+    },
+  });
+}
+
+function buildAuth(
+  { setupToken, db, secret, baseURL, rateLimit, breachCheck, passwordHasher }: AuthOptions,
+  invitation?: string,
+) {
   return betterAuth({
     baseURL,
     basePath: "/api/auth",
@@ -198,15 +213,28 @@ export function createAuth({
       },
       user: {
         create: {
-          before: async (user) => {
+          before: async (user, ctx) => {
             const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users);
             if (n === 0) {
+              const supplied = ctx?.body?.setupToken;
+              if (
+                !setupToken ||
+                typeof supplied !== "string" ||
+                !timingSafeEqual(
+                  Buffer.from(hashToken(supplied)),
+                  Buffer.from(hashToken(setupToken)),
+                )
+              ) {
+                throw new APIError("FORBIDDEN", {
+                  code: "INVALID_SETUP_TOKEN",
+                  message: "Invalid setup token.",
+                });
+              }
               // Two simultaneous first sign-ups both get here; the unique index
               // `users_one_instance_owner` lets only one of the inserts through.
               return { data: { ...user, instanceRole: "owner" } };
             }
-            const invitation = signUpInvitation.getStore();
-            const open = invitation && (await findOpenInvitation(db, invitation.token));
+            const open = invitation && (await findOpenInvitation(db, invitation));
             if (!open || (open.email && open.email.toLowerCase() !== user.email.toLowerCase())) {
               throw new APIError("FORBIDDEN", {
                 code: SIGNUP_CLOSED,

@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createTestApp, createTestDatabase } from "../test/harness.ts";
+import { createTestApp, createTestDatabase, TEST_SETUP_TOKEN } from "../test/harness.ts";
 import { addDays, demoDataset } from "./dataset.ts";
 import { seedDemo } from "./seed.ts";
 
@@ -58,7 +58,13 @@ describe("seedDemo", () => {
   it("loads a short history through the API", { timeout: 120_000 }, async () => {
     const { client } = createTestApp(database.db, { today: () => TODAY });
     const dataset = demoDataset({ today: TODAY, months: 2 });
-    const summary = await seedDemo({ db: database.db, client, dataset, today: TODAY });
+    const summary = await seedDemo({
+      setupToken: TEST_SETUP_TOKEN,
+      db: database.db,
+      client,
+      dataset,
+      today: TODAY,
+    });
     expect(summary.toReview).toBeGreaterThan(3);
 
     const owner = client();

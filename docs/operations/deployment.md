@@ -54,10 +54,13 @@ Database migrations run automatically when the container starts.
 
 ## First start: create the owner account
 
-**The first person to open the app creates the owner account** — the app shows a setup screen
-until an account exists, and whoever submits it becomes the _instance owner_ (the only one who
-sees the System page and can update from the UI). So open the app **right after the first start,
-and right after updating from a version without login**, before anyone else can reach it.
+Run `docker compose logs app` and copy the latest **First-run setup token**. Enter it on
+the setup page to create the instance owner, who can manage the installation and updates.
+Keep logs private. Each process generates a new token on startup while no users exist.
+For multiple replicas or automated provisioning, set the same random `SETUP_TOKEN` on all
+replicas before startup (`openssl rand -hex 32`). Configured tokens are never printed.
+Once the owner exists, the token no longer works and you can remove it from the environment.
+
 Open it at the address set in `APP_URL` (see [reverse proxy](#reverse-proxy)), otherwise the
 login rejects the request.
 
@@ -278,6 +281,7 @@ tag has to exist under the new name: `edge` and `sha-<commit>` from the first bu
 | Variable                        | Required              | Default                  | Purpose                                                                                                                                                                                                                                                                                            |
 | ------------------------------- | --------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_URL`                       | yes                   | `http://localhost:3000`  | Public URL, exactly as users open it (scheme, host, port): the only origin that may change data ([reverse proxy](#reverse-proxy)); bank redirect and links                                                                                                                                         |
+| `SETUP_TOKEN` | no | generated per process | First-run secret, at least 32 characters. |
 | `APP_SECRET`                    | yes                   | —                        | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored bank credentials unreadable** — they have to be entered again.                                                                                                                                              |
 | `POSTGRES_PASSWORD`             | yes (Compose)         | —                        | Password of the bundled PostgreSQL                                                                                                                                                                                                                                                                 |
 | `BUDGET_BUDGET_IMAGE`           | no (Compose)          | `…/budget-budget:latest` | Image to run; pinned by the updater when it installs a version from a channel                                                                                                                                                                                                                      |

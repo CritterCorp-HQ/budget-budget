@@ -52,7 +52,7 @@ are deleted with them, only on explicit confirmation.
 `updated_at` = last active, refreshed at most hourly). The secret `token` (the cookie) is never
 sent to the client; the list uses the row `id`. Idle for 7 days or older than 30 days: dead.
 
-**Sign-up is closed** once a user exists. The only way in is an invitation.
+The first account requires a [setup token](adr/0035-setup-token.md). **Sign-up is closed** once a user exists. The only way in is an invitation.
 
 ## Workspaces
 
@@ -101,6 +101,9 @@ environment variable: it is a property of the app, not of an installation).
 to one email address). The link carries a random 256-bit token; only its SHA-256 (`token_hash`) is
 stored, so the link can't be recovered later, only shown once on creation. They expire after 7
 days and are consumed by one atomic `UPDATE` (`accepted_at` / `accepted_by`), so a token works once
-even if used concurrently. Opening a link lets a new person sign up (it is the only way to create
+even if used concurrently. Account creation, session creation, claim and membership share one
+transaction. A lost claim rolls back all of them. The optional address only restricts the email
+entered. Anyone with the link can see that address and register it if unused. Neither email
+ownership nor display names are verified. Share links privately. Opening a link lets a new person sign up (it is the only way to create
 an account after the first) or lets a logged-in user join. Already being a member keeps the higher
 role.

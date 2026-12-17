@@ -13,6 +13,7 @@ cd "$work"
 mkdir docker-config
 cat > .env <<ENV
 APP_URL=http://localhost:3000
+SETUP_TOKEN=e2e-setup-token-e2e-setup-token-1234
 APP_SECRET=e2e-secret-e2e-secret-e2e-secret-e2e
 POSTGRES_PASSWORD=e2e
 BUDGET_BUDGET_IMAGE=budget-budget:e2e
@@ -57,7 +58,7 @@ wait_for "bank sync scheduler started (pg-boss)" \
 # A fresh installation is open for exactly one sign-up: the owner's.
 curl -fsS localhost:3000/api/setup | jq -e '.needed == true' > /dev/null
 [ "$(status_of localhost:3000/api/admin/system)" = 401 ]
-auth_post sign-up/email '{"name":"Owner","email":"owner@example.com","password":"e2e-password-1"}' > /dev/null
+auth_post sign-up/email '{"setupToken":"e2e-setup-token-e2e-setup-token-1234","name":"Owner","email":"owner@example.com","password":"e2e-password-1"}' > /dev/null
 api GET /me | jq -e '.user.instanceRole == "owner"' > /dev/null
 curl -fsS localhost:3000/api/setup | jq -e '.needed == false' > /dev/null
 [ "$(status_of -H 'origin: http://localhost:3000' -H 'content-type: application/json' \

@@ -12,6 +12,7 @@ services:
       - "${PUBLISH:-127.0.0.1:3000}:3000"
     environment:
       APP_URL: ${APP_URL:?set APP_URL in .env}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
       APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
       DATABASE_URL: postgres://budget:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/budget
       LOG_LEVEL: ${LOG_LEVEL:-info}
