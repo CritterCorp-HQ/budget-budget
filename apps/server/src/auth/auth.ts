@@ -16,9 +16,17 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { twoFactor } from "better-auth/plugins";
 import { count, eq } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { authAccounts, sessions, twoFactors, users, verifications } from "../db/schema.ts";
+import {
+  authAccounts,
+  knownDevices,
+  sessions,
+  twoFactors,
+  users,
+  verifications,
+} from "../db/schema.ts";
 import { CLIENT_IP_HEADER } from "../lib/client-ip.ts";
 import { findOpenInvitation } from "./invitations.ts";
+import { countAttempt, DEVICE_COOKIE, knownDevicePlugin } from "./known-devices.ts";
 import { isBreachedPassword } from "./pwned-passwords.ts";
 import {
   discardIfDead,
@@ -26,7 +34,7 @@ import {
   SESSION_REFRESH_SECONDS,
   settleNewSession,
 } from "./sessions.ts";
-import { clearSignInAttempts, registerSignInAttempt } from "./sign-in-lockout.ts";
+import { clearSignInAttempts } from "./sign-in-lockout.ts";
 
 export interface AuthOptions {
   db: Database;
@@ -82,6 +90,7 @@ export function createAuth({
   breachCheck,
   passwordHasher,
 }: AuthOptions) {
+  const deviceAttempts = new WeakMap<Request, string>();
   return betterAuth({
     baseURL,
     basePath: "/api/auth",
@@ -108,6 +117,7 @@ export function createAuth({
       // turn it into a session. The plugin rate limits these paths and locks an account after
       // repeated wrong codes. Secrets and backup codes are stored encrypted with `secret`.
       twoFactor({ issuer: "Budget Budget" }),
+      knownDevicePlugin(db),
     ],
     emailAndPassword: {
       enabled: true,
@@ -130,10 +140,16 @@ export function createAuth({
           const current = await getSessionFromCtx(ctx);
           if (current && (await discardIfDead(db, current))) ctx.context.session = null;
         }
-        // Per-account backoff (ADR 0023): count the attempt before the password is checked.
+        // Password backoff (ADR 0034): count the attempt before the password is checked.
         const email = signInEmail(ctx);
         if (email) {
-          const retryAfterSeconds = await registerSignInAttempt(db, email);
+          const cookie = ctx.context.createAuthCookie(DEVICE_COOKIE);
+          const { tokenHash, retryAfterSeconds } = await countAttempt(
+            db,
+            email,
+            ctx.getCookie(cookie.name),
+          );
+          if (tokenHash && ctx.request) deviceAttempts.set(ctx.request, tokenHash);
           if (retryAfterSeconds !== null) {
             throw new APIError("TOO_MANY_REQUESTS", {
               code: SIGN_IN_LOCKED,
@@ -156,7 +172,22 @@ export function createAuth({
       after: createAuthMiddleware(async (ctx) => {
         const email = signInEmail(ctx);
         // A correct password (with or without a pending second factor) clears the counter.
-        if (email && !(ctx.context.returned instanceof Error)) await clearSignInAttempts(db, email);
+        if (ctx.context.returned instanceof Error) return;
+        if (email) {
+          const hash = ctx.request && deviceAttempts.get(ctx.request);
+          if (hash)
+            await db
+              .update(knownDevices)
+              .set({ failures: 0, lockedUntil: null })
+              .where(eq(knownDevices.tokenHash, hash));
+          else await clearSignInAttempts(db, email);
+        }
+        const userId = ctx.context.session?.user.id;
+        if (
+          userId &&
+          ["/change-password", "/revoke-sessions", "/revoke-other-sessions"].includes(ctx.path)
+        )
+          await db.delete(knownDevices).where(eq(knownDevices.userId, userId));
       }),
     },
     user: {
@@ -167,6 +198,12 @@ export function createAuth({
     },
     databaseHooks: {
       session: {
+        delete: {
+          after: async (session, ctx) => {
+            if (ctx?.path === "/revoke-session")
+              await db.delete(knownDevices).where(eq(knownDevices.sessionId, session.id));
+          },
+        },
         create: {
           // Every way to a session (password sign-in, the second-factor steps, a trusted
           // device, sign-up) creates it through here, so a disabled account can't get one,
