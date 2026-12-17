@@ -16,18 +16,18 @@
   "dependencies": {
     "@budget-budget/core": "workspace:*",
     "@budget-budget/updater": "workspace:*",
-    "@hono/node-server": "^2.1.9",
+    "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "better-auth": "^1.7.26",
+    "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.19",
-    "pg-boss": "12.38.2",
+    "pg-boss": "12.41.0",
     "pino": "^10.4.0",
-    "postgres": "^4.1.1",
+    "postgres": "^4.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.17",
+    "@electric-sql/pglite": "^0.6.3",
     "drizzle-kit": "^0.31.11"
   }
 }
