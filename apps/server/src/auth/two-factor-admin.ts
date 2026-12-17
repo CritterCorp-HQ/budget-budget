@@ -5,7 +5,7 @@
  */
 import { and, eq, like, or, sql } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { sessions, twoFactors, users, verifications } from "../db/schema.ts";
+import { knownDevices, sessions, twoFactors, users, verifications } from "../db/schema.ts";
 
 /**
  * Turns two-factor authentication off for the user with this email: removes the TOTP secret and
@@ -34,6 +34,7 @@ export async function disableTwoFactorByEmail(db: Database, email: string): Prom
         ),
       );
     await tx.delete(sessions).where(eq(sessions.userId, user.id));
+    await tx.delete(knownDevices).where(eq(knownDevices.userId, user.id));
     return true;
   });
 }

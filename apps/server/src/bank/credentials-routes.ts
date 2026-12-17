@@ -12,6 +12,7 @@ import type { Database } from "../db/client.ts";
 import { bankConnections, bankProviderCredentials } from "../db/schema.ts";
 import { EnableBankingClient, EnableBankingError } from "../integrations/enable-banking/client.ts";
 import type { ApplicationInfo } from "../integrations/enable-banking/types.ts";
+import type { CsrfLog } from "../lib/csrf.ts";
 import type { SecretBox } from "../lib/secret-box.ts";
 import { jsonBody } from "../lib/validate.ts";
 
@@ -28,28 +29,19 @@ function isRsaPrivateKey(pem: string) {
   }
 }
 
-/** Message from an Enable Banking error body (`{ message, error, … }`), if there is one. */
-function apiMessage(error: EnableBankingError) {
-  const body = error.body;
-  if (body && typeof body === "object") {
-    const { message, error: code } = body as { message?: unknown; error?: unknown };
-    if (typeof message === "string") return message;
-    if (typeof code === "string") return code;
-  }
-  return error.message;
-}
-
 export function bankCredentialsRoutes({
   db,
   appUrl,
   secrets,
   fetch,
+  log,
   mw: { requireSession, requireWorkspaceRole },
 }: {
   db: Database;
   appUrl: string;
   secrets: SecretBox;
   fetch: typeof globalThis.fetch;
+  log?: CsrfLog | undefined;
   mw: ReturnType<typeof authMiddleware>;
 }) {
   const redirectUrl = `${appUrl.replace(/\/+$/, "")}/api/bank/callback`;
@@ -97,13 +89,11 @@ export function bankCredentialsRoutes({
             { fetch },
           ).getApplication();
         } catch (error) {
+          log?.warn({ err: error }, "Bank credential check failed");
           if (error instanceof EnableBankingError && error.status < 500) {
-            return c.json(
-              { error: "credentials_rejected" as const, message: apiMessage(error) },
-              422,
-            );
+            return c.json({ error: "credentials_rejected" as const }, 422);
           }
-          return c.json({ error: "provider_unreachable" as const, message: String(error) }, 502);
+          return c.json({ error: "provider_unreachable" as const }, 502);
         }
 
         const privateKeySealed = secrets.seal(privateKeyPem);

@@ -8,7 +8,7 @@
  */
 import { and, desc, eq, like, lt, ne, or, sql } from "drizzle-orm";
 import { type Database, executedRows } from "../db/client.ts";
-import { sessions, users, verifications } from "../db/schema.ts";
+import { knownDevices, sessions, users, verifications } from "../db/schema.ts";
 
 /** A session that wasn't used for this long expires (sliding window, better-auth `expiresIn`). */
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
@@ -85,11 +85,16 @@ export async function revokeSession(
   userId: string,
   sessionId: string,
 ): Promise<boolean> {
-  const deleted = await db
-    .delete(sessions)
-    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)))
-    .returning({ id: sessions.id });
-  return deleted.length > 0;
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(sessions)
+      .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)))
+      .returning({ id: sessions.id });
+    await tx
+      .delete(knownDevices)
+      .where(and(eq(knownDevices.userId, userId), eq(knownDevices.sessionId, sessionId)));
+    return deleted.length > 0;
+  });
 }
 
 /** Ends every session of the user except the current one; returns how many were ended. */
@@ -98,11 +103,16 @@ export async function revokeOtherSessions(
   userId: string,
   currentSessionId: string,
 ): Promise<number> {
-  const deleted = await db
-    .delete(sessions)
-    .where(and(eq(sessions.userId, userId), ne(sessions.id, currentSessionId)))
-    .returning({ id: sessions.id });
-  return deleted.length;
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), ne(sessions.id, currentSessionId)))
+      .returning({ id: sessions.id });
+    await tx
+      .delete(knownDevices)
+      .where(and(eq(knownDevices.userId, userId), ne(knownDevices.sessionId, currentSessionId)));
+    return deleted.length;
+  });
 }
 
 /**
@@ -153,6 +163,7 @@ export async function purgeStaleSessions(db: Pick<Database, "delete">, userId: s
  */
 export async function endAllAccess(db: Pick<Database, "delete">, userId: string) {
   await db.delete(sessions).where(eq(sessions.userId, userId));
+  await db.delete(knownDevices).where(eq(knownDevices.userId, userId));
   await db
     .delete(verifications)
     .where(

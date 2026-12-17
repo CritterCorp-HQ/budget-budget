@@ -13,6 +13,7 @@ cd "$work"
 mkdir docker-config
 cat > .env <<ENV
 APP_URL=http://localhost:3000
+SETUP_TOKEN=e2e-setup-token-e2e-setup-token-1234
 APP_SECRET=e2e-secret-e2e-secret-e2e-secret-e2e
 POSTGRES_PASSWORD=e2e
 BUDGET_BUDGET_IMAGE=budget-budget:e2e
@@ -48,7 +49,7 @@ wait_for() { # wait_for <description> <command>
 
 docker tag budget-budget:e2e-v1 budget-budget:e2e
 docker compose up --detach --wait
-api GET /health | grep -q '"version":"e2e-v1"'
+api GET /health | jq -e '. == {status:"ok"}' > /dev/null
 echo "✓ v1 is running"
 # A failing scheduler doesn't stop the app (main.ts), so check that it really started.
 wait_for "bank sync scheduler started (pg-boss)" \
@@ -57,7 +58,7 @@ wait_for "bank sync scheduler started (pg-boss)" \
 # A fresh installation is open for exactly one sign-up: the owner's.
 curl -fsS localhost:3000/api/setup | jq -e '.needed == true' > /dev/null
 [ "$(status_of localhost:3000/api/admin/system)" = 401 ]
-auth_post sign-up/email '{"name":"Owner","email":"owner@example.com","password":"e2e-password-1"}' > /dev/null
+auth_post sign-up/email '{"setupToken":"e2e-setup-token-e2e-setup-token-1234","name":"Owner","email":"owner@example.com","password":"e2e-password-1"}' > /dev/null
 api GET /me | jq -e '.user.instanceRole == "owner"' > /dev/null
 curl -fsS localhost:3000/api/setup | jq -e '.needed == false' > /dev/null
 [ "$(status_of -H 'origin: http://localhost:3000' -H 'content-type: application/json' \
@@ -77,6 +78,7 @@ auth_post sign-out '{}' > /dev/null
   -d '{"email":"owner@example.com","password":"wrong-password-1"}' \
   localhost:3000/api/auth/sign-in/email)" = 401 ]
 auth_post sign-in/email '{"email":"owner@example.com","password":"e2e-password-1"}' > /dev/null
+api GET /admin/system | jq -e '.version == "e2e-v1"' > /dev/null
 api GET /me | jq -e '.user.instanceRole == "owner"' > /dev/null
 echo "✓ sign-in works after signing out, a wrong password is refused"
 
@@ -89,7 +91,7 @@ api POST /admin/system/check |
 echo "✓ updater sees v2"
 
 api POST /admin/system/update > /dev/null
-wait_for "app runs v2" "curl -fsS localhost:3000/api/health | grep -q '\"version\":\"e2e-v2\"'"
+wait_for "app runs v2" "curl -fsS -b '$jar' localhost:3000/api/admin/system | jq -e '.version == \"e2e-v2\"'"
 wait_for "update recorded as successful" \
   "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.lastUpdate.ok == true and .updater.status.state == \"idle\"'"
 
@@ -103,8 +105,23 @@ wait_for "updater is back and remembers the update" \
 api GET /me | jq -e '.user.email == "owner@example.com"' > /dev/null
 echo "✓ session and account survived the update"
 
-ls data/backups/*.sql.gz > /dev/null
-gunzip -c data/backups/*.sql.gz | grep -q "PostgreSQL database dump"
+# Read through the root updater, since the CI runner cannot traverse /data.
+docker compose exec -T updater sh -ec '
+  test "$(stat -c %a /data)" = 700
+  test "$(stat -c %a /data/backups)" = 700
+  test "$(stat -c %a /data/backups/*.sql.gz)" = 600
+  gunzip -c /data/backups/*.sql.gz
+' | docker compose exec -T db sh -ec '
+  createdb -U budget restore_test
+  psql -v ON_ERROR_STOP=1 -q -U budget -d restore_test
+  test "$(psql -At -U budget -d restore_test -c "select count(*) from users")" = 1
+  test "$(psql -At -U budget -d restore_test -c "select count(*) from sessions")" = 0
+  test "$(psql -At -U budget -d restore_test -c "select count(*) from verifications")" = 0
+  if psql -At -U budget -d restore_test -c "\dt public.*" | grep -q "|known_devices|"; then
+    test "$(psql -At -U budget -d restore_test -c "select count(*) from known_devices")" = 0
+  fi
+  dropdb -U budget restore_test
+'
 echo "✓ database backup written"
 
 # Update channels: the dev channel follows the moving tag :edge and pins the exact build.
@@ -114,7 +131,7 @@ api_json /admin/system/channel '{"channel":"dev"}' |
 echo "✓ dev channel offers v3"
 
 api POST /admin/system/update > /dev/null
-wait_for "app runs v3" "curl -fsS localhost:3000/api/health | grep -q '\"version\":\"e2e-v3\"'"
+wait_for "app runs v3" "curl -fsS -b '$jar' localhost:3000/api/admin/system | jq -e '.version == \"e2e-v3\"'"
 # The tag that pins this build: sha-<commit>, or the version for a release build.
 pinned="$(jq -r .imageTag "$repo/release-info.json")"
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
@@ -126,7 +143,7 @@ wait_for "updater replaced itself with v3 and remembers the channel" \
 
 # A plain `docker compose up -d` keeps the pinned version.
 docker compose up --detach --wait
-api GET /health | grep -q '"version":"e2e-v3"'
+api GET /admin/system | jq -e '.version == "e2e-v3"' > /dev/null
 echo "✓ docker compose up keeps v3"
 
 # No update without a valid migration path: a build whose applied migration was edited.
@@ -143,7 +160,7 @@ echo "✓ updater sees the broken migration path"
 api POST /admin/system/update > /dev/null
 wait_for "update refused" \
   "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.state == \"failed\" and (.updater.status.lastError | test(\"no valid migration path\"))'"
-api GET /health | grep -q '"version":"e2e-v3"'
+api GET /admin/system | jq -e '.version == "e2e-v3"' > /dev/null
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
 echo "✓ blocked update changed nothing"
 
@@ -170,7 +187,7 @@ echo "$status" | jq -e '.state == "idle" and .available == null and .current.ver
   { echo "✗ unexpected updater status: $status" >&2; exit 1; }
 # The refused image no longer sits under the channel tag, so `docker compose` can't start it.
 [ "$(docker image inspect -f '{{.Id}}' budget-budget:edge)" = "$v3" ]
-api GET /health | grep -q '"version":"e2e-v3"'
+api GET /admin/system | jq -e '.version == "e2e-v3"' > /dev/null
 grep -qx "BUDGET_BUDGET_IMAGE=budget-budget:$pinned" .env
 echo "✓ refused update changed nothing"
 

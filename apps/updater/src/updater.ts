@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ContainerInfo, DockerOps, ImageDetails } from "./docker.ts";
 import {
@@ -128,8 +128,30 @@ export class Updater {
     return this.#state === "checking" || this.#state === "updating";
   }
 
+  async #repairPermissions(warn: (error: unknown) => void): Promise<void> {
+    // Compose may have created the bind mount with public permissions.
+    const { dataDir } = this.#options;
+    const backups = join(dataDir, "backups");
+    for (const dir of [dataDir, backups]) {
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      if (!(await lstat(dir)).isDirectory()) throw new Error(`Expected directory: ${dir}`);
+      await chmod(dir, 0o700).catch(warn);
+    }
+    for (const entry of await readdir(backups, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith(".sql.gz")) {
+        await chmod(join(backups, entry.name), 0o600).catch(warn);
+      }
+    }
+  }
+
   /** Restores the last update record and log after the updater itself was replaced. */
   async restore(): Promise<void> {
+    const warn = (error: unknown) => {
+      console.warn(
+        `Could not secure backup permissions. Check directory ownership and modes: ${errorMessage(error)}`,
+      );
+    };
+    await this.#repairPermissions(warn).catch(warn);
     try {
       const saved = JSON.parse(await readFile(join(this.#options.dataDir, STATE_FILE), "utf8"));
       this.#lastUpdate = saved.lastUpdate ?? null;
@@ -468,7 +490,7 @@ export class Updater {
   async #backup(version: string): Promise<string> {
     const { dataDir, dbService, dbUser, dbName, keepBackups } = this.#options;
     const backupDir = join(dataDir, "backups");
-    await mkdir(backupDir, { recursive: true });
+    await mkdir(backupDir, { recursive: true, mode: 0o700 });
     const stamp = this.#now().toISOString().replace(/[:.]/g, "-");
     const file = `budget-${stamp}-before-${version.replace(/[^\w.-]+/g, "_")}.sql.gz`;
     this.#info(`Backing up database to data/backups/${file}`);
@@ -515,7 +537,7 @@ export class Updater {
   }
 
   async #persist(): Promise<void> {
-    await mkdir(this.#options.dataDir, { recursive: true });
+    await mkdir(this.#options.dataDir, { recursive: true, mode: 0o700 });
     await writeFile(
       join(this.#options.dataDir, STATE_FILE),
       JSON.stringify(

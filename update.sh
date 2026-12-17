@@ -17,7 +17,13 @@ set -eu
 
 cd "$(dirname "$0")"
 KEEP_BACKUPS="${KEEP_BACKUPS:-14}"
-mkdir -p data/backups
+umask 077
+for dir in data data/backups; do
+  [ ! -L "$dir" ] || exit 1
+  mkdir -p "$dir"
+  chmod 700 "$dir"
+done
+find data/backups -maxdepth 1 -type f -name '*.sql.gz' -exec chmod 600 {} +
 
 # The images of this project that compose runs (not PostgreSQL), and what their tags point to now,
 # so a refused pull can put the tags back.
@@ -72,7 +78,15 @@ verify_images
 if [ -n "$(docker compose ps --status running -q db)" ]; then
   backup="data/backups/budget-$(date -u +%Y-%m-%dT%H-%M-%S-000Z).sql.gz"
   echo "→ Backing up database to $backup"
-  docker compose exec -T db pg_dump -U budget -d budget | gzip > "$backup"
+  # Alpine's shell supports pipefail so a failed pg_dump stops the update too.
+  (
+    set -C
+    docker compose exec -T db sh -ec '
+      set -o pipefail
+      pg_dump -U budget -d budget \
+        --exclude-table-data=public.sessions --exclude-table-data=public.verifications --exclude-table-data=public.known_devices | gzip
+    ' > "$backup"
+  )
   # Keep only the newest $KEEP_BACKUPS backups.
   ls -1t data/backups/*.sql.gz | tail -n +"$((KEEP_BACKUPS + 1))" | xargs -r rm --
 fi

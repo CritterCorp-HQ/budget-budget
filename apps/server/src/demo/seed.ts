@@ -85,12 +85,14 @@ export interface SeedSummary {
 }
 
 export async function seedDemo({
+  setupToken,
   db,
   client,
   dataset,
   today,
   log = () => {},
 }: {
+  setupToken: string;
   db: Database;
   /** A fresh, logged-out client per call (owner, partner). */
   client: () => ApiClient;
@@ -99,7 +101,7 @@ export async function seedDemo({
   log?: (message: string) => void;
 }): Promise<SeedSummary> {
   const owner = client();
-  await call(owner, "POST", "/auth/sign-up/email", dataset.owner);
+  await call(owner, "POST", "/auth/sign-up/email", { ...dataset.owner, setupToken });
 
   const household = await seedBudget(db, owner, dataset.household, today, log);
   const club = await seedBudget(db, owner, dataset.club, today, log);

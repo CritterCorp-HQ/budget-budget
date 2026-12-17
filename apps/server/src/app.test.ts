@@ -11,6 +11,50 @@ function fakeDb(execute: () => Promise<unknown>) {
 }
 
 describe("app", () => {
+  it.each([
+    ["/api/auth/sign-in/email", 64],
+    ["/api/invitations/bad/sign-up", 64],
+    ["/api/ynab/import", 16],
+    ["/api/nope", 1024],
+    ["/mcp", 1024],
+  ] as const)("limits declared and streaming requests to %s", async (path, kib) => {
+    const { app } = createTestApp(fakeDb(async () => []));
+    const size = kib * 1024;
+    for (const declared of [true, false]) {
+      let reads = 0;
+      const body = new ReadableStream(
+        {
+          pull(controller) {
+            reads++;
+            controller.enqueue(new Uint8Array(reads === 1 ? size : 1));
+            if (reads === 3) controller.close();
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const headers = new Headers({ "content-type": "application/json" });
+      if (declared) headers.set("content-length", String(size + 1));
+      else headers.set("transfer-encoding", "chunked");
+      const init = { method: "POST", headers, body, duplex: "half" as const };
+      expect((await app.request(path, init)).status).toBe(413);
+      expect(reads).toBe(declared ? 0 : 2);
+    }
+  });
+  it("checks an unknown invitation before parsing JSON", async () => {
+    const { app } = createTestApp(
+      fakeDb(async () => []),
+      { singlePerson: true },
+    );
+    expect(
+      (
+        await app.request("/api/invitations/bad/sign-up", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{",
+        })
+      ).status,
+    ).toBe(404);
+  });
   it("reports health without a session", async () => {
     const { app } = createTestApp(
       fakeDb(async () => []),
@@ -18,7 +62,7 @@ describe("app", () => {
     );
     const res = await app.request("/api/health");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "ok", version: "1.2.3" });
+    expect(await res.json()).toEqual({ status: "ok" });
   });
 
   it("reports degraded health when the database is unreachable", async () => {
@@ -59,7 +103,16 @@ describe("app", () => {
         expect(res.headers.get("cache-control") ?? "").not.toMatch(/immutable|max-age=\d{3,}/);
       }
       // A deep link (installed app, reload) gets the shell, an API path never does.
-      expect(await (await app.request("/workspaces/abc/accounts")).text()).toContain("shell");
+      const shell = await app.request("/workspaces/abc/accounts");
+      expect(await shell.text()).toContain("shell");
+      for (const res of [shell, await app.request("/api/health")]) {
+        expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+        expect(res.headers.get("x-frame-options")).toBe("DENY");
+        expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+        expect(res.headers.get("permissions-policy")).toContain("camera=()");
+        expect(res.headers.get("referrer-policy")).toBe("same-origin");
+        expect(res.headers.has("strict-transport-security")).toBe(false);
+      }
       expect((await app.request("/api/nope")).status).toBe(404);
     } finally {
       rmSync(dist, { recursive: true, force: true });
@@ -139,7 +192,7 @@ describe("admin system API", () => {
     const body = (await (await owner.get("/admin/system")).json()) as {
       updater: { kind: string };
     };
-    expect(body.updater.kind).toBe("unreachable");
+    expect(body.updater).toEqual({ kind: "unreachable" });
   });
 
   it("requires a session and the instance owner", async () => {

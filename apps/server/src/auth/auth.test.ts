@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { users } from "../db/schema.ts";
+import { knownDevices, users } from "../db/schema.ts";
 import { createTestApp, createTestDatabase } from "../test/harness.ts";
 import { clearSignInAttempts } from "./sign-in-lockout.ts";
 
@@ -19,6 +19,21 @@ function setup() {
 }
 
 describe("first user", () => {
+  it("requires the setup token before creating any account", async () => {
+    const client = setup();
+    for (const setupToken of [undefined, "wrong"]) {
+      const res = await client().post("/auth/sign-up/email", {
+        setupToken,
+        name: "Guest",
+        email: "guest@example.com",
+        password: "correct horse battery",
+      });
+      expect(res.status).toBe(403);
+      expect(await json(res)).toMatchObject({ code: "INVALID_SETUP_TOKEN" });
+    }
+    expect(await database.db.select().from(users)).toHaveLength(0);
+  });
+
   it("is told that setup is needed until an account exists", async () => {
     const client = setup();
     expect(await json(await client().get("/setup"))).toEqual({ needed: true });
@@ -78,6 +93,60 @@ describe("sign-up after the first user", () => {
     expect(await json(res)).toMatchObject({ code: "SIGNUP_CLOSED" });
     const [{ n } = { n: 0 }] = await database.db.select({ n: count() }).from(users);
     expect(n).toBe(1);
+  });
+
+  it("rolls back the new account when the invitation update loses the race", async () => {
+    const client = setup();
+    const owner = client();
+    await owner.signUp("owner@example.com");
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const invite = await json<{ url: string }>(
+      await owner.post(`/workspaces/${workspace.id}/invitations`, { role: "viewer" }),
+    );
+    const token = invite.url.split("/").pop();
+    // PGlite serializes transactions. Simulate the zero-row UPDATE a losing
+    // PostgreSQL transaction sees after waiting for the winner's row lock.
+    await database.client.exec(`
+      CREATE FUNCTION skip_claim() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN RETURN NULL; END $$;
+      CREATE TRIGGER skip_claim BEFORE UPDATE ON invitations
+        FOR EACH ROW EXECUTE FUNCTION skip_claim();
+    `);
+    try {
+      const result = await client().post(`/invitations/${token}/sign-up`, {
+        name: "Guest",
+        email: "guest@example.com",
+        password: "correct horse battery",
+      });
+      expect(result.status).toBe(409);
+      expect(await database.db.select().from(users)).toHaveLength(1);
+    } finally {
+      await database.client.exec(
+        "DROP TRIGGER skip_claim ON invitations; DROP FUNCTION skip_claim();",
+      );
+    }
+  });
+
+  it("creates only one account for simultaneous sign-ups with one invitation", async () => {
+    const client = setup();
+    const owner = client();
+    await owner.signUp("owner@example.com");
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const invite = await json<{ url: string }>(
+      await owner.post(`/workspaces/${workspace.id}/invitations`, { role: "viewer" }),
+    );
+    const token = invite.url.split("/").pop();
+    const results = await Promise.all(
+      ["a", "b"].map((name) =>
+        client().post(`/invitations/${token}/sign-up`, {
+          name,
+          email: `${name}@example.com`,
+          password: "correct horse battery",
+        }),
+      ),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(await database.db.select().from(users)).toHaveLength(2);
   });
 
   it("is open with an invitation, once", async () => {
@@ -220,6 +289,22 @@ describe("sign-in lockout per account", () => {
   const wrong = (email: string, ip: string) =>
     setup()({ peer: ip }).post("/auth/sign-in/email", { email, password: "wrong password here" });
 
+  it("keeps a familiar browser usable without reopening distributed guesses", async () => {
+    const email = "owner@example.com";
+    await setup()().signUp(email);
+    const browser = setup()();
+    expect((await browser.signIn(email)).status).toBe(200);
+    await browser.post("/auth/sign-out", {});
+    for (let i = 1; i <= 5; i++) expect((await wrong(email, `192.0.2.${i}`)).status).toBe(401);
+    expect((await browser.signIn(email)).status).toBe(200);
+    expect((await wrong(email, "192.0.2.99")).status).toBe(429);
+    for (let i = 0; i < 5; i++)
+      expect(
+        (await browser.post("/auth/sign-in/email", { email, password: "incorrect" })).status,
+      ).toBe(401);
+    expect((await browser.signIn(email)).status).toBe(429);
+  });
+
   it("blocks an account after repeated wrong passwords, whatever the IP", async () => {
     await setup()().signUp("owner@example.com");
     for (let i = 1; i <= 5; i++)
@@ -356,6 +441,7 @@ describe("password rules and change", () => {
     expect((await laptop.signIn("owner@example.com")).status).toBe(200);
 
     expect((await changePassword(laptop)).status).toBe(200);
+    expect(await database.db.select().from(knownDevices)).toHaveLength(0);
 
     expect((await laptop.get("/me")).status).toBe(200);
     expect((await phone.get("/me")).status).toBe(401);

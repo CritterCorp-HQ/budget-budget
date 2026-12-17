@@ -2,8 +2,16 @@ import { Alert, Badge, Button, Group, Modal, Table, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
+
+export function syncErrorText(error: string, t: TFunction) {
+  // A run can contain several account-prefixed errors.
+  return error
+    .replaceAll("provider_unreachable", t("bankSync.unreachable"))
+    .replaceAll("provider_error", t("bankSync.providerError"));
+}
 
 const runsKey = (workspaceId: string, connectionId: string) =>
   ["workspaces", workspaceId, "bank", "runs", connectionId] as const;
@@ -97,7 +105,7 @@ function RunsTable({ runs }: { runs: Awaited<ReturnType<typeof fetchRuns>> }) {
                 <Table.Td>
                   {run.error ? (
                     <Text c="red" size="sm">
-                      {run.error}
+                      {syncErrorText(run.error, t)}
                     </Text>
                   ) : (
                     <Text size="sm">
@@ -135,7 +143,10 @@ export function useSyncNow(workspaceId: string, connectionId: string) {
     mutationFn: () => requestSync(workspaceId, connectionId),
     onSuccess: (run) => {
       if (run.status === "failed") {
-        notifications.show({ color: "red", message: run.error ?? t("bankSync.failed") });
+        notifications.show({
+          color: "red",
+          message: run.error ? syncErrorText(run.error, t) : t("bankSync.failed"),
+        });
       } else {
         notifications.show({ color: "green", message: t("bankSync.done") });
       }

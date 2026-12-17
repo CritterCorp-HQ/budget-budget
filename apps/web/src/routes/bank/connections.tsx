@@ -33,7 +33,13 @@ import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
-import { ImportHistory, requestSync, SyncNowButton, useSyncNow } from "./import-history.tsx";
+import {
+  ImportHistory,
+  requestSync,
+  SyncNowButton,
+  syncErrorText,
+  useSyncNow,
+} from "./import-history.tsx";
 import {
   aspspsQuery,
   type BankAccountRow,
@@ -426,7 +432,7 @@ function ConnectionRow({
               {connection.lastSyncedAt ? dateTime(connection.lastSyncedAt) : "–"}
             </Text>
             {connection.lastError ? (
-              <Tooltip label={connection.lastError} multiline maw={320}>
+              <Tooltip label={syncErrorText(connection.lastError, t)} multiline maw={320}>
                 <Group gap={2} wrap="nowrap" c="red">
                   <IconAlertTriangle size={16} aria-hidden />
                   <Text size="xs" c="red">
@@ -560,7 +566,7 @@ function ConnectionDetails({
             : t("bankConnections.expiredOn", { date: date(connection.validUntil) })}
         </Text>
       )}
-      {connection.lastError && <Alert color="red">{connection.lastError}</Alert>}
+      {connection.lastError && <Alert color="red">{syncErrorText(connection.lastError, t)}</Alert>}
 
       <MappingTable connection={connection} all={all} editable={editable} />
       <SettingsForm connection={connection} editable={editable} />

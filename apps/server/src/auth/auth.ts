@@ -4,11 +4,11 @@
  *
  * Who may sign up is decided here, in one place (`user.create.before`), so no route can
  * accidentally bypass it:
- * - on a fresh installation (no users) anyone may — and becomes the **instance owner**;
+ * - on a fresh installation (no users) the setup token is required — and becomes the **instance owner**;
  * - afterwards only with a valid invitation. The invitation routes run the sign-up inside
- *   {@link withInvitation}; calling `/api/auth/sign-up/email` directly is rejected.
+ *   a transaction with the invitation claim; calling `/api/auth/sign-up/email` directly is rejected.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
+import { timingSafeEqual } from "node:crypto";
 import { MIN_PASSWORD_LENGTH } from "@budget-budget/core";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -16,9 +16,17 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { twoFactor } from "better-auth/plugins";
 import { count, eq } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { authAccounts, sessions, twoFactors, users, verifications } from "../db/schema.ts";
+import {
+  authAccounts,
+  knownDevices,
+  sessions,
+  twoFactors,
+  users,
+  verifications,
+} from "../db/schema.ts";
 import { CLIENT_IP_HEADER } from "../lib/client-ip.ts";
-import { findOpenInvitation } from "./invitations.ts";
+import { acceptInvitation, findOpenInvitation, hashToken } from "./invitations.ts";
+import { countAttempt, DEVICE_COOKIE, knownDevicePlugin } from "./known-devices.ts";
 import { isBreachedPassword } from "./pwned-passwords.ts";
 import {
   discardIfDead,
@@ -26,11 +34,12 @@ import {
   SESSION_REFRESH_SECONDS,
   settleNewSession,
 } from "./sessions.ts";
-import { clearSignInAttempts, registerSignInAttempt } from "./sign-in-lockout.ts";
+import { clearSignInAttempts } from "./sign-in-lockout.ts";
 
 export interface AuthOptions {
   db: Database;
   secret: string;
+  setupToken: string | undefined;
   /** Public URL (`APP_URL`). */
   baseURL: string;
   /**
@@ -50,13 +59,6 @@ export interface AuthOptions {
   };
 }
 
-/** The invitation token a sign-up is currently running under (set by the invitation routes only). */
-const signUpInvitation = new AsyncLocalStorage<{ token: string }>();
-
-export function withInvitation<T>(token: string, run: () => Promise<T>): Promise<T> {
-  return signUpInvitation.run({ token }, run);
-}
-
 export const SIGNUP_CLOSED = "SIGNUP_CLOSED";
 export const PASSWORD_COMPROMISED = "PASSWORD_COMPROMISED";
 export const SIGN_IN_LOCKED = "SIGN_IN_LOCKED";
@@ -74,16 +76,43 @@ const NEW_PASSWORD_FIELD: Record<string, string> = {
   "/change-password": "newPassword",
 };
 
-export function createAuth({
-  db,
-  secret,
-  baseURL,
-  rateLimit,
-  breachCheck,
-  passwordHasher,
-}: AuthOptions) {
+export function createAuth(options: AuthOptions) {
+  const auth = buildAuth(options);
+  return Object.assign(auth, {
+    // The adapter and our hooks normally use independent queries. Bind both to the
+    // same transaction so even a concurrent /accept rolls back the losing account.
+    async signUpInvited(
+      token: string,
+      body: { name: string; email: string; password: string },
+      headers: Headers,
+    ) {
+      return options.db.transaction(async (db) => {
+        // Same hooks, password rules, hasher and breach check. Two-factor registers
+        // stateless handlers. The limiter store is module-wide and its HTTP middleware
+        // does not run on direct API calls, just as before.
+        const scoped = buildAuth({ ...options, db }, token);
+        const result = await scoped.api.signUpEmail({ body, headers, returnHeaders: true });
+        const accepted = await acceptInvitation(db, result.response.user, token);
+        if (!accepted.ok)
+          throw new APIError("CONFLICT", {
+            code: SIGNUP_CLOSED,
+            message: "Invitation unavailable.",
+          });
+        return { headers: result.headers, workspaceId: accepted.workspaceId };
+      });
+    },
+  });
+}
+
+function buildAuth(
+  { setupToken, db, secret, baseURL, rateLimit, breachCheck, passwordHasher }: AuthOptions,
+  invitation?: string,
+) {
+  const deviceAttempts = new WeakMap<Request, string>();
   return betterAuth({
     baseURL,
+    // The main instance already emits configuration warnings at startup.
+    ...(invitation && { logger: { level: "error" as const } }),
     basePath: "/api/auth",
     secret,
     rateLimit: { enabled: rateLimit?.enabled ?? true },
@@ -108,6 +137,7 @@ export function createAuth({
       // turn it into a session. The plugin rate limits these paths and locks an account after
       // repeated wrong codes. Secrets and backup codes are stored encrypted with `secret`.
       twoFactor({ issuer: "Budget Budget" }),
+      knownDevicePlugin(db),
     ],
     emailAndPassword: {
       enabled: true,
@@ -130,10 +160,16 @@ export function createAuth({
           const current = await getSessionFromCtx(ctx);
           if (current && (await discardIfDead(db, current))) ctx.context.session = null;
         }
-        // Per-account backoff (ADR 0023): count the attempt before the password is checked.
+        // Password backoff (ADR 0034): count the attempt before the password is checked.
         const email = signInEmail(ctx);
         if (email) {
-          const retryAfterSeconds = await registerSignInAttempt(db, email);
+          const cookie = ctx.context.createAuthCookie(DEVICE_COOKIE);
+          const { tokenHash, retryAfterSeconds } = await countAttempt(
+            db,
+            email,
+            ctx.getCookie(cookie.name),
+          );
+          if (tokenHash && ctx.request) deviceAttempts.set(ctx.request, tokenHash);
           if (retryAfterSeconds !== null) {
             throw new APIError("TOO_MANY_REQUESTS", {
               code: SIGN_IN_LOCKED,
@@ -156,7 +192,22 @@ export function createAuth({
       after: createAuthMiddleware(async (ctx) => {
         const email = signInEmail(ctx);
         // A correct password (with or without a pending second factor) clears the counter.
-        if (email && !(ctx.context.returned instanceof Error)) await clearSignInAttempts(db, email);
+        if (ctx.context.returned instanceof Error) return;
+        if (email) {
+          const hash = ctx.request && deviceAttempts.get(ctx.request);
+          if (hash)
+            await db
+              .update(knownDevices)
+              .set({ failures: 0, lockedUntil: null })
+              .where(eq(knownDevices.tokenHash, hash));
+          else await clearSignInAttempts(db, email);
+        }
+        const userId = ctx.context.session?.user.id;
+        if (
+          userId &&
+          ["/change-password", "/revoke-sessions", "/revoke-other-sessions"].includes(ctx.path)
+        )
+          await db.delete(knownDevices).where(eq(knownDevices.userId, userId));
       }),
     },
     user: {
@@ -167,6 +218,12 @@ export function createAuth({
     },
     databaseHooks: {
       session: {
+        delete: {
+          after: async (session, ctx) => {
+            if (ctx?.path === "/revoke-session")
+              await db.delete(knownDevices).where(eq(knownDevices.sessionId, session.id));
+          },
+        },
         create: {
           // Every way to a session (password sign-in, the second-factor steps, a trusted
           // device, sign-up) creates it through here, so a disabled account can't get one,
@@ -198,15 +255,28 @@ export function createAuth({
       },
       user: {
         create: {
-          before: async (user) => {
+          before: async (user, ctx) => {
             const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users);
             if (n === 0) {
+              const supplied = ctx?.body?.setupToken;
+              if (
+                !setupToken ||
+                typeof supplied !== "string" ||
+                !timingSafeEqual(
+                  Buffer.from(hashToken(supplied)),
+                  Buffer.from(hashToken(setupToken)),
+                )
+              ) {
+                throw new APIError("FORBIDDEN", {
+                  code: "INVALID_SETUP_TOKEN",
+                  message: "Invalid setup token.",
+                });
+              }
               // Two simultaneous first sign-ups both get here; the unique index
               // `users_one_instance_owner` lets only one of the inserts through.
               return { data: { ...user, instanceRole: "owner" } };
             }
-            const invitation = signUpInvitation.getStore();
-            const open = invitation && (await findOpenInvitation(db, invitation.token));
+            const open = invitation && (await findOpenInvitation(db, invitation));
             if (!open || (open.email && open.email.toLowerCase() !== user.email.toLowerCase())) {
               throw new APIError("FORBIDDEN", {
                 code: SIGNUP_CLOSED,

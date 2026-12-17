@@ -3,12 +3,14 @@ import { serve } from "@hono/node-server";
 import pino from "pino";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth/auth.ts";
+import { newInvitationToken } from "./auth/invitations.ts";
 import { backfillReadableMemos } from "./bank/backfill.ts";
 import { createInProcessImporter, type Importer } from "./bank/importer.ts";
 import { createScheduler } from "./bank/scheduler.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
+import { users } from "./db/schema.ts";
 import { trustedProxies } from "./lib/client-ip.ts";
 import { localToday } from "./lib/clock.ts";
 import { appOrigin } from "./lib/csrf.ts";
@@ -40,7 +42,14 @@ await materializeAll(db, localToday, log);
 const updater = config.UPDATER_URL
   ? new UpdaterClient(config.UPDATER_URL, deriveUpdaterToken(config.APP_SECRET))
   : undefined;
+const [existing] = await db.select({ id: users.id }).from(users).limit(1);
+const setupToken = existing ? undefined : (config.SETUP_TOKEN ?? newInvitationToken().token);
+if (setupToken && !config.SETUP_TOKEN) {
+  // Always visible, even with a restrictive LOG_LEVEL.
+  console.info("First-run setup token:", setupToken);
+}
 const auth = createAuth({
+  setupToken,
   db,
   secret: config.APP_SECRET,
   baseURL: config.APP_URL,
