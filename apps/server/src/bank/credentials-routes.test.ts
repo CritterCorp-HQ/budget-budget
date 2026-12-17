@@ -141,13 +141,12 @@ describe("bank credentials", () => {
     expect(s.calls).toHaveLength(0);
   });
 
-  it("answers 422 with the API's message when the credentials are rejected", async () => {
+  it("answers 422 without the API's message when the credentials are rejected", async () => {
     const s = await setup(() => Response.json({ message: "Invalid signature" }, { status: 401 }));
     const res = await s.owner.request("PUT", url(s.w), body);
     expect(res.status).toBe(422);
     expect(await json(res)).toEqual({
       error: "credentials_rejected",
-      message: "Invalid signature",
     });
     expect(await database.db.select().from(bankProviderCredentials)).toHaveLength(0);
   });

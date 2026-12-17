@@ -18,7 +18,7 @@ Built by GitHub Actions ([`ci.yml`](../../.github/workflows/ci.yml)) for `linux/
 | `sha-<commit>` | a specific commit on `main`                              |
 
 Releases are cut by hand ([releasing.md](releasing.md), [ADR 0018](../adr/0018-release-channels.md)).
-The UI and `/api/health` show the running version (`v1.2.3` or `main@<commit>`).
+The owner’s system page and authenticated `/api/admin/system` show the running version (`v1.2.3` or `main@<commit>`).
 
 Every image is **signed** by CI ([signed images](#signed-images)); the updater only installs
 signed ones.
@@ -308,6 +308,16 @@ Everything else is configured in the UI.
 
 ## Reverse proxy
 
+Terminate TLS and set HSTS at the reverse proxy once HTTPS is permanent. The app leaves
+HSTS to the proxy. Limit request bodies there too (for example, nginx `client_max_body_size 1m;`)
+so oversized uploads are rejected before proxy buffering. The app caps API and MCP requests at
+1 MiB, auth and invitation requests at 64 KiB, and YNAB requests at 16 KiB. YNAB sends only
+the token and import settings here and fetches the budget server-side.
+
+The production SPA loads scripts and its service worker from the same origin. Mantine needs
+inline styles. Bank logos may also load from Enable Banking. Keep the app's security headers
+when proxying responses.
+
 Run behind a TLS-terminating reverse proxy (Caddy, Traefik, nginx) for anything beyond localhost.
 `APP_URL` must match the URL users open (scheme, host and port): the server only accepts
 state-changing requests (sign-in, saving, deleting — everything but reading) from that origin, as
@@ -351,7 +361,7 @@ limit and the bank sees the proxy's address.
 
 ## Health
 
-- `GET /api/health` → `200 {"status":"ok","version":"…"}` or `503` when the database is
+- `GET /api/health` → `200 {"status":"ok"}` or `503` when the database is
   unreachable.
 - The image has a Docker `HEALTHCHECK` on that endpoint.
 - Import runs report to Healthchecks if configured — see

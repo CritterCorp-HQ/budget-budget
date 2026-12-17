@@ -264,7 +264,7 @@ async function run(
     })
     .where(eq(bankConnections.id, connectionId));
 
-  if (error) await pinger?.fail(created.id, error);
+  if (error) await pinger?.fail(created.id, expired ? renewHint : "Sync failed");
   else await pinger?.success(created.id, summarize(stats));
   return { kind: "done", run: finished, retryable };
 }
@@ -715,24 +715,13 @@ async function importTransactions(
 /** Short text for the Healthchecks ping body. */
 export function summarize(stats: RunStats): string {
   const total = (key: "imported" | "matched") => stats.accounts.reduce((sum, a) => sum + a[key], 0);
-  const lines = [
-    `${stats.accounts.length} account(s): ${total("imported")} new, ${total("matched")} matched`,
-    ...stats.accounts.map(
-      (a) =>
-        `${a.name}: ${a.imported} new, ${a.matched} matched, ${a.skipped} skipped of ${a.fetched}`,
-    ),
-  ];
-  return lines.join("\n");
+  return `${stats.accounts.length} account(s): ${total("imported")} new, ${total("matched")} matched`;
 }
 
 function describeError(error: unknown): string {
-  if (error instanceof EnableBankingError) {
-    const body = error.body;
-    const detail =
-      body && typeof body === "object" && "message" in body ? ` (${String(body.message)})` : "";
-    return `${error.message}${detail}`;
-  }
-  return error instanceof Error ? error.message : String(error);
+  return error instanceof EnableBankingError
+    ? `provider_error (${error.status})`
+    : "provider_unreachable";
 }
 
 /** Outages, rate limits and network failures are worth retrying; everything else isn't. */

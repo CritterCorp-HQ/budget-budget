@@ -33,8 +33,8 @@ type Warning = "redirect_url_missing" | "not_production" | "inactive";
 
 class SaveError extends Error {
   readonly code: string;
-  constructor(code: string, message?: string) {
-    super(message ?? code);
+  constructor(code: string) {
+    super(code);
     this.code = code;
   }
 }
@@ -209,8 +209,8 @@ function Wizard({
         json: { applicationId: applicationId.trim(), privateKeyPem: pem.trim() },
       });
       if (res.ok) return (await res.json()).warnings as Warning[];
-      const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-      throw new SaveError(body.error ?? "failed", body.message);
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new SaveError(body.error ?? "failed");
     },
     onSuccess: async (result) => {
       onSaving();
@@ -239,7 +239,7 @@ function Wizard({
       case "invalid_key":
         return t("bankCredentials.errors.invalidKey");
       case "credentials_rejected":
-        return t("bankCredentials.errors.rejected", { message: error.message });
+        return t("bankCredentials.errors.rejected");
       case "provider_unreachable":
         return t("bankCredentials.errors.unreachable");
       default:

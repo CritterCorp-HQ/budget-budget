@@ -53,7 +53,8 @@ export function createUpdaterServer(updater: Updater, token: string) {
       if (error instanceof ChannelUnavailableError) {
         return send(409, { error: "channel_unavailable", message: error.message });
       }
-      return send(500, { error: "internal", message: String(error) });
+      console.error("Updater request failed", error);
+      return send(500, { error: "internal" });
     }
   });
 }

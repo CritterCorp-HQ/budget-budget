@@ -6,7 +6,6 @@
  * neither stored nor logged.
  */
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
@@ -52,13 +51,6 @@ export function ynabRoutes({
 }) {
   return new Hono<SessionEnv>()
     .use("*", requireSession)
-    .use(
-      "*",
-      bodyLimit({
-        maxSize: 16 * 1024,
-        onError: (c) => c.json({ error: "payload_too_large" as const }, 413),
-      }),
-    )
     .post("/budgets", jsonBody(listBudgets), async (c) => {
       try {
         const client = new YnabClient(c.req.valid("json").token, { fetch, timeoutMs: 30_000 });
@@ -108,7 +100,7 @@ function failure(error: unknown) {
         return { body: { error: "invalid_token" as const }, status: 400 as const };
       case "forbidden":
         return {
-          body: { error: "ynab_forbidden" as const, detail: error.detail },
+          body: { error: "ynab_forbidden" as const },
           status: 400 as const,
         };
       case "not_found":
@@ -117,14 +109,14 @@ function failure(error: unknown) {
         return { body: { error: "ynab_rate_limited" as const }, status: 429 as const };
       default:
         return {
-          body: { error: "ynab_unavailable" as const, detail: error.detail },
+          body: { error: "ynab_unavailable" as const },
           status: 502 as const,
         };
     }
   }
   if (error instanceof YnabMappingError) {
     return {
-      body: { error: "import_failed" as const, code: error.code, message: error.message },
+      body: { error: "import_failed" as const, code: error.code },
       status: 422 as const,
     };
   }
