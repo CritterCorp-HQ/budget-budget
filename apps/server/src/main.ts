@@ -8,6 +8,7 @@ import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
 import { users } from "./db/schema.ts";
+import { createBackgroundJobs } from "./jobs.ts";
 import { trustedProxies } from "./lib/client-ip.ts";
 import { appOrigin } from "./lib/csrf.ts";
 import { SecretBox } from "./lib/secret-box.ts";
@@ -45,6 +46,8 @@ const auth = createAuth({
     : undefined,
 });
 const secrets = new SecretBox(config.APP_SECRET);
+const jobs = createBackgroundJobs(config, log);
+// Register domain queues here with await jobs.register(area, setup, inProcess).
 const app = createApp({
   db,
   auth,
@@ -64,6 +67,7 @@ const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
 async function shutdown(signal: string) {
   log.info({ signal }, "shutting down");
   server.close();
+  await jobs.stop();
   await close();
   process.exit(0);
 }

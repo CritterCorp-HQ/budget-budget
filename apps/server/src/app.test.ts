@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { Database } from "./db/client.ts";
 import { UpdaterClient } from "./system/updater-client.ts";
 import { createTestApp, createTestDatabase } from "./test/harness.ts";
+import { createWorld } from "./test/world.ts";
 
 function fakeDb(execute: () => Promise<unknown>) {
   return { execute } as unknown as Database;
@@ -126,6 +127,11 @@ describe("admin system API", () => {
   beforeEach(() => database.reset());
 
   /** An app with a signed-in instance owner. */
+  it("passes app dependencies through the workspace fixture", async () => {
+    const { owner } = await createWorld(database, { deps: { version: "fixture" } });
+    expect(await (await owner.get("/admin/system")).json()).toMatchObject({ version: "fixture" });
+  });
+
   async function ownerApp(updater?: UpdaterClient) {
     const { client } = createTestApp(database.db, { version: "main@a", updater });
     const owner = client();

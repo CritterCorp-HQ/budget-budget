@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { createApp } from "../app.ts";
+import { type AppDeps, createApp } from "../app.ts";
 import { type AuthOptions, createAuth } from "../auth/auth.ts";
 import { type Database, drizzleOptions } from "../db/client.ts";
 import { migrationsFolder } from "../db/migrate.ts";
@@ -131,6 +131,7 @@ export function createTestApp(
     breachCheck,
     log,
     singlePerson = false,
+    deps,
   }: {
     updater?: UpdaterClient | undefined;
     version?: string;
@@ -152,6 +153,8 @@ export function createTestApp(
      * isolation tests with several workspaces) run unchanged; tests of the mode switch it on.
      */
     singlePerson?: boolean;
+    /** Further dependencies of the app's own areas (e.g. a background job runner). */
+    deps?: Partial<AppDeps>;
   } = {},
 ) {
   const auth = createAuth({
@@ -177,6 +180,7 @@ export function createTestApp(
     proxies: proxies && trustedProxies(proxies),
     log,
     singlePerson,
+    ...deps,
   });
   return { app, secrets, client: (options?: ClientOptions) => new TestClient(app, options) };
 }

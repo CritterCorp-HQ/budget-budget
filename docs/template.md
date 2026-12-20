@@ -135,7 +135,6 @@ them):
 
 | Piece                                                    | In Budget Budget                                                                      |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Background jobs and schedules in PostgreSQL (pg-boss)    | ADR 0006, `apps/server/src/bank/scheduler.ts`, `importer.ts`                          |
 | Healthchecks pings with SSRF protection and an allowlist | `apps/server/src/integrations/healthchecks/`, `system/healthchecks-allowlist.ts`      |
 | Money as integer minor units, amount entry with formulas | ADR 0004, `packages/core/src/money.ts`, `formula.ts`, `apps/web/src/amount-input.tsx` |
 | Drag and drop sorting                                    | `apps/web/src/dnd.tsx` (`@dnd-kit`)                                                   |

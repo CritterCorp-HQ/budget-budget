@@ -20,9 +20,24 @@ and the updater refuses and never runs one that isn't
 ([ADR 0025](adr/0025-signed-images-and-verified-updates.md)).
 
 One image, one app process: it serves the web app and the JSON API. PostgreSQL is the only other
-service ([ADR 0003](adr/0003-postgresql.md)). An app that needs background jobs (imports,
-reminders) runs them in the same process; Budget Budget does that with pg-boss (its ADR 0006),
-which needs no further service.
+service ([ADR 0003](adr/0003-postgresql.md)).
+
+## Background jobs
+
+In `apps/server/src/main.ts`, call `await jobs.register(area, setup, inProcess)` for each
+independent group of jobs. The runner starts pg-boss lazily in the app process, using the
+same PostgreSQL database (its own `pgboss` schema). Each group has its own connection pool.
+In `setup(boss)`, call `await boss.createQueue(name, options)`, `await boss.work(name, handler)`
+and optionally `await boss.schedule(name, cron)`. Return the small API the routes need.
+Register consumers first so shutdown drains producers first.
+
+If startup fails, the runner stops that group and calls `inProcess(true, onStop)`.
+Return the same API and register timer cleanup with `onStop`. With `BACKGROUND_JOBS=false`
+(the demo), `inProcess(false, onStop)` handles explicit requests only, without timers.
+Tests can inject that API via `createTestApp(db, { deps })` or `createWorld(database, { deps })`.
+
+For timestamps in the UI, `useFormat().relative(value, now)` formats the distance in the
+current language. The optional reference time is in milliseconds.
 
 ## Repository layout
 

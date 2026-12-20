@@ -361,6 +361,7 @@ try {
     APP_SECRET: config.secret,
     APP_VERSION: "demo",
     PASSWORD_BREACH_CHECK: "false",
+    BACKGROUND_JOBS: "false",
     LOG_LEVEL: process.env.DEMO_LOG_LEVEL ?? "warn",
     UPDATER_URL: "",
   });

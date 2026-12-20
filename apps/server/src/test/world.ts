@@ -10,9 +10,9 @@ export const json = async <T = Record<string, unknown>>(res: Response) => (await
 
 export async function createWorld(
   database: Awaited<ReturnType<typeof createTestDatabase>>,
-  { today }: { today?: (() => string) | undefined } = {},
+  options: Parameters<typeof createTestApp>[1] = {},
 ) {
-  const { client } = createTestApp(database.db, { today });
+  const { client } = createTestApp(database.db, options);
   const owner = client();
   await owner.signUp("owner@example.com", "Olga");
   const home = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
