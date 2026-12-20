@@ -52,6 +52,8 @@ export interface ClientOptions {
   headers?: Record<string, string>;
 }
 
+export const TEST_SETUP_TOKEN = "test-only-setup-token";
+
 /** A browser-like client with a cookie jar, talking to the app in-process. */
 export class TestClient {
   readonly #app: ReturnType<typeof createApp>;
@@ -103,7 +105,12 @@ export class TestClient {
 
   /** Signs up through the auth API; first call on an empty instance creates the owner. */
   signUp(email: string, name = email.split("@")[0] ?? "User") {
-    return this.post("/auth/sign-up/email", { email, name, password: "correct horse battery" });
+    return this.post("/auth/sign-up/email", {
+      setupToken: TEST_SETUP_TOKEN,
+      email,
+      name,
+      password: "correct horse battery",
+    });
   }
 
   signIn(email: string) {
@@ -148,6 +155,7 @@ export function createTestApp(
   } = {},
 ) {
   const auth = createAuth({
+    setupToken: TEST_SETUP_TOKEN,
     db,
     secret: "test-secret-test-secret-test-secret-00",
     baseURL: APP_URL,

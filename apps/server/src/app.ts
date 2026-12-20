@@ -1,11 +1,13 @@
-import { SINGLE_PERSON_MODE } from "@app-template/core";
+import { MAX_USER_NAME_LENGTH, SINGLE_PERSON_MODE } from "@app-template/core";
 import { CHANNELS, type UpdaterStatus } from "@app-template/updater";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
-import { type Auth, withInvitation } from "./auth/auth.ts";
+import type { Auth } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
 import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
@@ -46,7 +48,7 @@ export interface AppDeps {
 }
 
 const signUpViaInvitation = z.object({
-  name: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(MAX_USER_NAME_LENGTH),
   email: z.email(),
   password: z.string().min(8).max(128),
 });
@@ -56,6 +58,7 @@ export function createApi({
   auth,
   appUrl,
   version,
+  log,
   updater,
   proxies = trustedProxies([]),
   singlePerson = SINGLE_PERSON_MODE,
@@ -73,7 +76,8 @@ export function createApi({
         // Another check or update is running; show its progress instead.
         return updaterInfo((u) => u.status());
       }
-      return { kind: "unreachable" as const, message: String(error) };
+      log?.warn({ error }, "Updater unreachable");
+      return { kind: "unreachable" as const };
     }
   }
 
@@ -99,9 +103,9 @@ export function createApi({
       .get("/health", async (c) => {
         try {
           await db.execute(sql`select 1`);
-          return c.json({ status: "ok" as const, version });
+          return c.json({ status: "ok" as const });
         } catch {
-          return c.json({ status: "degraded" as const, version }, 503);
+          return c.json({ status: "degraded" as const }, 503);
         }
       })
       // better-auth: /api/auth/sign-in/email, /sign-out, /get-session, …
@@ -127,32 +131,38 @@ export function createApi({
         });
       })
       // Public: the only way to create an account once the instance has its owner.
-      .post("/invitations/:token/sign-up", jsonBody(signUpViaInvitation), async (c) => {
-        const token = c.req.param("token");
-        const body = c.req.valid("json");
-        if (singlePerson || !(await findOpenInvitation(db, token)))
-          return c.json({ error: "not_found" as const }, 404);
-        try {
-          const { headers, response } = await withInvitation(token, () =>
-            auth.api.signUpEmail({ body, headers: c.req.raw.headers, returnHeaders: true }),
-          );
-          const accepted = await acceptInvitation(db, response.user, token);
-          const res = c.json(
-            { workspaceId: accepted.ok ? accepted.workspaceId : null },
-            accepted.ok ? 201 : 409,
-          );
-          for (const cookie of headers.getSetCookie()) res.headers.append("set-cookie", cookie);
-          return res;
-        } catch (error) {
-          if (error instanceof APIError) {
-            return c.json(
-              { error: error.body?.code ?? "sign_up_failed", message: error.message },
-              error.statusCode as 400 | 403 | 422,
+      .post(
+        "/invitations/:token/sign-up",
+        async (c, next) => {
+          const token = c.req.param("token");
+          if (singlePerson || !(await findOpenInvitation(db, token)))
+            return c.json({ error: "not_found" as const }, 404);
+          await next();
+        },
+        jsonBody(signUpViaInvitation),
+        async (c) => {
+          const token = c.req.param("token");
+          const body = c.req.valid("json");
+          try {
+            const { headers, workspaceId } = await auth.signUpInvited(
+              token,
+              body,
+              c.req.raw.headers,
             );
+            const res = c.json({ workspaceId }, 201);
+            for (const cookie of headers.getSetCookie()) res.headers.append("set-cookie", cookie);
+            return res;
+          } catch (error) {
+            if (error instanceof APIError) {
+              return c.json(
+                { error: error.body?.code ?? "sign_up_failed" },
+                error.statusCode as 400 | 403 | 409 | 422,
+              );
+            }
+            throw error;
           }
-          throw error;
-        }
-      })
+        },
+      )
       // Logged-in users join a workspace through an invitation.
       .post("/invitations/:token/accept", requireSession, async (c) => {
         if (singlePerson) return c.json({ error: "invalid" as const }, 404);
@@ -202,7 +212,37 @@ export function createApi({
 }
 
 export function createApp(deps: AppDeps) {
+  // Every request body is bounded before anything parses it, better-auth's included. Check
+  // smaller limits first: Hono reads chunked bodies up to the first limit. A route that needs
+  // more (an upload) registers its own, larger `limit` before the general one.
+  const limit = (maxSize: number) =>
+    bodyLimit({ maxSize, onError: (c) => c.json({ error: "payload_too_large" }, 413) });
+  const publicLimit = limit(64 * 1024);
+  const generalLimit = limit(1024 * 1024);
   const app = new Hono()
+    .use(
+      "*",
+      secureHeaders({
+        strictTransportSecurity: false,
+        xFrameOptions: "DENY",
+        referrerPolicy: "same-origin",
+        // An app that needs one of these (a barcode scanner: camera) allows it with `["self"]`.
+        permissionsPolicy: { camera: [], microphone: [], geolocation: [] },
+        contentSecurityPolicy: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'none'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          // External image hosts (logos, covers) are added here, or the images are proxied.
+          imgSrc: ["'self'", "data:", "blob:"],
+          // Mantine injects style elements and component style attributes.
+          styleSrc: ["'self'", "'unsafe-inline'"],
+        },
+      }),
+    )
+    .use("/api/auth/*", publicLimit)
+    .use("/api/invitations/*", publicLimit)
+    .use("/api/*", generalLimit)
     // Before everything under /api, better-auth's routes included (ADR 0026).
     .use("/api/*", csrfMiddleware({ appUrl: deps.appUrl, log: deps.log }))
     .route("/api", createApi(deps))

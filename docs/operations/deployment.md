@@ -18,7 +18,7 @@ Built by GitHub Actions ([`ci.yml`](../../.github/workflows/ci.yml)) for `linux/
 | `sha-<commit>` | a specific commit on `main`                              |
 
 Releases are cut by hand ([releasing.md](releasing.md), [ADR 0018](../adr/0018-release-channels.md)).
-The UI and `/api/health` show the running version (`v1.2.3` or `main@<commit>`).
+The owner’s system page and authenticated `/api/admin/system` show the running version (`v1.2.3` or `main@<commit>`).
 
 Every image is **signed** by CI ([signed images](#signed-images)); the updater only installs
 signed ones.
@@ -54,10 +54,13 @@ Database migrations run automatically when the container starts.
 
 ## First start: create the owner account
 
-**The first person to open the app creates the owner account** — the app shows a setup screen
-until an account exists, and whoever submits it becomes the _instance owner_ (the only one who
-sees the System page and can update from the UI). So open the app **right after the first start,
-and right after updating from a version without login**, before anyone else can reach it.
+Run `docker compose logs app` and copy the latest **First-run setup token**. Enter it on
+the setup page to create the instance owner, who can manage the installation and updates.
+Keep logs private. Each process generates a new token on startup while no users exist.
+For multiple replicas or automated provisioning, set the same random `SETUP_TOKEN` on all
+replicas before startup (`openssl rand -hex 32`). Configured tokens are never printed.
+Once the owner exists, the token no longer works and you can remove it from the environment.
+
 Open it at the address set in `APP_URL` (see [reverse proxy](#reverse-proxy)), otherwise the
 login rejects the request.
 
@@ -92,7 +95,7 @@ enforced. Operators should know:
 
 - The TOTP secrets and backup codes are encrypted with a key derived from `APP_SECRET`. If
   `APP_SECRET` changes, users with 2FA can't pass the second step until you disable it for them
-  (below). Keep `APP_SECRET` with the backups.
+  (below). Store `APP_SECRET` [separately from backups](#backups).
 - Brute-force protection relies on better-auth's rate limiter (always on), keyed by the client
   IP. Behind a reverse proxy, set [`TRUSTED_PROXIES`](#client-ip-and-trusted_proxies), otherwise
   all users share the proxy's limit. In addition, five wrong codes void the login attempt and ten
@@ -100,10 +103,12 @@ enforced. Operators should know:
 
 ### Wrong-password lockout
 
-Besides the per-IP limit, wrong passwords are counted **per account** ([ADR 0023](../adr/0023-per-account-sign-in-backoff.md)):
+Besides the per-IP limit, wrong passwords are counted **per account** ([ADR 0034](../adr/0034-known-device-backoff.md)):
 from the fifth attempt the account is blocked for 30 s, doubling up to 15 min, regardless of the
-source IP (unknown emails behave the same). A successful sign-in resets the counter. To clear a
-lock early:
+source IP (unknown emails behave the same). After a full sign-in, that browser uses a separate
+counter for 90 days, even after logout. A correct password resets only the counter used.
+A new browser can still be locked out by guesses from elsewhere. To reset the account
+and all its device counters:
 
 ```sh
 docker compose exec app node src/auth/clear-sign-in-lock-cli.ts person@example.com
@@ -224,6 +229,9 @@ must be the `.docker` directory of the user who ran `docker login ghcr.io`.
 
 ### From the command line
 
+Run this as the owner of the backup directory (normally root), with access to Docker and
+the registry login. Refresh the host copy of `update.sh` when upgrading older installations.
+
 ```sh
 ./update.sh
 ```
@@ -240,15 +248,19 @@ version from the command line, set `APP_TEMPLATE_IMAGE` (a pinned tag, or a movi
 
 ### Rolling back
 
-Migrations only go forward, so rolling back means old image **and** old database:
+Migrations only go forward, so rolling back means old image **and** old database.
+Run as the backup directory owner (normally root). Restoring a [new backup](#backups)
+signs everyone out. Check the archive before dropping the database.
 
 ```sh
 # 1. pin the previous version in .env, e.g. APP_TEMPLATE_IMAGE=ghcr.io/crittercorp-hq/app-template:1.2.0
 #    (the update log names the previous image)
 # 2. restore the backup taken before the update
+backup=data/backups/REPLACE_WITH_FILENAME.sql.gz
+gunzip -t "$backup" || exit 1
 docker compose stop app
-gunzip -c data/backups/<backup>.sql.gz | docker compose exec -T db \
-  sh -c 'dropdb -U app app && createdb -U app app && psql -q -U app -d app'
+gunzip -c "$backup" | docker compose exec -T db \
+  sh -c 'dropdb -U app app && createdb -U app app && psql -v ON_ERROR_STOP=1 -q -U app -d app' || exit 1
 docker compose up -d
 ```
 
@@ -278,6 +290,7 @@ tag has to exist under the new name: `edge` and `sha-<commit>` from the first bu
 | Variable                        | Required              | Default                 | Purpose                                                                                                                                                                                                                                                                                            |
 | ------------------------------- | --------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_URL`                       | yes                   | `http://localhost:3000` | Public URL, exactly as users open it (scheme, host, port): the only origin that may change data ([reverse proxy](#reverse-proxy)); invitation links                                                                                                                                                |
+| `SETUP_TOKEN`                   | no                    | generated per start     | First-run secret, at least 32 characters, required for the first account ([ADR 0035](../adr/0035-setup-token.md)); without it the server prints one to its log while no user exists                                                                                                                |
 | `APP_SECRET`                    | yes                   | —                       | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored credentials and second factors unreadable** — they have to be set up again.                                                                                                                                 |
 | `POSTGRES_PASSWORD`             | yes (Compose)         | —                       | Password of the bundled PostgreSQL                                                                                                                                                                                                                                                                 |
 | `APP_TEMPLATE_IMAGE`            | no (Compose)          | `…/app-template:latest` | Image to run; pinned by the updater when it installs a version from a channel                                                                                                                                                                                                                      |
@@ -298,6 +311,17 @@ tag has to exist under the new name: `edge` and `sha-<commit>` from the first bu
 Everything else is configured in the UI.
 
 ## Reverse proxy
+
+Terminate TLS and set HSTS at the reverse proxy once HTTPS is permanent. The app leaves
+HSTS to the proxy. Limit request bodies there too (for example, nginx `client_max_body_size 1m;`)
+so oversized uploads are rejected before proxy buffering. The app caps API requests at 1 MiB
+and the public auth and invitation requests at 64 KiB (`413 payload_too_large`), before anything
+parses them.
+
+Every response carries security headers: a Content-Security-Policy (`default-src 'self'`,
+`frame-ancestors 'none'`; Mantine needs inline styles), `X-Frame-Options: DENY`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (invitation links never leave
+the instance as a referrer) and a Permissions-Policy. Keep them when proxying responses.
 
 Run behind a TLS-terminating reverse proxy (Caddy, Traefik, nginx) for anything beyond localhost.
 `APP_URL` must match the URL users open (scheme, host and port): the server only accepts
@@ -342,20 +366,42 @@ limit and the sessions list shows the proxy's address.
 
 ## Health
 
-- `GET /api/health` → `200 {"status":"ok","version":"…"}` or `503` when the database is
+- `GET /api/health` → `200 {"status":"ok"}` or `503` when the database is
   unreachable.
 - The image has a Docker `HEALTHCHECK` on that endpoint.
 
 ## Backups
 
-All state is in PostgreSQL. Every update (admin page or `update.sh`) backs up first, into
-`data/backups/`; for regular backups use the same command:
+The updater and `update.sh` back up PostgreSQL before updates. At startup the updater sets
+`data/` and `data/backups/` to `0700` and existing SQL archives to `0600`. If permission repair
+fails, the updater logs a warning and continues. Correct the ownership and modes manually
+in that case. Compose runs the updater as root.
+Only the operator should own these paths. The app does not need access.
 
-```sh
-docker compose exec -T db pg_dump -U app -d app | gzip > backup.sql.gz
+For scheduled backups run this in Bash as the same operator after the updater has started.
+Use a separate directory so update retention never deletes scheduled backups.
+
+```bash
+set -euo pipefail
+umask 077
+mkdir -p data/scheduled
+chmod 700 data/scheduled
+set -C
+docker compose exec -T db pg_dump -U app -d app \
+  --exclude-table-data=public.sessions --exclude-table-data=public.verifications --exclude-table-data=public.known_devices |
+  gzip > "data/scheduled/app-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
 ```
 
-Keep `APP_SECRET` with the backups — without it, stored credentials and second factors can't be decrypted.
+Dumps keep the schema and all data but omit sessions, known devices and pending verifications.
+After [restoring](#rolling-back), everyone must sign in again and restart pending verification
+flows. A normal update preserves logins. Older dumps can still contain live tokens even after
+the permission repair. Replace them with fresh backups and retire old copies when safe.
+
+Encrypt backups **before sending them offsite** with age or an encrypted restic repository.
+Gzip only compresses the app's data and password hashes. Keep `.env` private (`chmod 600 .env`)
+and out of the backup set. Save `APP_SECRET` separately in a password manager and recover it
+before starting a restored instance. Without it, stored credentials, TOTP secrets and recovery
+codes cannot be decrypted.
 
 ## Building the image yourself
 

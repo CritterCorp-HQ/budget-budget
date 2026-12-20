@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createTestApp, createTestDatabase } from "../test/harness.ts";
+import { createTestApp, createTestDatabase, TEST_SETUP_TOKEN } from "../test/harness.ts";
 import { demoDataset } from "./dataset.ts";
 import { seedDemo } from "./seed.ts";
 
@@ -25,7 +25,14 @@ describe("seedDemo", () => {
     const dataset = demoDataset({ today: TODAY });
     // Explicit: the test app shares workspaces, whatever mode the app is in.
     expect(
-      await seedDemo({ db: database.db, client, dataset, today: TODAY, singlePerson: false }),
+      await seedDemo({
+        setupToken: TEST_SETUP_TOKEN,
+        db: database.db,
+        client,
+        dataset,
+        today: TODAY,
+        singlePerson: false,
+      }),
     ).toEqual({ workspaces: 2 });
 
     const owner = client();
@@ -50,7 +57,14 @@ describe("seedDemo", () => {
     const { client } = createTestApp(database.db, { today: () => TODAY, singlePerson: true });
     const dataset = demoDataset({ today: TODAY });
     expect(
-      await seedDemo({ db: database.db, client, dataset, today: TODAY, singlePerson: true }),
+      await seedDemo({
+        setupToken: TEST_SETUP_TOKEN,
+        db: database.db,
+        client,
+        dataset,
+        today: TODAY,
+        singlePerson: true,
+      }),
     ).toEqual({ workspaces: 1 });
 
     const owner = client();

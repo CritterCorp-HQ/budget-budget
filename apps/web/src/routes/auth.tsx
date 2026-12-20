@@ -1,4 +1,4 @@
-import { MIN_PASSWORD_LENGTH } from "@app-template/core";
+import { MAX_USER_NAME_LENGTH, MIN_PASSWORD_LENGTH } from "@app-template/core";
 import {
   Alert,
   Anchor,
@@ -21,11 +21,13 @@ import { safeRedirect, signIn, signUp, verifyTwoFactor } from "../session.ts";
 
 /** Email + password (+ name) form shared by setup, login and the invitation page. */
 export function CredentialsForm({
+  children,
   withName,
   submitLabel,
   initialEmail,
   onSubmit,
 }: {
+  children?: React.ReactNode;
   withName: boolean;
   submitLabel: string;
   initialEmail?: string | undefined;
@@ -45,11 +47,13 @@ export function CredentialsForm({
   return (
     <form onSubmit={handle}>
       <Stack gap="sm">
+        {children}
         {withName && (
           <TextInput
             label={t("auth.name")}
             autoComplete="name"
             required
+            maxLength={MAX_USER_NAME_LENGTH}
             value={name}
             onChange={(e) => setName(e.currentTarget.value)}
           />
@@ -85,6 +89,7 @@ export function CredentialsForm({
 }
 
 export function SetupPage() {
+  const [setupToken, setSetupToken] = useState("");
   const { t } = useTranslation();
   const router = useRouter();
   return (
@@ -95,10 +100,19 @@ export function SetupPage() {
         withName
         submitLabel={t("auth.setupSubmit")}
         onSubmit={async (values) => {
-          await signUp(values);
+          await signUp({ ...values, setupToken: setupToken.trim() });
           await router.navigate({ to: "/" });
         }}
-      />
+      >
+        <PasswordInput
+          label={t("auth.setupToken")}
+          description={t("auth.setupTokenHint")}
+          required
+          autoComplete="off"
+          value={setupToken}
+          onChange={(e) => setSetupToken(e.currentTarget.value)}
+        />
+      </CredentialsForm>
     </Stack>
   );
 }

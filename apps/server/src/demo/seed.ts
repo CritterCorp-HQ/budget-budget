@@ -73,6 +73,7 @@ export interface SeedSummary {
 }
 
 export async function seedDemo({
+  setupToken,
   db,
   client,
   dataset,
@@ -80,6 +81,7 @@ export async function seedDemo({
   log = () => {},
   singlePerson = SINGLE_PERSON_MODE,
 }: {
+  setupToken: string;
   db: Database;
   /** A fresh, logged-out client per call (owner, partner). */
   client: () => ApiClient;
@@ -90,7 +92,7 @@ export async function seedDemo({
   singlePerson?: boolean;
 }): Promise<SeedSummary> {
   const owner = client();
-  await call(owner, "POST", "/auth/sign-up/email", dataset.owner);
+  await call(owner, "POST", "/auth/sign-up/email", { ...dataset.owner, setupToken });
 
   if (singlePerson) {
     // The account's workspace exists as soon as the app asks for it; the demo names it.

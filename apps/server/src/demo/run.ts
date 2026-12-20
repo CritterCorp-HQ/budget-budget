@@ -223,7 +223,8 @@ async function prepareDatabase(config: DemoConfig, appUrl: string): Promise<stri
     const today = localToday();
     say(`seeding demo data up to ${today} …`);
     const started = Date.now();
-    const auth = createAuth({ db, secret: config.secret, baseURL: appUrl });
+    const setupToken = randomBytes(32).toString("hex");
+    const auth = createAuth({ setupToken, db, secret: config.secret, baseURL: appUrl });
     const app = createApp({
       db,
       auth,
@@ -235,6 +236,7 @@ async function prepareDatabase(config: DemoConfig, appUrl: string): Promise<stri
       },
     });
     const summary = await seedDemo({
+      setupToken,
       db,
       client: () => new InProcessClient(app, appUrl),
       dataset: demoDataset({ today }),

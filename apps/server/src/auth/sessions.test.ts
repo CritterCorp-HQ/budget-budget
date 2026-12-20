@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { sessions, users } from "../db/schema.ts";
+import { knownDevices, sessions, users } from "../db/schema.ts";
 import { createTestApp, createTestDatabase } from "../test/harness.ts";
 import { SESSION_MAX_AGE_SECONDS, settleNewSession } from "./sessions.ts";
 
@@ -113,6 +113,7 @@ describe("revoking sessions", () => {
     expect(res.status).toBe(204);
 
     expect((await phone.get("/me")).status).toBe(401);
+    expect(await database.db.select().from(knownDevices)).toHaveLength(0);
     expect((await laptop.get("/me")).status).toBe(200);
     expect(await list(laptop)).toHaveLength(1);
     // Gone for good: a second try finds nothing.

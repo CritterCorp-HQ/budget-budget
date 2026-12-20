@@ -15,6 +15,7 @@ const OUTSIDE_WORKSPACES = new Set([
   "verifications",
   "two_factors",
   "sign_in_attempts",
+  "known_devices",
   "workspaces",
 ]);
 

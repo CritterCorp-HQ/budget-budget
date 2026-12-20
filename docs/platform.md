@@ -52,7 +52,8 @@ are deleted with them, only on explicit confirmation.
 `updated_at` = last active, refreshed at most hourly). The secret `token` (the cookie) is never
 sent to the client; the list uses the row `id`. Idle for 7 days or older than 30 days: dead.
 
-**Sign-up is closed** once a user exists. The only way in is an invitation.
+The first account requires a [setup token](adr/0035-setup-token.md). **Sign-up is closed** once a
+user exists. The only way in is an invitation.
 
 ## Workspaces
 
@@ -100,7 +101,16 @@ environment variable: it is a property of the app, not of an installation).
 `invitations` are one-time links to join a workspace with a given role (and optionally restricted
 to one email address). The link carries a random 256-bit token; only its SHA-256 (`token_hash`) is
 stored, so the link can't be recovered later, only shown once on creation. They expire after 7
-days and are consumed by one atomic `UPDATE` (`accepted_at` / `accepted_by`), so a token works once
-even if used concurrently. Opening a link lets a new person sign up (it is the only way to create
-an account after the first) or lets a logged-in user join. Already being a member keeps the higher
-role.
+days and are consumed by one atomic `UPDATE` (`accepted_at` / `accepted_by`), so a token works
+once even if used concurrently. Account creation, session creation, claim and membership share one
+transaction. A lost claim rolls back all of them. The optional address only restricts the email
+entered. Anyone with the link can see that address and register it if unused. Neither email
+ownership nor display names are verified. Share links privately. Opening a link lets a new person
+sign up (it is the only way to create an account after the first) or lets a logged-in user join.
+Already being a member keeps the higher role.
+
+An invitation is only as good as its creator: it works only while the person who created it is an
+enabled owner of the workspace. Removing a member, a member leaving, or demoting an owner deletes
+the open invitations they created in that workspace in the same transaction, and accepting
+(or opening) an invitation re-checks the creator, so one created in a race fails too. Other
+owners' invitations stay. The invitation list shows who created each one.

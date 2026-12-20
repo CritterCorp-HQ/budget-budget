@@ -6,8 +6,12 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.url(),
   APP_SECRET: z.string().min(32, "APP_SECRET must be at least 32 characters"),
+  SETUP_TOKEN: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.string().trim().min(32).optional(),
+  ),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
-  /** Shown in the UI and /api/health; set by the image build (branch@commit or release tag). */
+  /** Shown in the admin UI; set by the image build (branch@commit or release tag). */
   APP_VERSION: z.string().default("dev"),
   /** Internal URL of the updater sidecar; enables updates from the admin page. */
   UPDATER_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),

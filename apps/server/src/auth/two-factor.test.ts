@@ -122,6 +122,7 @@ describe("signing in with two-factor authentication", () => {
     const res = await browser.signIn("owner@example.com");
     expect(res.status).toBe(200);
     expect(await json(res)).toMatchObject({ twoFactorRedirect: true, twoFactorMethods: ["totp"] });
+    expect(res.headers.get("set-cookie")).not.toContain("known_device=");
     // Half-authenticated is not authenticated, for any route.
     expect((await browser.get("/me")).status).toBe(401);
     expect((await browser.get("/account/security")).status).toBe(401);
@@ -137,6 +138,7 @@ describe("signing in with two-factor authentication", () => {
     expect((await browser.get("/me")).status).toBe(401);
     const right = await browser.post("/auth/two-factor/verify-totp", { code: totp(secret) });
     expect(right.status).toBe(200);
+    expect(right.headers.get("set-cookie")).toContain("known_device=");
     expect(await json(await browser.get("/me"))).toMatchObject({
       user: { email: "owner@example.com", twoFactorEnabled: true },
     });

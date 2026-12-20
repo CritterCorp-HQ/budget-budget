@@ -103,6 +103,9 @@ export const de = {
     loggedInAs: "Angemeldet als {{name}}",
   },
   auth: {
+    setupToken: "Einrichtungstoken",
+    setupTokenHint:
+      "Du findest das Token im Serverprotokoll (docker compose logs app) oder in SETUP_TOKEN.",
     setupTitle: "Willkommen bei App Template",
     setupIntro:
       "Lege das erste Konto an. Es wird zum Besitzer dieser Installation und kann später weitere Personen einladen. Danach ist die Registrierung geschlossen.",
@@ -128,6 +131,8 @@ export const de = {
       passwordTooShort: "Das Passwort ist zu kurz (mindestens 12 Zeichen).",
       passwordCompromised:
         "Dieses Passwort taucht in bekannten Datenlecks auf. Bitte wähle ein anderes.",
+      invalidName: "Bitte gib einen Namen mit höchstens 100 Zeichen und ohne Steuerzeichen ein.",
+      invalidSetupToken: "Das Einrichtungstoken ist ungültig.",
       signupClosed: "Die Registrierung ist geschlossen. Du brauchst eine Einladung.",
       generic: "Das hat nicht geklappt. Bitte versuche es noch einmal.",
       invalidCode: "Der Code stimmt nicht.",
@@ -313,10 +318,11 @@ export const de = {
     failed: "Das hat nicht geklappt.",
     invitations: "Einladungen",
     invitationsIntro:
-      "Eine Einladung ist ein Link, der einmal benutzt werden kann und {{days}} Tage gültig ist. Mit ihm kann sich auch jemand ohne Konto registrieren.",
+      "Eine Einladung ist ein Link, der einmal benutzt werden kann und {{days}} Tage gültig ist. Mit ihm kann sich auch jemand ohne Konto registrieren. Er verfällt, sobald die Person, die ihn erstellt hat, nicht mehr Besitzer dieses Arbeitsbereichs ist.",
     inviteRole: "Rolle",
     inviteEmail: "E-Mail (optional)",
-    inviteEmailHint: "Wenn angegeben, gilt der Link nur für diese Adresse.",
+    inviteEmailHint:
+      "Nur diese Adresse darf die Einladung annehmen. Wir prüfen nicht, wem die Adresse gehört.",
     createInvite: "Einladungslink erstellen",
     linkReady: "Einladungslink für {{role}} – er wird nur jetzt angezeigt:",
     copy: "Kopieren",
@@ -324,6 +330,7 @@ export const de = {
     pending: "Offene Einladungen",
     noPending: "Keine offenen Einladungen.",
     validUntil: "gültig bis {{date}}",
+    invitedBy: "von {{name}}",
     revoke: "Widerrufen",
     anyEmail: "beliebige E-Mail",
   },

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { APP_URL, createTestApp, createTestDatabase } from "../test/harness.ts";
+import { APP_URL, createTestApp, createTestDatabase, TEST_SETUP_TOKEN } from "../test/harness.ts";
 import { appOrigin } from "./csrf.ts";
 
 describe("CSRF protection (ADR 0026)", () => {
@@ -138,6 +138,7 @@ describe("CSRF protection (ADR 0026)", () => {
       json({ origin: APP_URL }),
       JSON.stringify({
         name: "Owner",
+        setupToken: TEST_SETUP_TOKEN,
         email: "owner@example.com",
         password: "correct horse battery",
       }),
@@ -179,6 +180,7 @@ describe("CSRF protection (ADR 0026)", () => {
       json({ origin: APP_URL }),
       JSON.stringify({
         name: "Owner",
+        setupToken: TEST_SETUP_TOKEN,
         email: "owner@example.com",
         password: "correct horse battery",
       }),

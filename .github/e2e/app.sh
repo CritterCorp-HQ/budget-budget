@@ -22,6 +22,7 @@ if [ -z "${DATABASE_URL:-}" ]; then
 fi
 
 export APP_URL="$base" PORT="$port" DATABASE_URL
+unset SETUP_TOKEN
 export APP_SECRET=e2e-secret-e2e-secret-e2e-secret-e2e
 export UPDATER_URL="http://localhost:$updater_port"
 export LOG_LEVEL=info PASSWORD_BREACH_CHECK=false
@@ -55,11 +56,14 @@ pids="$pids $!"
 
 wait_for "app is up" "curl -fsS $base/api/health"
 
+setup_token=$(sed -n 's/^First-run setup token: //p' "$work/server.log" | tail -1)
+[ -n "$setup_token" ]
+
 # A fresh installation is open for exactly one sign-up: the owner's.
 curl -fsS "$base/api/setup" | jq -e '.needed == true' > /dev/null
 [ "$(status_of "$base/api/admin/system")" = 401 ]
 curl -fsS -c "$jar" -b "$jar" -H "origin: $base" -H 'content-type: application/json' \
-  -d '{"name":"Owner","email":"owner@example.com","password":"e2e-password-1"}' \
+  -d '{"setupToken":"'"$setup_token"'","name":"Owner","email":"owner@example.com","password":"e2e-password-1"}' \
   "$base/api/auth/sign-up/email" > /dev/null
 curl -fsS -b "$jar" "$base/api/me" | jq -e '.user.instanceRole == "owner"' > /dev/null
 curl -fsS "$base/api/setup" | jq -e '.needed == false' > /dev/null

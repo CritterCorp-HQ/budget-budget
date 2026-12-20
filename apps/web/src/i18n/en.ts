@@ -102,6 +102,8 @@ export const en: Translation = {
     loggedInAs: "Logged in as {{name}}",
   },
   auth: {
+    setupToken: "Setup token",
+    setupTokenHint: "Find the token in the server log (docker compose logs app) or in SETUP_TOKEN.",
     setupTitle: "Welcome to App Template",
     setupIntro:
       "Create the first account. It becomes the owner of this installation and can invite more people later. After that, sign-up is closed.",
@@ -127,6 +129,8 @@ export const en: Translation = {
       passwordTooShort: "The password is too short (at least 12 characters).",
       passwordCompromised:
         "This password appears in known data breaches. Please choose a different one.",
+      invalidName: "Please enter a name of at most 100 characters, without control characters.",
+      invalidSetupToken: "Invalid setup token.",
       signupClosed: "Sign-up is closed. You need an invitation.",
       generic: "That didn't work. Please try again.",
       invalidCode: "That code is not correct.",
@@ -310,10 +314,11 @@ export const en: Translation = {
     failed: "That didn't work.",
     invitations: "Invitations",
     invitationsIntro:
-      "An invitation is a link that can be used once and is valid for {{days}} days. It also lets someone without an account sign up.",
+      "An invitation is a link that can be used once and is valid for {{days}} days. It also lets someone without an account sign up. It stops working when the person who created it is no longer an owner of this workspace.",
     inviteRole: "Role",
     inviteEmail: "Email (optional)",
-    inviteEmailHint: "If set, the link only works for this address.",
+    inviteEmailHint:
+      "Only this address can accept the invitation. We do not verify who owns the address.",
     createInvite: "Create invitation link",
     linkReady: "Invitation link for {{role}} \u2013 shown only now:",
     copy: "Copy",
@@ -321,6 +326,7 @@ export const en: Translation = {
     pending: "Open invitations",
     noPending: "No open invitations.",
     validUntil: "valid until {{date}}",
+    invitedBy: "by {{name}}",
     revoke: "Revoke",
     anyEmail: "any email",
   },

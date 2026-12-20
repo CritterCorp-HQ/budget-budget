@@ -164,9 +164,7 @@ function UpdatesCard({
         color="orange"
         icon={<IconAlertTriangle />}
         title={t("system.updates.updaterUnreachable")}
-      >
-        <Text size="sm">{info.message}</Text>
-      </Alert>
+      />
     );
   }
 

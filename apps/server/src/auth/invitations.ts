@@ -31,14 +31,41 @@ export async function findOpenInvitation(db: Pick<Database, "select">, token: st
     .from(invitations)
     .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
     .innerJoin(users, eq(users.id, invitations.createdBy))
+    // The creator must still be allowed to invite: an enabled owner of the workspace.
+    .innerJoin(
+      workspaceMembers,
+      and(
+        eq(workspaceMembers.workspaceId, invitations.workspaceId),
+        eq(workspaceMembers.userId, invitations.createdBy),
+        eq(workspaceMembers.role, "owner"),
+      ),
+    )
     .where(
       and(
+        isNull(users.disabledAt),
         eq(invitations.tokenHash, hashToken(token)),
         isNull(invitations.acceptedAt),
         gt(invitations.expiresAt, sql`now()`),
       ),
     );
   return row;
+}
+
+/** Deletes the open invitations `userId` created in a workspace (they may no longer invite). */
+export async function revokeInvitationsOf(
+  db: Pick<Database, "delete">,
+  workspaceId: string,
+  userId: string,
+) {
+  await db
+    .delete(invitations)
+    .where(
+      and(
+        eq(invitations.workspaceId, workspaceId),
+        eq(invitations.createdBy, userId),
+        isNull(invitations.acceptedAt),
+      ),
+    );
 }
 
 export type AcceptResult =
