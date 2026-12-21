@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   CloseButton,
+  defaultVariantColorsResolver,
   Input,
   mergeThemeOverrides,
   NavLink,
@@ -20,7 +21,20 @@ const input = brand.components?.Input;
 const badge = brand.components?.Badge;
 export const quietBorder = "1px solid var(--quiet-stroke, var(--mantine-color-gray-4))";
 
+const roles = new Set(["success", "warning", "danger", "info"]);
+
 export const theme = mergeThemeOverrides(brand, {
+  // The brand fills status colours in every variant; subtle and transparent controls (a trash
+  // icon with color="danger") stay quiet ink and only show the gray hover.
+  variantColorResolver: (input) =>
+    roles.has(input.color) && (input.variant === "subtle" || input.variant === "transparent")
+      ? {
+          background: "transparent",
+          hover: "var(--mantine-color-gray-1)",
+          color: "var(--mantine-color-black)",
+          border: "none",
+        }
+      : (brand.variantColorResolver?.(input) ?? defaultVariantColorsResolver(input)),
   components: {
     // The brand otherwise gives gray notices an info fill and gray metadata the accent.
     Alert: Alert.extend({
