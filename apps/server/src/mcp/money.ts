@@ -10,6 +10,7 @@ const MONEY_KEYS = new Set([
   "amount",
   "balance",
   "clearedBalance",
+  "pendingBalance",
   "bankBalance",
   "lastReconciledBalance",
   "assigned",

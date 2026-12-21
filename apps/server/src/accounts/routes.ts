@@ -79,6 +79,7 @@ export function accountRoutes({
         closedAt: accounts.closedAt,
         balance: sql<number>`coalesce(sum(${transactions.amount}), 0)::float8`,
         clearedBalance: sql<number>`coalesce(sum(${transactions.amount}) filter (where ${transactions.cleared} <> 'uncleared'), 0)::float8`,
+        pendingBalance: sql<number>`coalesce(sum(${transactions.amount}) filter (where ${transactions.pending} and ${transactions.cleared} = 'uncleared'), 0)::float8`,
         bankBalance: bankAccounts.bankBalance,
         bankBalanceAt: bankAccounts.bankBalanceAt,
         paymentCategoryId: sql<

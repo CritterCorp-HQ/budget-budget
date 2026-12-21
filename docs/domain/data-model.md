@@ -77,7 +77,8 @@ Behaviour (`/api/workspaces/:workspaceId/accounts`, viewers read, editors write)
   409 `account_closed` for closed accounts.
 - **Reconcile**: `POST …/accounts/:id/reconcile` `{ balance, adjust?, memo? }` (editor). The
   user confirms the balance the bank shows. The server compares it with the cleared balance
-  (cleared + reconciled): if they differ and `adjust` is not set → 409 `balance_mismatch`
+  (cleared + reconciled) plus the bank's pending entries (`pending`, imported as uncleared; banks
+  show them in the balance, manually entered uncleared rows don't count): if they differ and `adjust` is not set → 409 `balance_mismatch`
   `{ clearedBalance, difference }`, nothing changes. Otherwise, in one DB transaction (account row
   locked): with `adjust` and a difference, a cleared, approved adjustment transaction dated today
   is booked (same as the balance adjustment: income category in an on-budget account,
@@ -86,6 +87,7 @@ Behaviour (`/api/workspaces/:workspaceId/accounts`, viewers read, editors write)
   since they are part of the cleared balance that was confirmed. `uncleared` transactions stay.
   A row in `reconciliations` (`account_id`, `reconciled_at`, `balance`, `reconciled_count`) is the
   history; the latest one feeds `lastReconciledAt` / `lastReconciledBalance` in the account list.
+  `balance` (also the recorded one) is the cleared balance, i.e. without the pending entries.
   Answers `{ reconciled, adjustment, reconciledAt, balance }`; 409 `account_closed`. The register
   offers "Abgleichen" (cleared balance question, preselecting the bank balance for synced
   accounts; otherwise enter the actual balance, see the difference, cancel or adjust).
