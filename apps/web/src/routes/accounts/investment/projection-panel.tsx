@@ -9,9 +9,11 @@ import {
 } from "@budget-budget/core";
 import { CompositeChart } from "@mantine/charts";
 import { Alert, Group, Paper, SegmentedControl, Stack, Table, Text, Title } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../../i18n/format.ts";
+import theme from "../../../theme.module.css";
 import { useStoredChoice } from "../loan/stored-choice.ts";
 import { chartPoints, defaultResolution } from "./model.ts";
 import type { InvestmentView } from "./queries.ts";
@@ -112,7 +114,7 @@ export function ProjectionPanel({
           </Group>
         </Group>
         {target.kind === "amount" && projection.reachedDate === null && (
-          <Alert color="warning">
+          <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
             {t("investment.projection.neverReached", {
               amount: money(target.amount, currency),
               years: 50,
@@ -123,13 +125,13 @@ export function ProjectionPanel({
           <Text c="dimmed">{t("investment.projection.empty")}</Text>
         ) : shown === "chart" ? (
           <CompositeChart
-            h={340}
+            h={{ base: 420, sm: 340 }}
             dataKey="period"
             data={data}
             withDots={false}
             curveType="linear"
             withLegend
-            legendProps={{ verticalAlign: "bottom", height: 40 }}
+            legendProps={{ verticalAlign: "bottom" }}
             valueFormatter={(value) => money(value, currency)}
             yAxisProps={{ width: 92 }}
             areaProps={{ stackId: "value" }}
@@ -193,13 +195,21 @@ export function ProjectionPanel({
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t("investment.projection.period")}</Table.Th>
-                  <Table.Th ta="right">{t("investment.projection.contribution")}</Table.Th>
-                  <Table.Th ta="right">{t("investment.projection.gainColumn")}</Table.Th>
-                  <Table.Th ta="right">{t("investment.projection.value")}</Table.Th>
+                  <Table.Th className={theme.numeric}>
+                    {t("investment.projection.contribution")}
+                  </Table.Th>
+                  <Table.Th className={theme.numeric}>
+                    {t("investment.projection.gainColumn")}
+                  </Table.Th>
+                  <Table.Th className={theme.numeric}>{t("investment.projection.value")}</Table.Th>
                   {scenario && (
                     <>
-                      <Table.Th ta="right">{t("investment.projection.scenarioGain")}</Table.Th>
-                      <Table.Th ta="right">{t("investment.projection.scenarioValue")}</Table.Th>
+                      <Table.Th className={theme.numeric}>
+                        {t("investment.projection.scenarioGain")}
+                      </Table.Th>
+                      <Table.Th className={theme.numeric}>
+                        {t("investment.projection.scenarioValue")}
+                      </Table.Th>
                     </>
                   )}
                 </Table.Tr>
@@ -208,17 +218,21 @@ export function ProjectionPanel({
                 {merged.map(({ key, plan, scenario: s }) => (
                   <Table.Tr key={key}>
                     <Table.Td>{label(key)}</Table.Td>
-                    <Table.Td ta="right">{plan ? money(plan.contribution, currency) : ""}</Table.Td>
-                    <Table.Td ta="right">{plan ? money(plan.gain, currency) : ""}</Table.Td>
-                    <Table.Td ta="right" fw={600}>
+                    <Table.Td className={theme.numeric}>
+                      {plan ? money(plan.contribution, currency) : ""}
+                    </Table.Td>
+                    <Table.Td className={theme.numeric}>
+                      {plan ? money(plan.gain, currency) : ""}
+                    </Table.Td>
+                    <Table.Td className={theme.numeric} fw={600}>
                       {plan ? money(plan.value, currency) : ""}
                     </Table.Td>
                     {scenario && (
                       <>
-                        <Table.Td ta="right" c="grape">
+                        <Table.Td className={theme.numeric}>
                           {s ? money(s.gain, currency) : ""}
                         </Table.Td>
-                        <Table.Td ta="right" c="grape" fw={600}>
+                        <Table.Td className={theme.numeric} fw={600}>
                           {s ? money(s.value, currency) : ""}
                         </Table.Td>
                       </>

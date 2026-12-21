@@ -9,7 +9,7 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import { IconBuildingBank, IconCheck, IconCopy } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBuildingBank, IconCheck, IconCopy } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -145,7 +145,8 @@ export function BankDetails({
         </Text>
         {query.isPending && <Loader size="sm" />}
         {query.isError && (
-          <Text size="sm" c="red">
+          <Text size="sm">
+            <IconAlertTriangle size={15} color="var(--mantine-color-danger-6)" />{" "}
             {t("bankDetails.failed")}
           </Text>
         )}

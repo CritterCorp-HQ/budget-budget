@@ -21,6 +21,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AmountInput } from "../../../amount-input.tsx";
@@ -286,9 +287,13 @@ export function InvestmentTermsDialog({
               />
             </Group>
           )}
-          {errors.form && <Alert color="danger">{errors.form}</Alert>}
+          {errors.form && (
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+              {errors.form}
+            </Alert>
+          )}
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="subtle" onClick={onClose}>
               {t("accounts.menu.cancel")}
             </Button>
             <Button type="submit" loading={save.isPending}>

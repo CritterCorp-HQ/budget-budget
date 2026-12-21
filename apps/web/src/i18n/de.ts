@@ -147,6 +147,7 @@ export const de = {
     form: {
       title: "Konto hinzufügen",
       name: "Name",
+      nameRequired: "Gib einen Kontonamen ein.",
       namePlaceholder: "z. B. Girokonto",
       type: "Kontoart",
       onBudget: "Im Budget führen",
