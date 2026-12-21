@@ -1,4 +1,6 @@
 import { TextInput, type TextInputProps } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
+import css from "./budget-screen/budget.module.css";
 import { plainAmount } from "./budget-screen/data.ts";
 import { useFormat } from "./i18n/format.ts";
 
@@ -20,6 +22,14 @@ export function settleAmountText(
   }
 }
 
+export function FieldError({ message }: { message: string }) {
+  return (
+    <span className={css.error}>
+      <IconAlertTriangle size={15} aria-hidden />
+      {message}
+    </span>
+  );
+}
 export type AmountInputProps = Omit<TextInputProps, "value" | "onChange"> & {
   currency: string;
   value: string;
@@ -36,6 +46,7 @@ export function AmountInput({
   value,
   onValueChange,
   onBlur,
+  error,
   ...props
 }: AmountInputProps) {
   const format = useFormat();
@@ -44,6 +55,7 @@ export function AmountInput({
       inputMode="decimal"
       autoComplete="off"
       {...props}
+      error={typeof error === "string" && error ? <FieldError message={error} /> : error}
       value={value}
       onChange={(event) => onValueChange(event.currentTarget.value)}
       onBlur={(event) => {

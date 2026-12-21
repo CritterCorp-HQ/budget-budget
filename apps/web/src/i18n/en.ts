@@ -817,6 +817,7 @@ export const en: Translation = {
     createOwn: "Create my own",
     readOnly: "You can only view this budget.",
     move: {
+      choose: "Choose a category or Ready to Assign.",
       title: "Move money",
       away: "Away from here",
       here: "To here",
@@ -841,6 +842,7 @@ export const en: Translation = {
     stale: "The order changed in the meantime. The list was reloaded.",
   },
   targets: {
+    funded: "Target met",
     title: "Target for “{{name}}”",
     type: "Type of target",
     types: {
@@ -890,6 +892,7 @@ export const en: Translation = {
     edit: "Edit target",
     assignNeeded: "Assign what's needed ({{amount}})",
     assignAll: "Assign everything needed, ignoring available budget ({{amount}})",
+    assignShort: "Assign to targets ({{amount}})",
     assignAvailable: "Assign needed, within available budget ({{amount}})",
     assignMore: "More assign actions",
   },
@@ -906,6 +909,7 @@ export const en: Translation = {
     title: "Link “{{name}}” to a loan",
     body: "A linked category is a debt category: every transaction in it is a transfer to the chosen account, and every transfer to the account is in this category. Existing transactions of the category are converted into transfers to the account (a matching opposite booking in the loan account is linked, otherwise one is created).",
     account: "Loan account",
+    chooseDifferent: "Choose a different account.",
     accountPlaceholder: "Choose an account",
     noAccounts:
       "There is no free account that is kept off the budget. Create a loan account first (add account, turn off “Keep on budget”).",

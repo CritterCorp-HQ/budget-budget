@@ -1,7 +1,10 @@
 import { TextInput } from "@mantine/core";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FieldError } from "../amount-input.tsx";
 import { useFormat } from "../i18n/format.ts";
+import shared from "../theme.module.css";
+import css from "./budget.module.css";
 import { plainAmount } from "./data.ts";
 
 /**
@@ -57,8 +60,10 @@ export function AssignedInput({
       size="xs"
       inputMode="decimal"
       aria-label={label}
-      error={invalid ? t("budgetScreen.invalidAmount") : undefined}
-      styles={{ input: { textAlign: "right", minWidth: 90 } }}
+      error={invalid ? <FieldError message={t("budgetScreen.invalidAmount")} /> : undefined}
+      variant="quiet"
+      classNames={{ input: [shared.numeric, css.assigned].join(" ") }}
+      fw={value < 0 ? 700 : undefined}
       value={draft ?? format.money(value, currency)}
       onFocus={(event) => {
         setDraft(plainAmount(value, currency, format.locale));

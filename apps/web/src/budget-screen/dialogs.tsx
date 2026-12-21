@@ -10,9 +10,10 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AmountInput } from "../amount-input.tsx";
+import { AmountInput, FieldError } from "../amount-input.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { type CategoryList, plainAmount, READY_TO_ASSIGN } from "./data.ts";
 
@@ -39,6 +40,7 @@ export function InlineName({
   };
   return (
     <TextInput
+      variant="quiet"
       size="xs"
       autoFocus
       aria-label={label}
@@ -82,6 +84,7 @@ export function NameInput({
   };
   return (
     <TextInput
+      variant="quiet"
       data-name-input
       size="xs"
       aria-label={label}
@@ -153,10 +156,12 @@ export function MoveForm({
     available === 0 ? "" : plainAmount(Math.abs(available), currency, format.locale),
   );
   const [other, setOther] = useState<string | null>(available < 0 ? READY_TO_ASSIGN : null);
+  const [missing, setMissing] = useState(false);
   const [invalid, setInvalid] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    setMissing(!other);
     let minor: number;
     try {
       minor = format.parseMoney(amount, currency);
@@ -220,13 +225,17 @@ export function MoveForm({
           label={direction === "away" ? t("budgetScreen.move.to") : t("budgetScreen.move.from")}
           data={categoryOptions(list, t("budgetScreen.move.readyToAssign"), categoryId)}
           value={other}
-          onChange={setOther}
+          onChange={(v) => {
+            setMissing(false);
+            setOther(v);
+          }}
+          error={missing && <FieldError message={t("budgetScreen.move.choose")} />}
         />
         <Group justify="flex-end" gap="xs">
-          <Button size="xs" variant="default" onClick={onClose}>
+          <Button size="xs" variant="subtle" onClick={onClose}>
             {t("budgetScreen.move.cancel")}
           </Button>
-          <Button size="xs" type="submit" loading={busy} disabled={!other}>
+          <Button size="xs" type="submit" loading={busy}>
             {t("budgetScreen.move.submit")}
           </Button>
         </Group>
@@ -275,14 +284,14 @@ export function DeleteCategoryDialog({
           onChange={setReplacement}
         />
         {error && (
-          <Alert color="danger">
+          <Alert icon={<IconAlertTriangle size={16} />} color="danger">
             {error === "replacement_required"
               ? t("categories.replacementRequired")
               : t("budgetScreen.actionFailed")}
           </Alert>
         )}
         <Group justify="flex-end">
-          <Button variant="default" onClick={close}>
+          <Button variant="subtle" onClick={close}>
             {t("categories.cancel")}
           </Button>
           <Button
@@ -322,7 +331,7 @@ export function DeleteGroupDialog({
       title={t("categories.deleteGroupTitle", { name: group?.name ?? "" })}
     >
       <Group justify="flex-end">
-        <Button variant="default" onClick={onClose}>
+        <Button variant="subtle" onClick={onClose}>
           {t("categories.cancel")}
         </Button>
         <Button

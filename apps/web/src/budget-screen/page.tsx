@@ -44,6 +44,7 @@ import {
   IconPencil,
   IconPlus,
   IconTarget,
+  IconTrash,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -57,8 +58,10 @@ import { OfflineNotice } from "../offline/status.tsx";
 import { toReviewCountQuery } from "../routes/accounts/queries.ts";
 import { BankAttentionBanner } from "../routes/bank/attention-banner.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../routes/workspaces.tsx";
+import shared from "../theme.module.css";
 import { AssignDialog } from "./assign-dialog.tsx";
 import { AssignedInput } from "./assigned-input.tsx";
+import css from "./budget.module.css";
 import {
   type CategoryGroup,
   type CategoryList,
@@ -191,7 +194,11 @@ export function BudgetOverviewPage() {
 
   if (!online && (!list || !summary)) return <OfflineNotice kind="cannotLoad" />;
   if (categories.isError || data.isError) {
-    return <Alert color="danger">{t("budgetScreen.loadFailed")}</Alert>;
+    return (
+      <Alert icon={<IconAlertTriangle size={16} />} color="danger">
+        {t("budgetScreen.loadFailed")}
+      </Alert>
+    );
   }
   if (!list || !summary) {
     return (
@@ -227,12 +234,12 @@ export function BudgetOverviewPage() {
   const hasHidden = list.groups.some((g) => g.hidden || g.categories.some((c) => c.hidden));
 
   return (
-    <Stack gap="md">
+    <Stack gap="xs">
       <BankAttentionBanner />
       <Group justify="space-between" align="center" wrap="wrap">
-        <Group gap="xs" wrap="nowrap">
+        <Group className={css.month} gap={4}>
           <ActionIcon
-            variant="default"
+            variant="subtle"
             aria-label={t("budgetScreen.prevMonth")}
             onClick={() => goTo(addMonths(month, -1))}
           >
@@ -242,7 +249,7 @@ export function BudgetOverviewPage() {
             {format.month(month)}
           </Title>
           <ActionIcon
-            variant="default"
+            variant="subtle"
             aria-label={t("budgetScreen.nextMonth")}
             onClick={() => goTo(addMonths(month, 1))}
           >
@@ -254,7 +261,7 @@ export function BudgetOverviewPage() {
             </Button>
           )}
         </Group>
-        <Group gap="md">
+        <Group gap={6}>
           {canEdit && summary.neededTotal > 0 && (
             <Button.Group>
               <Button
@@ -263,7 +270,7 @@ export function BudgetOverviewPage() {
                 leftSection={<IconTarget size={14} />}
                 onClick={() => void targetActions.assignNeeded(undefined, true)}
               >
-                {t("targets.assignAvailable", {
+                {t(mobile ? "targets.assignShort" : "targets.assignAvailable", {
                   amount: money(Math.min(summary.neededTotal, Math.max(0, ready))),
                 })}
               </Button>
@@ -273,7 +280,7 @@ export function BudgetOverviewPage() {
                     variant="light"
                     size={26}
                     aria-label={t("targets.assignMore")}
-                    style={{ height: "auto" }}
+                    className={css.split}
                   >
                     <IconChevronDown size={14} />
                   </ActionIcon>
@@ -309,17 +316,25 @@ export function BudgetOverviewPage() {
         </Group>
       </Group>
 
-      <Paper withBorder p="md" radius="md" data-testid="ready-to-assign">
+      <Paper
+        withBorder
+        px="sm"
+        py={6}
+        radius="sm"
+        {...(ready < 0 && { bg: "danger" })}
+        data-testid="ready-to-assign"
+      >
         <Group justify="space-between" align="center" wrap="wrap">
           <div>
             <Text size="sm" c="dimmed">
               {t("budgetScreen.readyToAssign")}
             </Text>
-            <Text fz={32} fw={700} lh={1.1} c={ready < 0 ? "red" : "green"}>
+            <Text fz={24} fw={700} lh={1.1}>
+              {ready < 0 && <IconAlertTriangle size={18} />}
               {money(ready)}
             </Text>
           </div>
-          <Text size="sm" c={ready < 0 ? "red" : "dimmed"} maw={320}>
+          <Text size="sm" maw={430}>
             {ready < 0
               ? t("budgetScreen.readyNegative")
               : ready === 0
@@ -330,17 +345,34 @@ export function BudgetOverviewPage() {
       </Paper>
 
       {actions.error && (
-        <Alert color="danger" withCloseButton onClose={actions.clearError}>
+        <Alert
+          icon={<IconAlertTriangle size={16} />}
+          color="danger"
+          withCloseButton
+          onClose={actions.clearError}
+        >
           {t("budgetScreen.actionFailed")}
         </Alert>
       )}
       {overspentCount > 0 && (
-        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+        <Alert
+          className={css.alert}
+          px="xs"
+          py={4}
+          color="danger"
+          icon={<IconAlertTriangle size={16} />}
+        >
           {t("budgetScreen.overspent", { count: overspentCount, amount: money(summary.overspent) })}
         </Alert>
       )}
       {(summary.uncategorized.count > 0 || reviewCount > 0) && (
-        <Alert color="warning" icon={<IconInfoCircle size={16} />}>
+        <Alert
+          className={css.alert}
+          px="xs"
+          py={4}
+          color="warning"
+          icon={<IconInfoCircle size={16} />}
+        >
           {summary.uncategorized.count > 0
             ? t("budgetScreen.uncategorized", {
                 count: summary.uncategorized.count,
@@ -348,6 +380,7 @@ export function BudgetOverviewPage() {
               })
             : t("budgetScreen.unapproved", { count: reviewCount })}{" "}
           <Anchor
+            inherit
             renderRoot={(props) => (
               <Link
                 to="/workspaces/$workspaceId/accounts"
@@ -374,7 +407,7 @@ export function BudgetOverviewPage() {
                 <Button onClick={() => actions.applyStarter(i18n.language === "en" ? "en" : "de")}>
                   {t("budgetScreen.useStarter")}
                 </Button>
-                <Button variant="default" onClick={() => setAdding({ kind: "group" })}>
+                <Button variant="subtle" onClick={() => setAdding({ kind: "group" })}>
                   {t("budgetScreen.createOwn")}
                 </Button>
               </Group>
@@ -486,7 +519,13 @@ function IconsFromNamesHint({ list, onConvert }: { list: CategoryList; onConvert
   ).length;
   if (count === 0) return null;
   return (
-    <Alert color="info" icon={<IconInfoCircle size={16} />} data-testid="icons-from-names">
+    <Alert
+      px="xs"
+      py={5}
+      color="info"
+      icon={<IconInfoCircle size={16} />}
+      data-testid="icons-from-names"
+    >
       <Group justify="space-between" gap="sm">
         <Text size="sm">{t("categories.iconsFromNames", { count })}</Text>
         <Button size="xs" variant="light" onClick={onConvert}>
@@ -497,28 +536,32 @@ function IconsFromNamesHint({ list, onConvert }: { list: CategoryList; onConvert
   );
 }
 
-/** Colors an amount: overspent red and bold, a positive balance teal. */
 function Amount({
   value,
   money,
   signal,
+  bold,
   size = "sm",
 }: {
   value: number;
   money: string;
   signal?: boolean;
+  /** Group totals are bold in every column; otherwise only negative balances are. */
+  bold?: boolean;
   size?: string;
 }) {
-  const negative = value < 0;
+  const { t } = useTranslation();
+  const overspent = signal && value < 0;
   return (
     <Text
       component="span"
       size={size}
-      {...(negative && signal && { fw: 700 })}
-      {...(signal && negative && { c: "red" })}
-      {...(signal && value > 0 && { c: "teal" })}
-      style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}
+      fw={bold || (signal && value < 0) ? 700 : undefined}
+      className={overspent ? css.overspent : css.amount}
     >
+      {overspent && (
+        <IconAlertTriangle size={15} role="img" aria-label={t("budgetScreen.filter.overspent")} />
+      )}
       {money}
     </Text>
   );
@@ -553,8 +596,8 @@ function AvailableStack({
 }) {
   return (
     <Stack gap={0} align="flex-end">
-      {children ?? <Amount value={available} money={money(available)} signal size="lg" />}
-      <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
+      {children ?? <Amount value={available} money={money(available)} signal size="sm" />}
+      <Text size="xs" c="dimmed">
         {money(activity)}
       </Text>
     </Stack>
@@ -640,7 +683,7 @@ function GroupRows({
 
   return (
     <Table.Tbody ref={sortable.ref} style={sortable.style}>
-      <Table.Tr bg="var(--mantine-color-default-hover)" opacity={group.hidden ? 0.6 : 1}>
+      <Table.Tr bg="gray.2" opacity={group.hidden ? 0.6 : 1}>
         <Table.Td>
           <NameCell
             handle={
@@ -686,25 +729,31 @@ function GroupRows({
           </NameCell>
         </Table.Td>
         {view.mobile ? (
-          <Table.Td ta="right">
+          <Table.Td className={shared.numeric}>
             <AvailableStack available={totals.available} activity={totals.activity} money={money}>
-              <Amount value={totals.available} money={money(totals.available)} signal size="md" />
+              <Amount
+                value={totals.available}
+                money={money(totals.available)}
+                signal
+                bold
+                size="md"
+              />
             </AvailableStack>
           </Table.Td>
         ) : (
           <>
-            <Table.Td ta="right">
-              <Text size="sm" fw={600} component="span">
+            <Table.Td className={shared.numeric}>
+              <Text size="sm" fw={700} component="span" className={css.assignedTotal}>
                 {money(totals.assigned)}
               </Text>
             </Table.Td>
-            <Table.Td ta="right">
-              <Text size="sm" fw={600} component="span">
+            <Table.Td className={shared.numeric}>
+              <Text size="sm" fw={700} component="span">
                 {money(totals.activity)}
               </Text>
             </Table.Td>
-            <Table.Td ta="right">
-              <Amount value={totals.available} money={money(totals.available)} signal />
+            <Table.Td className={shared.numeric}>
+              <Amount value={totals.available} money={money(totals.available)} signal bold />
             </Table.Td>
           </>
         )}
@@ -738,7 +787,7 @@ function GroupRows({
                   >
                     <Box>
                       <Menu.Item
-                        color="danger"
+                        leftSection={<IconTrash size={15} />}
                         disabled={group.categories.length > 0}
                         onClick={() => askDeleteGroup({ id: group.id, name: group.name })}
                       >
@@ -776,12 +825,7 @@ function GroupRows({
           };
           const label = categoryLabel(category);
           const availableAmount = (
-            <Amount
-              value={row.available}
-              money={money(row.available)}
-              signal
-              size={view.mobile ? "lg" : "sm"}
-            />
+            <Amount value={row.available} money={money(row.available)} signal size="sm" />
           );
           const availableCell = canEdit ? (
             <Popover
@@ -820,19 +864,21 @@ function GroupRows({
             availableAmount
           );
           const name = (
-            <Text size="sm">
+            <Text size="sm" component="span">
               {category.icon && <span aria-hidden="true">{category.icon} </span>}
               {category.name}
               {row.target && (
                 <>
                   {" "}
-                  {/* Never wrap inside the target ("100 € / Quartal"); it moves to the next line as a whole. */}
-                  <Text
-                    span
-                    c="dimmed"
-                    style={{ whiteSpace: "nowrap" }}
-                    data-testid="target-summary"
-                  >
+                  <Text span c="dimmed" className={css.summary} data-testid="target-summary">
+                    {row.target.funded && (
+                      <IconCheck
+                        className={css.funded}
+                        size={14}
+                        role="img"
+                        aria-label={t("targets.funded")}
+                      />
+                    )}
                     {targetSummary(row.target, t, {
                       money: (amount) =>
                         format.money(amount, currency, { trimWholeFraction: true }),
@@ -871,7 +917,7 @@ function GroupRows({
                             name={category.name}
                             onChange={(icon) => actions.setCategoryIcon(category.id, icon)}
                           />
-                          <Box style={{ flex: 1, minWidth: 0 }}>
+                          <Box className={css.name}>
                             <NameInput
                               key={category.name}
                               value={category.name}
@@ -918,7 +964,7 @@ function GroupRows({
                     </NameCell>
                   </Table.Td>
                   {view.mobile ? (
-                    <Table.Td ta="right">
+                    <Table.Td className={shared.numeric}>
                       <AvailableStack
                         available={row.available}
                         activity={row.activity}
@@ -929,7 +975,7 @@ function GroupRows({
                     </Table.Td>
                   ) : (
                     <>
-                      <Table.Td ta="right">
+                      <Table.Td className={shared.numeric}>
                         {canEdit ? (
                           <AssignedInput
                             value={row.assigned}
@@ -941,10 +987,10 @@ function GroupRows({
                           <Amount value={row.assigned} money={money(row.assigned)} />
                         )}
                       </Table.Td>
-                      <Table.Td ta="right">
+                      <Table.Td className={shared.numeric}>
                         <Amount value={row.activity} money={money(row.activity)} />
                       </Table.Td>
-                      <Table.Td ta="right">{availableCell}</Table.Td>
+                      <Table.Td className={shared.numeric}>{availableCell}</Table.Td>
                     </>
                   )}
                   {menu && (
@@ -1001,7 +1047,7 @@ function GroupRows({
                         )}
                         {structure && !category.paymentAccountId && !category.debtAccountId && (
                           <Menu.Item
-                            color="danger"
+                            leftSection={<IconTrash size={15} />}
                             onClick={() => askDeleteCategory({ id: category.id, name: label })}
                           >
                             {t("categories.delete")}
@@ -1040,7 +1086,7 @@ function NameCell({ handle, children }: { handle: ReactNode; children: ReactNode
   return (
     <Group gap={4} wrap="nowrap">
       {handle}
-      <Box style={{ flex: 1, minWidth: 0 }}>{children}</Box>
+      <Box className={`${css.name} ${css.nameCell}`}>{children}</Box>
     </Group>
   );
 }
@@ -1059,7 +1105,7 @@ function SortableTr({
   const sortable = useSortableItem(id, "category", disabled);
   const { opacity: dragging, ...style } = sortable.style;
   return (
-    <Table.Tr ref={sortable.ref} style={style} opacity={dragging ?? opacity}>
+    <Table.Tr className={css.row} ref={sortable.ref} style={style} opacity={dragging ?? opacity}>
       {children(sortable.handle)}
     </Table.Tr>
   );
@@ -1207,17 +1253,27 @@ function CategoryTable({
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <Table verticalSpacing={6} highlightOnHover={false} stickyHeader>
+      <Table
+        className={css.table}
+        horizontalSpacing="xs"
+        verticalSpacing={3}
+        highlightOnHover={false}
+        stickyHeader
+      >
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t("budgetScreen.category")}</Table.Th>
             {view.mobile ? (
-              <Table.Th ta="right">{t("budgetScreen.availableActivity")}</Table.Th>
+              <Table.Th className={css.mobileHeading}>
+                {t("budgetScreen.availableActivity")}
+              </Table.Th>
             ) : (
               <>
-                <Table.Th ta="right">{t("budgetScreen.assigned")}</Table.Th>
-                <Table.Th ta="right">{t("budgetScreen.activity")}</Table.Th>
-                <Table.Th ta="right">{t("budgetScreen.available")}</Table.Th>
+                <Table.Th w="10rem" className={shared.numeric}>
+                  {t("budgetScreen.assigned")}
+                </Table.Th>
+                <Table.Th className={shared.numeric}>{t("budgetScreen.activity")}</Table.Th>
+                <Table.Th className={shared.numeric}>{t("budgetScreen.available")}</Table.Th>
               </>
             )}
             {hasMenu(canEdit) && <Table.Th w={36} />}
