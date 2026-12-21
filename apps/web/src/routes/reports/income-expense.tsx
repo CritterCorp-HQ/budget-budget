@@ -3,10 +3,12 @@
 import type { Series } from "@budget-budget/core";
 import { BarChart } from "@mantine/charts";
 import { Alert, Group, MultiSelect, Paper, Skeleton, Stack, Table, Text } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrency } from "../../budget-settings.ts";
+import theme from "../../theme.module.css";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
@@ -42,7 +44,7 @@ export function IncomeExpenseTab() {
       label: a.closedAt ? `${a.name} (${t("reports.closed")})` : a.name,
     }));
 
-  const rows: { key: string; label: string; series: Series; color?: string | undefined }[] = report
+  const rows: { key: string; label: string; series: Series }[] = report
     ? [
         { key: "income", label: t("reports.income"), series: report.income },
         { key: "expense", label: t("reports.expense"), series: report.expense },
@@ -52,9 +54,10 @@ export function IncomeExpenseTab() {
 
   return (
     <Stack gap="lg">
-      <Group align="flex-end" gap="md">
+      <Group align="flex-end" gap="sm">
         <RangeControls value={selection} onChange={setSelection} presets={PRESETS} />
         <MultiSelect
+          variant="quiet"
           label={t("reports.accounts")}
           placeholder={t("reports.allOnBudget")}
           data={accountOptions}
@@ -66,22 +69,26 @@ export function IncomeExpenseTab() {
         />
       </Group>
       {query.isError ? (
-        <Alert color="danger">{t("reports.loadFailed")}</Alert>
+        <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+          {t("reports.loadFailed")}
+        </Alert>
       ) : !report ? (
         <Skeleton height={320} />
       ) : (
         <>
-          <Group gap="xl">
+          <Group gap="sm">
             <Stat label={t("reports.income")} value={money(report.income.total, currency)} />
             <Stat label={t("reports.expense")} value={money(report.expense.total, currency)} />
             <Stat
               label={t("reports.net")}
               value={money(report.net.total, currency)}
-              color={report.net.total < 0 ? "red" : undefined}
+              negative={report.net.total < 0}
             />
           </Group>
-          <Paper withBorder p="md">
+          <Paper withBorder p="sm">
             <BarChart
+              textColor="var(--cc-ink)"
+              gridColor="var(--mantine-color-gray-3)"
               h={300}
               dataKey="month"
               data={report.months.map((month, i) => ({
@@ -105,12 +112,12 @@ export function IncomeExpenseTab() {
                 <Table.Tr>
                   <Table.Th />
                   {report.months.map((month) => (
-                    <Table.Th key={month} ta="right" style={{ whiteSpace: "nowrap" }}>
+                    <Table.Th key={month} className={theme.numeric}>
                       {monthShort(month)}
                     </Table.Th>
                   ))}
-                  <Table.Th ta="right">{t("reports.total")}</Table.Th>
-                  <Table.Th ta="right">{t("reports.average")}</Table.Th>
+                  <Table.Th className={theme.numeric}>{t("reports.total")}</Table.Th>
+                  <Table.Th className={theme.numeric}>{t("reports.average")}</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -120,17 +127,16 @@ export function IncomeExpenseTab() {
                     {row.series.perMonth.map((value, i) => (
                       <Table.Td
                         key={report.months[i]}
-                        ta="right"
-                        c={row.key === "net" && value < 0 ? "red" : "inherit"}
-                        style={{ whiteSpace: "nowrap" }}
+                        className={theme.numeric}
+                        fw={row.key === "net" && value < 0 ? 700 : undefined}
                       >
                         {money(value, currency)}
                       </Table.Td>
                     ))}
-                    <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                    <Table.Td className={theme.numeric}>
                       {money(row.series.total, currency)}
                     </Table.Td>
-                    <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
+                    <Table.Td className={theme.numeric}>
                       {money(row.series.average, currency)}
                     </Table.Td>
                   </Table.Tr>

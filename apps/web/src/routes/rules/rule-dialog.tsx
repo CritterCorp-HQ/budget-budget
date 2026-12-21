@@ -11,6 +11,7 @@ import {
   Stack,
   TextInput,
 } from "@mantine/core";
+import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -209,7 +210,11 @@ export function RuleDialog({
       ) : (
         <form onSubmit={submit}>
           <Stack>
-            {draft?.hint && <Alert color="info">{draft.hint}</Alert>}
+            {draft?.hint && (
+              <Alert icon={<IconInfoCircle size={18} />} color="info">
+                {draft.hint}
+              </Alert>
+            )}
             <Select
               label={t("payeeRules.conditionField")}
               allowDeselect={false}
@@ -277,9 +282,13 @@ export function RuleDialog({
               value={categoryId}
               onChange={setCategoryId}
             />
-            {failed && <Alert color="danger">{t("payeeRules.failed")}</Alert>}
+            {failed && (
+              <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+                {t("payeeRules.failed")}
+              </Alert>
+            )}
             <Group justify="flex-end">
-              <Button variant="default" onClick={onClose}>
+              <Button variant="subtle" onClick={onClose}>
                 {t("payeeRules.cancel")}
               </Button>
               <Button type="submit" loading={pending}>

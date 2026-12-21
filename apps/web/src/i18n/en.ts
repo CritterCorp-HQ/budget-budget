@@ -1433,6 +1433,8 @@ export const en: Translation = {
     empty: "No tags yet.",
     loadFailed: "The tags could not be loaded.",
     saveFailed: "The tag could not be saved.",
+    nameRequired: "Enter a name.",
+    colorInvalid: "Choose a color or enter a hex code.",
     nameTaken: "A tag with this name already exists.",
     count_one: "{{count}} transaction",
     count_other: "{{count}} transactions",

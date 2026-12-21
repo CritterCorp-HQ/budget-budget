@@ -1442,6 +1442,8 @@ export const de = {
     empty: "Noch keine Tags.",
     loadFailed: "Die Tags konnten nicht geladen werden.",
     saveFailed: "Der Tag konnte nicht gespeichert werden.",
+    nameRequired: "Gib einen Namen ein.",
+    colorInvalid: "Wähle eine Farbe oder gib einen Hex-Code ein.",
     nameTaken: "Diesen Tag gibt es schon.",
     count_one: "{{count}} Buchung",
     count_other: "{{count}} Buchungen",
