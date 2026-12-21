@@ -11,6 +11,7 @@ import {
   projectInvestment,
 } from "@budget-budget/core";
 import { Alert, Button, Paper, SimpleGrid, Skeleton, Stack, Text, Title } from "@mantine/core";
+import { IconAlertTriangle, IconCircleCheckFilled } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,7 +51,12 @@ export function InvestmentSections({
     [input, scenario],
   );
 
-  if (query.isError) return <Alert color="danger">{t("investment.loadFailed")}</Alert>;
+  if (query.isError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+        {t("investment.loadFailed")}
+      </Alert>
+    );
   if (!view) return <Skeleton height={160} />;
 
   const terms = view.terms;
@@ -135,7 +141,7 @@ export function InvestmentSections({
             />
           )}
           {reached && (
-            <Alert color="success">
+            <Alert color="success" icon={<IconCircleCheckFilled size={16} />}>
               {t("investment.header.targetReached", { date: reachedText })}
             </Alert>
           )}

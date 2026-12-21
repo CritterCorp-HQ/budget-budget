@@ -1,6 +1,7 @@
 /** Reconciling an account (docs/domain/data-model.md#accounts) and the unlock prompt for reconciled rows. */
 
 import { Button, Group, Modal, Stack, Text } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -108,12 +109,12 @@ export function ReconcileDialog({
             {t("reconcile.unclearedHint")}
           </Text>
           {error && (
-            <Text size="sm" c="red">
-              {error}
+            <Text size="sm">
+              <IconAlertTriangle size={15} color="var(--mantine-color-danger-6)" /> {error}
             </Text>
           )}
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setStep("amount")}>
+            <Button variant="subtle" onClick={() => setStep("amount")}>
               {t("reconcile.no")}
             </Button>
             <Button loading={reconcile.isPending} onClick={() => run(shown, false)}>
@@ -145,16 +146,16 @@ export function ReconcileDialog({
               </Text>
             )}
             {error && (
-              <Text size="sm" c="red">
-                {error}
+              <Text size="sm">
+                <IconAlertTriangle size={15} color="var(--mantine-color-danger-6)" /> {error}
               </Text>
             )}
             <Group justify="space-between">
-              <Button variant="default" onClick={() => setStep("confirm")}>
+              <Button variant="subtle" onClick={() => setStep("confirm")}>
                 {t("reconcile.back")}
               </Button>
               <Group>
-                <Button variant="default" onClick={onClose}>
+                <Button variant="subtle" onClick={onClose}>
                   {t("reconcile.cancel")}
                 </Button>
                 {difference !== null && difference !== 0 ? (
@@ -165,7 +166,7 @@ export function ReconcileDialog({
                     {t("reconcile.adjustAndRun", { amount: money(difference, currency) })}
                   </Button>
                 ) : (
-                  <Button type="submit" disabled={entered === null} loading={reconcile.isPending}>
+                  <Button type="submit" loading={reconcile.isPending}>
                     {t("reconcile.run")}
                   </Button>
                 )}
@@ -194,7 +195,7 @@ export function UnlockReconciled({
       <Stack gap="sm">
         <Text>{kind === "edit" ? t("reconcile.unlockBody") : t("reconcile.unlockDeleteBody")}</Text>
         <Group justify="flex-end">
-          <Button variant="default" onClick={onCancel}>
+          <Button variant="subtle" onClick={onCancel}>
             {t("reconcile.cancel")}
           </Button>
           <Button color="danger" onClick={onConfirm}>

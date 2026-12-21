@@ -146,6 +146,7 @@ export const en: Translation = {
     form: {
       title: "Add account",
       name: "Name",
+      nameRequired: "Enter an account name.",
       namePlaceholder: "e.g. Checking",
       type: "Account type",
       onBudget: "On budget",

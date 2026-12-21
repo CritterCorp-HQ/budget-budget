@@ -21,6 +21,7 @@ import {
 } from "@mantine/core";
 import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
 import {
+  IconAlertTriangle,
   IconArrowsExchange,
   IconBuildingBank,
   IconCheck,
@@ -36,7 +37,7 @@ import {
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { Fragment, type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { currentMonth, monthQuery } from "../../budget-screen/data.ts";
 import { useCurrency } from "../../budget-settings.ts";
@@ -45,6 +46,7 @@ import { useEnterTransaction, usePendingEntries } from "../../offline/hooks.ts";
 import { useOnline } from "../../offline/network.ts";
 import { PendingRows } from "../../offline/pending-rows.tsx";
 import { OfflineNotice } from "../../offline/status.tsx";
+import theme from "../../theme.module.css";
 import { useSyncNow } from "../bank/import-history.tsx";
 import { useBankConnections } from "../bank/queries.ts";
 import { RuleFromTransaction } from "../rules/from-transaction.tsx";
@@ -55,6 +57,7 @@ import { parseTagsParam, tagsParam } from "../tags/filter.ts";
 import { RowTags, TagFilter } from "../tags/tag-ui.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { AccountDialog } from "./account-dialog.tsx";
+import styles from "./accounts.module.css";
 import { BankDetails } from "./bank-details.tsx";
 import { InvestmentSections } from "./investment/investment-screen.tsx";
 import { LoanSections } from "./loan/loan-screen.tsx";
@@ -250,7 +253,11 @@ export function RegisterPage() {
     );
 
   if (accountId && accounts.isSuccess && !account) {
-    return <Alert color="warning">{t("accounts.notFound")}</Alert>;
+    return (
+      <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
+        {t("accounts.notFound")}
+      </Alert>
+    );
   }
   if (!budget) return null;
 
@@ -347,7 +354,7 @@ export function RegisterPage() {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
+      <Group justify="space-between" align="flex-start">
         <div>
           <Title order={3}>{account?.name ?? t("accounts.all")}</Title>
           {account && (
@@ -355,7 +362,7 @@ export function RegisterPage() {
               <Text size="sm">
                 {t("accounts.balance")}: <b>{money(account.balance, currency)}</b>
               </Text>
-              <Text size="sm" c="dimmed">
+              <Text size="sm" fw={account.clearedBalance < 0 ? 700 : 400}>
                 {t("accounts.clearedBalance")}: {money(account.clearedBalance, currency)}
               </Text>
               {account.paymentCategoryId && (
@@ -366,7 +373,7 @@ export function RegisterPage() {
                 />
               )}
               {account.closedAt && (
-                <Badge variant="light" color="gray">
+                <Badge variant="compact" color="gray">
                   {t("accounts.closed")}
                 </Badge>
               )}
@@ -381,19 +388,19 @@ export function RegisterPage() {
           )}
         </div>
         {canEdit && (
-          <Group gap="xs" wrap="nowrap">
+          <Group gap="xs">
             {!entryDisabled && (
               <Button
                 leftSection={<IconPlus size={16} />}
                 // Loans are not meant to be booked by hand: the entry form stays out of the way.
-                {...(isLoan && { variant: "default" })}
+                {...(isLoan && { variant: "subtle" })}
                 onClick={() => setEntering(true)}
               >
                 {t("transactions.newEntry")}
               </Button>
             )}
             {account && !account.closedAt && (
-              <Button variant="light" size="xs" onClick={() => setReconciling(true)}>
+              <Button variant="subtle" size="xs" onClick={() => setReconciling(true)}>
                 {t("reconcile.action")}
               </Button>
             )}
@@ -456,13 +463,19 @@ export function RegisterPage() {
       )}
 
       {problem && (
-        <Alert color="danger" withCloseButton onClose={() => setProblem(null)}>
+        <Alert
+          color="danger"
+          icon={<IconAlertTriangle size={16} />}
+          withCloseButton
+          onClose={() => setProblem(null)}
+        >
           {problem}
         </Alert>
       )}
 
-      <Group gap="md" align="flex-end">
+      <Group gap="xs" align="center" className={styles.filters}>
         <TextInput
+          variant="quiet"
           style={{ flex: "1 1 220px" }}
           leftSection={<IconSearch size={16} />}
           placeholder={t("transactions.search")}
@@ -471,13 +484,14 @@ export function RegisterPage() {
           onChange={(e) => setSearch(e.currentTarget.value)}
         />
         <TagFilter
+          variant="quiet"
           style={{ flex: "1 1 200px", maxWidth: 360 }}
           value={tagFilter}
           onChange={setTagFilter}
         />
         {canEdit && review && unapproved.length > 0 && (
           <Button
-            variant="light"
+            variant="subtle"
             leftSection={<IconCheck size={16} />}
             loading={approve.isPending}
             onClick={() => approveRows(unapproved.map((row) => row.id))}
@@ -502,7 +516,12 @@ export function RegisterPage() {
             <Group gap={6}>
               {t("transactions.review")}
               {toReview.data && toReview.data.count > 0 && (
-                <Badge size="sm" color="warning">
+                <Badge
+                  size="sm"
+                  variant="compact"
+                  color="warning"
+                  leftSection={<IconAlertTriangle size={12} />}
+                >
                   {toReview.data.count}
                 </Badge>
               )}
@@ -514,7 +533,11 @@ export function RegisterPage() {
       </Group>
 
       {!online && <OfflineNotice kind="offline" />}
-      {list.isError && online && <Alert color="danger">{t("transactions.loadFailed")}</Alert>}
+      {list.isError && online && (
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+          {t("transactions.loadFailed")}
+        </Alert>
+      )}
       {list.isSuccess && rows.length === 0 && scheduledRows.length === 0 && queued.length === 0 && (
         <Text c="dimmed" ta="center" py="xl">
           {search || review || tagFilter.length > 0
@@ -525,44 +548,46 @@ export function RegisterPage() {
       {(rows.length > 0 || scheduledRows.length > 0 || queued.length > 0) &&
         (wide ? (
           // Fixed layout: date, amounts and buttons keep their width, the text columns share the
-          // rest and shrink (no horizontal scrolling).
-          <Table verticalSpacing={6} highlightOnHover layout="fixed" w="100%">
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th w={110}>{t("transactions.date")}</Table.Th>
-                {!accountId && <Table.Th w="12%">{t("transactions.account")}</Table.Th>}
-                <Table.Th w="20%">{t("transactions.payee")}</Table.Th>
-                <Table.Th w="20%">{t("transactions.category")}</Table.Th>
-                <Table.Th>{t("transactions.memo")}</Table.Th>
-                <Table.Th w={100} ta="right">
-                  {t("transactions.outflow")}
-                </Table.Th>
-                <Table.Th w={100} ta="right">
-                  {t("transactions.inflow")}
-                </Table.Th>
-                <Table.Th w={116} />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {renderScheduled(true)}
-              {pendingRows(true)}
-              {rows.map((row) =>
-                editingId === row.id ? (
-                  <Table.Tr key={row.id}>
-                    <Table.Td colSpan={accountId ? 7 : 8}>{renderRow(row)}</Table.Td>
-                  </Table.Tr>
-                ) : (
-                  renderRow(row)
-                ),
-              )}
-            </Table.Tbody>
-          </Table>
+          // rest. Contain overflow at narrow desktop widths.
+          <div className={styles.register}>
+            <Table verticalSpacing={3} highlightOnHover layout="fixed" w="100%">
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th w={92}>{t("transactions.date")}</Table.Th>
+                  {!accountId && <Table.Th w="9%">{t("transactions.account")}</Table.Th>}
+                  <Table.Th w="21%">{t("transactions.payee")}</Table.Th>
+                  <Table.Th w="16%">{t("transactions.category")}</Table.Th>
+                  <Table.Th>{t("transactions.memo")}</Table.Th>
+                  <Table.Th w={96} className={theme.numeric}>
+                    {t("transactions.outflow")}
+                  </Table.Th>
+                  <Table.Th w={96} className={theme.numeric}>
+                    {t("transactions.inflow")}
+                  </Table.Th>
+                  <Table.Th w={124} />
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {renderScheduled(true)}
+                {pendingRows(true)}
+                {rows.map((row) =>
+                  editingId === row.id ? (
+                    <Table.Tr key={row.id}>
+                      <Table.Td colSpan={accountId ? 7 : 8}>{renderRow(row)}</Table.Td>
+                    </Table.Tr>
+                  ) : (
+                    renderRow(row)
+                  ),
+                )}
+              </Table.Tbody>
+            </Table>
+          </div>
         ) : (
-          <Stack gap="xs">
+          <div className={styles.list}>
             {renderScheduled(false)}
             {pendingRows(false)}
             {rows.map(renderRow)}
-          </Stack>
+          </div>
         ))}
       {scheduleControls.dialogs}
       {reconciling && account && (
@@ -591,7 +616,7 @@ export function RegisterPage() {
       {list.hasNextPage && (
         <Group justify="center">
           <Button
-            variant="default"
+            variant="subtle"
             loading={list.isFetchingNextPage}
             onClick={() => list.fetchNextPage()}
           >
@@ -648,7 +673,7 @@ function TransactionLine({
   const isSplit = row.splits.length > 0;
   const pending = row.id.startsWith("pending-");
   const cleared = row.cleared !== "uncleared";
-  const highlight = needsReview ? "var(--mantine-color-yellow-light)" : undefined;
+  const highlight = needsReview ? styles.review : undefined;
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
@@ -679,7 +704,6 @@ function TransactionLine({
       <Tooltip label={cleared ? t("transactions.markUncleared") : t("transactions.markCleared")}>
         <ActionIcon
           variant="subtle"
-          color={cleared ? "success" : "gray"}
           disabled={!canEdit || pending}
           aria-pressed={cleared}
           aria-label={t("transactions.cleared")}
@@ -695,8 +719,7 @@ function TransactionLine({
   const approveButton = !row.approved ? (
     <Tooltip label={t("approval.approve")}>
       <ActionIcon
-        variant="light"
-        color="info"
+        variant="subtle"
         disabled={!canEdit || pending}
         aria-label={t("approval.approve")}
         onClick={(e) => {
@@ -708,14 +731,14 @@ function TransactionLine({
       </ActionIcon>
     </Tooltip>
   ) : null;
-  // A small blue "new" badge for unapproved rows and a quiet bank icon for imported ones.
+  // A small "new" badge for unapproved rows and a quiet bank icon for imported ones.
   const markers = (
     <>
       {!row.approved && (
         <Badge
           size="xs"
-          variant="dot"
-          color="info"
+          variant="compact"
+          color="warning"
           mr={6}
           // Never shrink or truncate the label; the payee text gives way instead.
           style={{ flexShrink: 0, overflow: "visible", textOverflow: "clip" }}
@@ -751,6 +774,10 @@ function TransactionLine({
           </Text>
         </Tooltip>
       )}
+    </>
+  );
+  const tools = (
+    <>
       {row.imported && <BankDetails workspaceId={workspaceId} transactionId={row.id} />}
       {canEdit && !pending && !row.isTransfer && (
         <RuleFromTransaction workspaceId={workspaceId} row={row} />
@@ -790,7 +817,8 @@ function TransactionLine({
   ) : row.categoryId ? (
     categoryName
   ) : needsReview && uncategorized ? (
-    <Text span c="orange" fs="italic" size="sm">
+    <Text span size="sm" className={styles.status} bg="warning.6">
+      <IconAlertTriangle size={14} />
       {t("transactions.uncategorized")}
     </Text>
   ) : null;
@@ -802,7 +830,7 @@ function TransactionLine({
           tabIndex={0}
           onKeyDown={onKeyDown}
           onDoubleClick={canEdit && !pending ? onEdit : undefined}
-          style={{ background: highlight, opacity: pending ? 0.6 : 1 }}
+          className={highlight}
         >
           <Table.Td>{dateLabel}</Table.Td>
           {showAccount && <Table.Td style={cellClip}>{row.accountName}</Table.Td>}
@@ -810,6 +838,7 @@ function TransactionLine({
             <Group gap={0} wrap="nowrap">
               <Group gap={0} wrap="nowrap" style={{ flexShrink: 0 }}>
                 {markers}
+                {tools}
               </Group>
               <Text
                 span
@@ -832,10 +861,10 @@ function TransactionLine({
               {tags}
             </Group>
           </Table.Td>
-          <Table.Td ta="right">{outflow}</Table.Td>
-          <Table.Td ta="right">{inflow}</Table.Td>
+          <Table.Td className={theme.numeric}>{outflow}</Table.Td>
+          <Table.Td className={theme.numeric}>{inflow}</Table.Td>
           <Table.Td>
-            <Group gap={2} wrap="nowrap">
+            <Group gap={0} wrap="nowrap" justify="flex-end" data-row-actions>
               {approveButton}
               {clearedButton}
             </Group>
@@ -847,44 +876,48 @@ function TransactionLine({
       </>
     );
   }
+  const meta = [
+    { key: "date", node: dateLabel },
+    ...(showAccount ? [{ key: "account", node: row.accountName }] : []),
+    ...(category ? [{ key: "category", node: category }] : []),
+    ...(payeeText && row.memo ? [{ key: "memo", node: row.memo }] : []),
+  ];
   return (
-    <Paper
-      withBorder
-      p="sm"
-      radius="sm"
+    <Box
+      className={[styles.item, highlight].filter(Boolean).join(" ")}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onClick={canEdit && !pending ? onEdit : undefined}
-      style={{ background: highlight, opacity: pending ? 0.6 : 1 }}
     >
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Box style={{ minWidth: 0 }}>
+      <Group justify="space-between" wrap="nowrap" gap="xs" align="baseline">
+        <Group gap={0} wrap="nowrap" style={{ minWidth: 0, flex: 1 }} align="baseline">
+          {markers}
           <Text fw={row.approved ? 500 : 700} truncate>
-            {markers}
             {payeeText || row.memo || "–"}
           </Text>
-          <Text size="xs" c="dimmed">
-            {dateLabel}
-            {showAccount && ` · ${row.accountName}`}
-          </Text>
-          {category && <Text size="sm">{category}</Text>}
-          {isSplit && expanded && <SplitLineList row={row} categoryNames={categoryNames} />}
-          {payeeText && row.memo && (
-            <Text size="xs" c="dimmed" truncate title={row.memo}>
-              {row.memo}
-            </Text>
-          )}
-          {tags}
-        </Box>
-        <Group gap={4} wrap="nowrap">
-          <Text fw={500} {...(row.amount >= 0 && { c: "teal" })}>
-            {outflow ? `−${outflow}` : inflow}
-          </Text>
+        </Group>
+        <Text fw={row.amount < 0 ? 700 : 500} className={theme.numeric}>
+          {outflow ? `−${outflow}` : inflow}
+        </Text>
+      </Group>
+      <Group justify="space-between" wrap="nowrap" gap="xs">
+        <Text size="xs" c="dimmed" className={styles.meta}>
+          {meta.map((part, index) => (
+            <Fragment key={part.key}>
+              {index > 0 && " · "}
+              {part.node}
+            </Fragment>
+          ))}
+        </Text>
+        <Group gap={0} wrap="nowrap" style={{ flexShrink: 0 }}>
+          {tools}
           {approveButton}
           {clearedButton}
         </Group>
       </Group>
-    </Paper>
+      {isSplit && expanded && <SplitLineList row={row} categoryNames={categoryNames} />}
+      {tags}
+    </Box>
   );
 }
 
@@ -930,7 +963,8 @@ function BankDifference({
           </Text>
         )}
         {failed && (
-          <Text size="sm" c="red">
+          <Text size="sm">
+            <IconAlertTriangle size={15} color="var(--mantine-color-danger-6)" />{" "}
             {t("approval.adjustFailed")}
           </Text>
         )}
@@ -957,13 +991,13 @@ function BankDifference({
               >
                 {t("approval.adjustYes")}
               </Button>
-              <Button size="xs" variant="default" onClick={() => setConfirming(false)}>
+              <Button size="xs" variant="subtle" onClick={() => setConfirming(false)}>
                 {t("accounts.menu.cancel")}
               </Button>
             </Group>
           ) : (
             <Group>
-              <Button size="xs" variant="light" onClick={() => setConfirming(true)}>
+              <Button size="xs" variant="subtle" onClick={() => setConfirming(true)}>
                 {t("approval.adjust")}
               </Button>
             </Group>
@@ -1037,9 +1071,7 @@ function AccountMenu({
               {t("accounts.menu.close")}
             </Menu.Item>
           )}
-          <Menu.Item color="danger" onClick={() => setConfirmDelete(true)}>
-            {t("accounts.menu.delete")}
-          </Menu.Item>
+          <Menu.Item onClick={() => setConfirmDelete(true)}>{t("accounts.menu.delete")}</Menu.Item>
         </Menu.Dropdown>
       </Menu>
       {editing && (
@@ -1054,6 +1086,7 @@ function AccountMenu({
       {(confirmDelete || error) && (
         <Alert
           color="danger"
+          icon={<IconAlertTriangle size={16} />}
           pos="fixed"
           bottom={16}
           right={16}
@@ -1084,7 +1117,7 @@ function AccountMenu({
                 >
                   {t("accounts.menu.delete")}
                 </Button>
-                <Button size="xs" variant="default" onClick={() => setConfirmDelete(false)}>
+                <Button size="xs" variant="subtle" onClick={() => setConfirmDelete(false)}>
                   {t("accounts.menu.cancel")}
                 </Button>
               </Group>
@@ -1141,7 +1174,8 @@ function PaymentReady({
   if (available === undefined) return null;
   return (
     <Tooltip label={t("accounts.paymentReadyHint")} multiline w={260} withArrow>
-      <Text size="sm" {...(available < 0 && { c: "red" })}>
+      <Text size="sm" className={styles.status} bg={available < 0 ? "danger.6" : "transparent"}>
+        {available < 0 && <IconAlertTriangle size={15} aria-label={t("transactions.toReview")} />}
         {t("accounts.paymentReady")}: <b>{money(available, currency)}</b>
       </Text>
     </Tooltip>

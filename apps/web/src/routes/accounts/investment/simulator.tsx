@@ -183,13 +183,6 @@ export function Simulator({
                         ? t("investment.simulator.same")
                         : termText(t, Math.abs(diff.monthsEarlier))
                   }
-                  color={
-                    diff.monthsEarlier === null || diff.monthsEarlier === 0
-                      ? undefined
-                      : diff.monthsEarlier > 0
-                        ? "teal"
-                        : "red"
-                  }
                   hint={
                     diff.monthsEarlier === null || diff.monthsEarlier === 0
                       ? undefined
@@ -210,7 +203,6 @@ export function Simulator({
                 <Result
                   label={t("investment.simulator.differenceValue")}
                   value={money(diff.value, currency)}
-                  color={diff.value === 0 ? undefined : diff.value > 0 ? "teal" : "red"}
                 />
                 <Result
                   label={t("investment.simulator.endGain")}
@@ -219,7 +211,6 @@ export function Simulator({
                 <Result
                   label={t("investment.simulator.differenceGain")}
                   value={money(diff.gain, currency)}
-                  color={diff.gain === 0 ? undefined : diff.gain > 0 ? "teal" : "red"}
                 />
               </SimpleGrid>
             )}
@@ -241,21 +232,17 @@ function Result({
   label,
   value,
   hint,
-  color,
 }: {
   label: string;
   value: string;
   hint?: string | undefined;
-  color?: string | undefined;
 }) {
   return (
     <div>
       <Text size="xs" c="dimmed">
         {label}
       </Text>
-      <Text fw={600} {...(color && { c: color })}>
-        {value}
-      </Text>
+      <Text fw={600}>{value}</Text>
       {hint && (
         <Text size="xs" c="dimmed">
           {hint}

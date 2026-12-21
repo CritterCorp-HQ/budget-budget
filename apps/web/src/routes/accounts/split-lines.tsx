@@ -4,10 +4,12 @@
  */
 
 import { Box, Group, Table, Text, UnstyledButton } from "@mantine/core";
-import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useCurrency } from "../../budget-settings.ts";
 import { useFormat } from "../../i18n/format.ts";
+import theme from "../../theme.module.css";
+import styles from "./accounts.module.css";
 import type { TransactionRow } from "./queries.ts";
 
 type Line = TransactionRow["splits"][number];
@@ -21,7 +23,8 @@ function useLineText(categoryNames: Map<string, string>) {
       line.categoryId ? (
         (categoryNames.get(line.categoryId) ?? "")
       ) : (
-        <Text span c="orange" fs="italic" size="sm">
+        <Text span size="sm" className={styles.status} bg="warning.6">
+          <IconAlertTriangle size={14} />
           {t("transactions.uncategorized")}
         </Text>
       ),
@@ -76,7 +79,7 @@ export function SplitLineRows({
   return (
     <>
       {row.splits.map((line) => (
-        <Table.Tr key={line.id} style={{ opacity: row.id.startsWith("pending-") ? 0.6 : 1 }}>
+        <Table.Tr key={line.id}>
           <Table.Td />
           {showAccount && <Table.Td />}
           <Table.Td c="dimmed" pl="xl">
@@ -88,8 +91,8 @@ export function SplitLineRows({
               {line.memo}
             </Text>
           </Table.Td>
-          <Table.Td ta="right">{text.outflow(line)}</Table.Td>
-          <Table.Td ta="right">{text.inflow(line)}</Table.Td>
+          <Table.Td className={theme.numeric}>{text.outflow(line)}</Table.Td>
+          <Table.Td className={theme.numeric}>{text.inflow(line)}</Table.Td>
           <Table.Td />
         </Table.Tr>
       ))}
@@ -119,7 +122,7 @@ export function SplitLineList({
               </Text>
             )}
           </Text>
-          <Text size="sm" {...(line.amount >= 0 && { c: "teal" })}>
+          <Text size="sm" className={theme.numeric}>
             {line.amount < 0 ? `−${text.outflow(line)}` : text.inflow(line)}
           </Text>
         </Group>

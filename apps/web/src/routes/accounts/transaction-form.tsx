@@ -17,7 +17,7 @@ import {
   TextInput,
   Tooltip,
 } from "@mantine/core";
-import { IconArrowsSplit, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowsSplit, IconInfoCircle, IconTrash } from "@tabler/icons-react";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AmountInput } from "../../amount-input.tsx";
@@ -32,6 +32,7 @@ import {
 } from "../scheduled/frequency.ts";
 import { useFrequencyLabel } from "../scheduled/labels.ts";
 import { TagField } from "../tags/tag-ui.tsx";
+import styles from "./accounts.module.css";
 import { plain } from "./plain-amount.ts";
 import type { Account, CategoryList, Payee, TransactionInput, TransactionRow } from "./queries.ts";
 import {
@@ -141,6 +142,7 @@ export function TransactionForm(props: Props) {
   });
 
   const [fields, setFields] = useState<Fields>(() => (initial ? fromRow(initial) : blank()));
+  const [showSplitErrors, setShowSplitErrors] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   // Until the category is picked by hand, it follows the payee's remembered one.
   const [categoryTouched, setCategoryTouched] = useState(Boolean(initial?.categoryId));
@@ -286,6 +288,7 @@ export function TransactionForm(props: Props) {
   const reset = () => {
     setFields((f) => ({ ...blank(), date: f.date, accountId: f.accountId }));
     setCategoryTouched(false);
+    setShowSplitErrors(false);
     setErrors({});
     payeeRef.current?.focus();
   };
@@ -307,6 +310,7 @@ export function TransactionForm(props: Props) {
         next.amount = t("transactions.errors.amountInvalid");
       }
     }
+    setShowSplitErrors(!canSave);
     setErrors(next);
     if (Object.keys(next).length > 0) return;
     if (!canSave) return;
@@ -377,8 +381,9 @@ export function TransactionForm(props: Props) {
       aria-label={mode === "new" ? t("transactions.newEntry") : t("transactions.edit")}
     >
       <Flex direction="column" gap="xs">
-        <Flex wrap="wrap" gap="xs" align="flex-start">
+        <Flex className={styles.fields} wrap="wrap" gap="xs" align="flex-start">
           <TextInput
+            variant={mode === "edit" ? "quiet" : "default"}
             ref={dateRef}
             type="date"
             aria-label={t("transactions.date")}
@@ -392,6 +397,7 @@ export function TransactionForm(props: Props) {
           />
           {props.showAccount && (
             <Select
+              variant={mode === "edit" ? "quiet" : "default"}
               label={t("transactions.account")}
               style={grow(180)}
               allowDeselect={false}
@@ -410,6 +416,7 @@ export function TransactionForm(props: Props) {
             />
           )}
           <AmountInput
+            variant={mode === "edit" ? "quiet" : "default"}
             label={t("transactions.outflow")}
             style={{ flex: "1 1 110px" }}
             ta="right"
@@ -422,6 +429,7 @@ export function TransactionForm(props: Props) {
             }
           />
           <AmountInput
+            variant={mode === "edit" ? "quiet" : "default"}
             label={t("transactions.inflow")}
             style={{ flex: "1 1 110px" }}
             styles={{ input: { textAlign: "right" } }}
@@ -432,8 +440,9 @@ export function TransactionForm(props: Props) {
             }
           />
         </Flex>
-        <Flex wrap="wrap" gap="xs" align="flex-start">
+        <Flex className={styles.fields} wrap="wrap" gap="xs" align="flex-start">
           <Autocomplete
+            variant={mode === "edit" ? "quiet" : "default"}
             ref={payeeRef}
             label={t("transactions.payee")}
             style={grow(200)}
@@ -444,20 +453,22 @@ export function TransactionForm(props: Props) {
             onChange={changePayee}
           />
           {splitActive ? (
-            <Flex gap={4} align="flex-end" style={grow(260)}>
+            <Flex className={styles.category} gap={4} align="flex-end" style={grow(310)}>
               <TextInput
+                variant={mode === "edit" ? "quiet" : "default"}
                 label={t("transactions.category")}
                 style={{ flex: "1 1 auto", minWidth: 0 }}
                 readOnly
                 value={t("splits.label", { count: fields.splits?.length ?? 0 })}
               />
-              <Button type="button" variant="default" onClick={() => set({ splits: null })}>
+              <Button type="button" variant="subtle" onClick={() => set({ splits: null })}>
                 {t("splits.undo")}
               </Button>
             </Flex>
           ) : (
-            <Flex gap={4} align="flex-end" style={grow(260)}>
+            <Flex className={styles.category} gap={4} align="flex-end" style={grow(310)}>
               <Select
+                variant={mode === "edit" ? "quiet" : "default"}
                 label={t("transactions.category")}
                 style={{ flex: "1 1 auto", minWidth: 0 }}
                 searchable
@@ -489,7 +500,7 @@ export function TransactionForm(props: Props) {
                 <Tooltip label={t("splits.hint")}>
                   <Button
                     type="button"
-                    variant="default"
+                    variant="subtle"
                     leftSection={<IconArrowsSplit size={16} />}
                     onClick={() => set({ splits: startDrafts(fields.categoryId) })}
                   >
@@ -500,6 +511,7 @@ export function TransactionForm(props: Props) {
             </Flex>
           )}
           <TextInput
+            variant={mode === "edit" ? "quiet" : "default"}
             label={t("transactions.memo")}
             style={grow(200)}
             autoComplete="off"
@@ -558,13 +570,13 @@ export function TransactionForm(props: Props) {
               )}
             </>
           )}
-          <Flex gap="xs" align="flex-end" style={{ alignSelf: "stretch" }}>
-            <Button type="submit" disabled={!canSave} style={{ alignSelf: "flex-end" }}>
+          <Flex wrap="wrap" gap="xs" align="flex-end" style={{ alignSelf: "stretch" }}>
+            <Button type="submit" style={{ alignSelf: "flex-end" }}>
               {mode === "new" ? t("transactions.add") : t("transactions.save")}
             </Button>
             {mode === "edit" && (
               <>
-                <Button type="button" variant="default" onClick={props.onCancel}>
+                <Button type="button" variant="subtle" onClick={props.onCancel}>
                   {t("transactions.cancel")}
                 </Button>
                 {props.onDelete && (
@@ -573,7 +585,6 @@ export function TransactionForm(props: Props) {
                       type="button"
                       size="lg"
                       variant="subtle"
-                      color="danger"
                       aria-label={t("transactions.delete")}
                       onClick={props.onDelete}
                     >
@@ -589,6 +600,7 @@ export function TransactionForm(props: Props) {
       {splitActive && fields.splits && (
         <Box mt="xs">
           <SplitEditor
+            showErrors={showSplitErrors}
             drafts={fields.splits}
             onChange={(splits) => set({ splits })}
             total={total}
@@ -597,14 +609,16 @@ export function TransactionForm(props: Props) {
             categoryData={categoryData}
           />
           {scheduleBlocked && (
-            <Text size="xs" c="red" mt={6}>
+            <Text size="xs" mt={6}>
+              <IconAlertTriangle size={15} color="var(--mantine-color-danger-6)" />{" "}
               {t("splits.noSchedule")}
             </Text>
           )}
         </Box>
       )}
       {mode === "new" && fields.preset === "never" && fields.date > todayIso() && (
-        <Text size="xs" c="blue" mt={6}>
+        <Text size="xs" mt={6}>
+          <IconInfoCircle size={14} />{" "}
           {t("transactions.futureHint", { date: calendarDate(fields.date) })}
         </Text>
       )}

@@ -48,7 +48,7 @@ export function useScheduleControls(
 
   const buttons = (schedule: ScheduleRow, canEdit: boolean): ReactNode =>
     canEdit && (
-      <Group gap={2} wrap="nowrap">
+      <Group gap={0} wrap="nowrap" data-row-actions>
         <Tooltip label={t("scheduled.enterNow")}>
           <ActionIcon
             variant="subtle"

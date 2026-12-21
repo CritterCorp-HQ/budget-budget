@@ -11,16 +11,16 @@ import {
   ActionIcon,
   Button,
   type ComboboxData,
-  Flex,
   Group,
   Select,
   Text,
   TextInput,
 } from "@mantine/core";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCircleCheckFilled, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { AmountInput } from "../../amount-input.tsx";
 import { useFormat } from "../../i18n/format.ts";
+import styles from "./accounts.module.css";
 import { plain } from "./plain-amount.ts";
 import type { TransactionRow } from "./queries.ts";
 
@@ -120,6 +120,7 @@ export function SplitEditor({
   total,
   direction,
   currency,
+  showErrors = false,
   categoryData,
 }: {
   drafts: SplitDraft[];
@@ -127,11 +128,22 @@ export function SplitEditor({
   total: number | null;
   direction: 1 | -1;
   currency: string;
+  showErrors?: boolean;
   categoryData: ComboboxData;
 }) {
   const { t } = useTranslation();
   const { money, parseMoney } = useFormat();
   const state = evaluateSplit(drafts, total, direction, (text) => parseMoney(text, currency));
+
+  const amountError = (text: string) => {
+    if (!showErrors) return;
+    if (!text.trim()) return t("transactions.errors.amountRequired");
+    try {
+      parseMoney(text, currency);
+    } catch {
+      return t("transactions.errors.amountInvalid");
+    }
+  };
 
   const change = (key: string, patch: Partial<SplitDraft>) =>
     onChange(drafts.map((d) => (d.key === key ? { ...d, ...patch } : d)));
@@ -147,15 +159,11 @@ export function SplitEditor({
   const left = state.remainder === null ? null : state.remainder * direction;
 
   return (
-    <fieldset
-      aria-label={t("splits.title")}
-      style={{ border: 0, padding: 0, margin: 0, width: "100%" }}
-    >
+    <fieldset aria-label={t("splits.title")} className={styles.lines}>
       {drafts.map((draft, index) => (
-        <Flex key={draft.key} wrap="wrap" gap="xs" align="flex-start" mt={index === 0 ? 0 : 6}>
+        <div className={styles.line} key={draft.key}>
           <Select
             aria-label={t("splits.category", { n: index + 1 })}
-            style={{ flex: "1 1 180px", minWidth: 0 }}
             searchable
             clearable
             autoSelectOnBlur
@@ -168,7 +176,6 @@ export function SplitEditor({
           <TextInput
             aria-label={t("splits.memo", { n: index + 1 })}
             placeholder={t("transactions.memo")}
-            style={{ flex: "1 1 140px", minWidth: 0 }}
             autoComplete="off"
             value={draft.memo}
             onChange={(e) => change(draft.key, { memo: e.currentTarget.value })}
@@ -176,9 +183,9 @@ export function SplitEditor({
           <AmountInput
             aria-label={t("splits.amount", { n: index + 1 })}
             placeholder="0,00"
-            style={{ flex: "0 1 130px" }}
             styles={{ input: { textAlign: "right" } }}
             currency={currency}
+            error={amountError(draft.amount)}
             value={draft.amount}
             onValueChange={(amount) => change(draft.key, { amount })}
           />
@@ -193,7 +200,7 @@ export function SplitEditor({
           >
             <IconTrash size={16} />
           </ActionIcon>
-        </Flex>
+        </div>
       ))}
       <Group gap="sm" mt={8} align="center">
         <Button
@@ -218,15 +225,23 @@ export function SplitEditor({
           size="sm"
           role="status"
           aria-live="polite"
-          c={left === 0 ? "teal" : left === null ? "dimmed" : "orange"}
+          className={styles.status}
+          bg={left === null ? "transparent" : state.problem === null ? "success.6" : "warning.6"}
         >
+          {state.problem === null ? (
+            <IconCircleCheckFilled size={14} />
+          ) : (
+            <IconAlertTriangle size={14} />
+          )}
           {left === null
             ? t("splits.needsTotal")
-            : left === 0
-              ? t("splits.complete")
-              : left > 0
-                ? t("splits.remaining", { amount: money(left, currency) })
-                : t("splits.over", { amount: money(-left, currency) })}
+            : left === 0 && state.problem === "amount"
+              ? t("transactions.errors.amountRequired")
+              : left === 0
+                ? t("splits.complete")
+                : left > 0
+                  ? t("splits.remaining", { amount: money(left, currency) })
+                  : t("splits.over", { amount: money(-left, currency) })}
         </Text>
       </Group>
     </fieldset>
