@@ -1,13 +1,13 @@
-import { IconAlertTriangle } from "@tabler/icons-react";
-import theme from "../../theme.module.css";
 /** Runway ("Puffer"): how many days the available money lasts at the usual spending. */
 
 import { LineChart } from "@mantine/charts";
 import { Alert, Group, MultiSelect, Paper, Skeleton, Stack, Table, Text } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrency } from "../../budget-settings.ts";
+import theme from "../../theme.module.css";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";

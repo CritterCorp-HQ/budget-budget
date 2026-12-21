@@ -1,5 +1,3 @@
-import { IconAlertTriangle } from "@tabler/icons-react";
-import theme from "../../theme.module.css";
 /** Spending report: donut by group (drill-down to categories), stacked bars per month, table. */
 
 import { averagePerMonth, categoryLabel, shareBasisPoints } from "@budget-budget/core";
@@ -18,11 +16,13 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { categoriesQuery } from "../../budget-screen/data.ts";
 import { useCurrency } from "../../budget-settings.ts";
+import theme from "../../theme.module.css";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useWorkspaceId } from "../workspaces.tsx";
 import { colorAt, NONE_COLOR, useChartFormat } from "./chart-format.ts";
@@ -327,7 +327,7 @@ export function SpendingTab() {
               </Table.Thead>
               <Table.Tbody>
                 {groups.flatMap((group) => [
-                  <Table.Tr key={group.key} fw={600} bg="var(--mantine-color-default-hover)">
+                  <Table.Tr key={group.key} fw={600} bg="var(--mantine-color-gray-1)">
                     <Table.Td fw={600}>{group.name}</Table.Td>
                     <Cells row={group} months={report.months} currency={currency} bold />
                   </Table.Tr>,

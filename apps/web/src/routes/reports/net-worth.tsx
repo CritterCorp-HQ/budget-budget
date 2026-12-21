@@ -1,13 +1,13 @@
-import { IconAlertTriangle } from "@tabler/icons-react";
-import theme from "../../theme.module.css";
 /** Net worth at the end of each month: assets, debts and net as an area chart. */
 
 import { AreaChart } from "@mantine/charts";
 import { Alert, Group, Paper, Skeleton, Stack, Table, Text } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrency } from "../../budget-settings.ts";
+import theme from "../../theme.module.css";
 import { useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
 import { netWorthQuery } from "./queries.ts";

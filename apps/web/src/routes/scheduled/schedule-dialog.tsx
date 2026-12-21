@@ -9,6 +9,7 @@ import {
   NumberInput,
   SegmentedControl,
   Select,
+  SimpleGrid,
   Stack,
   TextInput,
 } from "@mantine/core";
@@ -38,6 +39,7 @@ import {
 } from "./frequency.ts";
 import { useFrequencyLabel } from "./labels.ts";
 import { type ScheduleRow, useScheduledMutations } from "./queries.ts";
+import styles from "./schedule-dialog.module.css";
 
 /** Mounted fresh per use (keyed by the caller), so the state starts clean. */
 export function ScheduleDialog({
@@ -263,7 +265,7 @@ export function ScheduleDialog({
               />
             </Group>
           )}
-          <Group align="flex-end" grow>
+          <SimpleGrid cols={{ base: 1, xs: 2 }} verticalSpacing="xs" className={styles.direction}>
             <SegmentedControl
               aria-label={t("scheduled.direction")}
               data={[
@@ -281,7 +283,7 @@ export function ScheduleDialog({
               error={errors.amount}
               onValueChange={setAmount}
             />
-          </Group>
+          </SimpleGrid>
           <Select
             label={t("scheduled.transferTo")}
             description={t("scheduled.transferHint")}

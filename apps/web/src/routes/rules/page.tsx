@@ -1,4 +1,3 @@
-import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
 /** Payee and category rules for imported transactions (docs/domain/data-model.md#rules). */
 
 import { categoryLabel } from "@budget-budget/core";
@@ -7,6 +6,7 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import {
   ActionIcon,
   Alert,
+  Box,
   Button,
   Card,
   Group,
@@ -17,7 +17,14 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconPencil, IconPlayerPlay, IconPlus, IconTrash } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconPencil,
+  IconPlayerPlay,
+  IconPlus,
+  IconTrash,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,6 +36,7 @@ import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { ApplyPanel } from "./apply-panel.tsx";
 import { type RuleRow, rulesQuery, useRuleMutations } from "./queries.ts";
 import { RuleDialog } from "./rule-dialog.tsx";
+import styles from "./rules.module.css";
 
 export function RulesPage() {
   const { t } = useTranslation();
@@ -56,7 +64,7 @@ export function RulesPage() {
           </Text>
         </Stack>
         {canEdit && (
-          <Group gap="xs" wrap="nowrap">
+          <Group gap="xs">
             {rows.length > 0 && (
               <Button
                 variant="subtle"
@@ -227,7 +235,7 @@ function SortableRules({
       onDragEnd={onDragEnd}
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <Stack gap="xs" role="list">
+        <Stack gap={0} role="list">
           {rows.map((rule, index) => (
             <SortableRule key={rule.id} rule={rule} canEdit={canEdit}>
               {(handle) => (
@@ -287,9 +295,8 @@ function SortableRule({
   const { t } = useTranslation();
   const sortable = useSortableItem(rule.id, "rule", !canEdit);
   return (
-    <Card
-      withBorder
-      padding="xs"
+    <Box
+      className={styles.row}
       role="listitem"
       ref={sortable.ref}
       style={sortable.style}
@@ -302,7 +309,7 @@ function SortableRule({
           ) : null,
         )}
       </Group>
-    </Card>
+    </Box>
   );
 }
 

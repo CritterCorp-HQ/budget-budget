@@ -1,14 +1,13 @@
-import { IconAlertTriangle } from "@tabler/icons-react";
-import theme from "../../theme.module.css";
 /** `/workspaces/$workspaceId/scheduled`: all scheduled (recurring and future-dated) transactions. */
 
 import { categoryLabel } from "@budget-budget/core";
 import { Alert, Badge, Button, Group, Skeleton, Stack, Table, Text, Title } from "@mantine/core";
-import { IconArrowsExchange, IconPlus } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowsExchange, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useCurrency } from "../../budget-settings.ts";
 import { useFormat } from "../../i18n/format.ts";
+import theme from "../../theme.module.css";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { scheduleView, useScheduleControls } from "./controls.tsx";
 import { useFrequencyLabel } from "./labels.ts";
