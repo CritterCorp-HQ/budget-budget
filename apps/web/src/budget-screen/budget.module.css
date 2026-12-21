@@ -127,6 +127,7 @@
   gap: var(--mantine-spacing-xs);
   margin-inline-start: auto;
 }
-.splitMain.splitMain:not(:last-child) {
-  border-right-width: 0 !important;
+.splitMain {
+  /* Mantine halves this for the joint: the chevron's own border is the divider. */
+  --button-border-width: 0px;
 }
