@@ -110,7 +110,7 @@ export function WorkspacesPage() {
         <form onSubmit={submit}>
           <Stack gap="sm">
             <Title order={4}>{t("workspaces.createTitle")}</Title>
-            <Group className={styles.fields} align="flex-end" grow>
+            <Group className={styles.fields} align="flex-end" grow preventGrowOverflow={false}>
               <TextInput
                 label={t("workspaces.name")}
                 placeholder={t("workspaces.namePlaceholder")}
