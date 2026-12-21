@@ -224,7 +224,7 @@ export function LoanTermsDialog({
               />
             </Group>
           )}
-          {errors.form && <Alert color="red">{errors.form}</Alert>}
+          {errors.form && <Alert color="danger">{errors.form}</Alert>}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
               {t("accounts.menu.cancel")}

@@ -84,7 +84,7 @@ export function MembersPage() {
     <Stack gap="lg">
       <Title order={3}>{t("members.title")}</Title>
       {error && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {error.message}
         </Alert>
       )}
@@ -134,7 +134,7 @@ export function MembersPage() {
                       <Tooltip label={isMe ? t("members.leave") : t("members.remove")}>
                         <ActionIcon
                           variant="subtle"
-                          color="red"
+                          color="danger"
                           aria-label={isMe ? t("members.leave") : t("members.remove")}
                           loading={
                             removeMember.isPending && removeMember.variables === member.userId
@@ -238,14 +238,14 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
           </Group>
         </form>
         {create.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {create.error.message}
           </Alert>
         )}
 
         {create.data && (
           <Alert
-            color="teal"
+            color="success"
             title={t("members.linkReady", { role: t(`roles.${create.data.role}`) })}
           >
             <Group wrap="nowrap" gap="xs">
@@ -290,7 +290,7 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
                 <Button
                   size="compact-sm"
                   variant="subtle"
-                  color="red"
+                  color="danger"
                   loading={revoke.isPending && revoke.variables === invitation.id}
                   onClick={() => revoke.mutate(invitation.id)}
                 >

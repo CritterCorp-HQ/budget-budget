@@ -191,7 +191,7 @@ export function BudgetOverviewPage() {
 
   if (!online && (!list || !summary)) return <OfflineNotice kind="cannotLoad" />;
   if (categories.isError || data.isError) {
-    return <Alert color="red">{t("budgetScreen.loadFailed")}</Alert>;
+    return <Alert color="danger">{t("budgetScreen.loadFailed")}</Alert>;
   }
   if (!list || !summary) {
     return (
@@ -330,17 +330,17 @@ export function BudgetOverviewPage() {
       </Paper>
 
       {actions.error && (
-        <Alert color="red" withCloseButton onClose={actions.clearError}>
+        <Alert color="danger" withCloseButton onClose={actions.clearError}>
           {t("budgetScreen.actionFailed")}
         </Alert>
       )}
       {overspentCount > 0 && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {t("budgetScreen.overspent", { count: overspentCount, amount: money(summary.overspent) })}
         </Alert>
       )}
       {(summary.uncategorized.count > 0 || reviewCount > 0) && (
-        <Alert color="yellow" icon={<IconInfoCircle size={16} />}>
+        <Alert color="warning" icon={<IconInfoCircle size={16} />}>
           {summary.uncategorized.count > 0
             ? t("budgetScreen.uncategorized", {
                 count: summary.uncategorized.count,
@@ -486,7 +486,7 @@ function IconsFromNamesHint({ list, onConvert }: { list: CategoryList; onConvert
   ).length;
   if (count === 0) return null;
   return (
-    <Alert color="blue" icon={<IconInfoCircle size={16} />} data-testid="icons-from-names">
+    <Alert color="info" icon={<IconInfoCircle size={16} />} data-testid="icons-from-names">
       <Group justify="space-between" gap="sm">
         <Text size="sm">{t("categories.iconsFromNames", { count })}</Text>
         <Button size="xs" variant="light" onClick={onConvert}>
@@ -654,7 +654,6 @@ function GroupRows({
                 )}
                 <ActionIcon
                   variant="subtle"
-                  color="gray"
                   size={28}
                   aria-label={t(open ? "budgetScreen.collapse" : "budgetScreen.expand", {
                     name: group.name,
@@ -739,7 +738,7 @@ function GroupRows({
                   >
                     <Box>
                       <Menu.Item
-                        color="red"
+                        color="danger"
                         disabled={group.categories.length > 0}
                         onClick={() => askDeleteGroup({ id: group.id, name: group.name })}
                       >
@@ -1002,7 +1001,7 @@ function GroupRows({
                         )}
                         {structure && !category.paymentAccountId && !category.debtAccountId && (
                           <Menu.Item
-                            color="red"
+                            color="danger"
                             onClick={() => askDeleteCategory({ id: category.id, name: label })}
                           >
                             {t("categories.delete")}

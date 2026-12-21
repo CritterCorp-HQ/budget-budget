@@ -1,8 +1,8 @@
 import { Alert, Button, Group, Modal, Select, Stack, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { notify } from "../notify.tsx";
 import { accountsQuery } from "../routes/accounts/queries.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 
@@ -80,8 +80,8 @@ function DebtForm({
       );
       return;
     }
-    notifications.show({
-      color: "teal",
+    notify({
+      color: "success",
       message:
         next === null
           ? t("debt.unlinked", { name: category.name })
@@ -101,7 +101,7 @@ function DebtForm({
       <Stack gap="sm">
         <Text size="sm">{t("debt.body")}</Text>
         {accounts.isSuccess && options.length === 0 ? (
-          <Alert color="yellow">{t("debt.noAccounts")}</Alert>
+          <Alert color="warning">{t("debt.noAccounts")}</Alert>
         ) : (
           <Select
             label={t("debt.account")}
@@ -114,10 +114,15 @@ function DebtForm({
             disabled={accounts.isPending}
           />
         )}
-        {error && <Alert color="red">{error}</Alert>}
+        {error && <Alert color="danger">{error}</Alert>}
         <Group justify="space-between" gap="xs">
           {category.debtAccountId ? (
-            <Button variant="subtle" color="red" loading={saving} onClick={() => void save(null)}>
+            <Button
+              variant="subtle"
+              color="danger"
+              loading={saving}
+              onClick={() => void save(null)}
+            >
               {t("debt.unlink")}
             </Button>
           ) : (

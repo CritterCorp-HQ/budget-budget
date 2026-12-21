@@ -113,7 +113,7 @@ export function UsersPage() {
         <Text c="dimmed">{t("users.intro")}</Text>
 
         {error && !dialog && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {error.message}
           </Alert>
         )}
@@ -121,7 +121,7 @@ export function UsersPage() {
         {users.isPending ? (
           <Loader size="sm" />
         ) : users.isError ? (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {t("users.loadFailed")}
           </Alert>
         ) : (
@@ -163,7 +163,7 @@ export function UsersPage() {
                         </Text>
                       </Table.Td>
                       <Table.Td>
-                        <Badge color={user.twoFactorEnabled ? "teal" : "gray"} variant="light">
+                        <Badge color={user.twoFactorEnabled ? "success" : "gray"} variant="light">
                           {user.twoFactorEnabled ? t("users.twoFactorOn") : t("users.twoFactorOff")}
                         </Badge>
                       </Table.Td>
@@ -190,7 +190,7 @@ export function UsersPage() {
                         )}
                       </Table.Td>
                       <Table.Td>
-                        <Badge color={user.disabledAt ? "red" : "teal"} variant="light">
+                        <Badge color={user.disabledAt ? "danger" : "success"} variant="light">
                           {user.disabledAt ? t("users.disabled") : t("users.active")}
                         </Badge>
                       </Table.Td>
@@ -223,7 +223,7 @@ export function UsersPage() {
                             <Button
                               size="xs"
                               variant="light"
-                              color="red"
+                              color="danger"
                               onClick={() => {
                                 remove.reset();
                                 setDialog({ kind: "delete", user });
@@ -253,11 +253,11 @@ export function UsersPage() {
             <Text size="sm">{t("users.disableBody", { name: dialog.user.name })}</Text>
             {setDisabled.error && <Failure message={setDisabled.error.message} />}
             <Group justify="flex-end">
-              <Button variant="subtle" color="gray" onClick={() => setDialog(null)}>
+              <Button variant="subtle" onClick={() => setDialog(null)}>
                 {t("users.cancel")}
               </Button>
               <Button
-                color="red"
+                color="danger"
                 loading={setDisabled.isPending}
                 onClick={() => setDisabled.mutate({ id: dialog.user.id, disabled: true })}
               >
@@ -285,7 +285,7 @@ export function UsersPage() {
 
 function Failure({ message }: { message: string }) {
   return (
-    <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+    <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
       {message}
     </Alert>
   );
@@ -331,7 +331,7 @@ function DeleteDialog({
             <Text size="sm">{t("users.deleteBody", { name: user.name })}</Text>
             {alone.length > 0 && (
               <>
-                <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+                <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
                   {t("users.deleteOwnWorkspaces", { name: user.name })}
                 </Alert>
                 {workspaceList(alone)}
@@ -346,11 +346,11 @@ function DeleteDialog({
         )}
         {error && <Failure message={error} />}
         <Group justify="flex-end">
-          <Button variant="subtle" color="gray" onClick={onCancel}>
+          <Button variant="subtle" onClick={onCancel}>
             {t("users.cancel")}
           </Button>
           <Button
-            color="red"
+            color="danger"
             disabled={blocked || (alone.length > 0 && !confirmed)}
             loading={pending}
             onClick={() => onDelete(alone.length > 0)}

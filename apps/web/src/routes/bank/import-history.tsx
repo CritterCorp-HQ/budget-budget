@@ -1,10 +1,10 @@
 import { Alert, Badge, Button, Group, Modal, Table, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
+import { notify } from "../../notify.tsx";
 
 export function syncErrorText(error: string, t: TFunction) {
   // A run can contain several account-prefixed errors.
@@ -28,7 +28,7 @@ interface RunStats {
   accounts?: { fetched: number; imported: number; matched: number; skipped: number }[];
 }
 
-const statusColor = { running: "blue", succeeded: "green", failed: "red" } as const;
+const statusColor = { running: "info", succeeded: "success", failed: "danger" } as const;
 
 /**
  * The import runs of a connection. With `limit`, only the latest runs and a button that opens the
@@ -51,7 +51,7 @@ export function ImportHistory({
     queryKey: runsKey(workspaceId, connectionId),
     queryFn: () => fetchRuns(workspaceId, connectionId),
   });
-  if (isError) return <Alert color="red">{t("bankSync.loadFailed")}</Alert>;
+  if (isError) return <Alert color="danger">{t("bankSync.loadFailed")}</Alert>;
   if (!runs) return null;
   if (runs.length === 0) return <Text c="dimmed">{t("bankSync.noRuns")}</Text>;
   if (limit === undefined) return <RunsTable runs={runs} />;
@@ -143,17 +143,17 @@ export function useSyncNow(workspaceId: string, connectionId: string) {
     mutationFn: () => requestSync(workspaceId, connectionId),
     onSuccess: (run) => {
       if (run.status === "failed") {
-        notifications.show({
-          color: "red",
+        notify({
+          color: "danger",
           message: run.error ? syncErrorText(run.error, t) : t("bankSync.failed"),
         });
       } else {
-        notifications.show({ color: "green", message: t("bankSync.done") });
+        notify({ color: "success", message: t("bankSync.done") });
       }
     },
     onError: (error) =>
-      notifications.show({
-        color: "red",
+      notify({
+        color: "danger",
         message: error.message === "409" ? t("bankSync.cannotSync") : t("bankSync.failed"),
       }),
     // A sync touches transactions, balances, the budget month and the connection itself.

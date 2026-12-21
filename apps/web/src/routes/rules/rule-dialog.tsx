@@ -209,7 +209,7 @@ export function RuleDialog({
       ) : (
         <form onSubmit={submit}>
           <Stack>
-            {draft?.hint && <Alert color="blue">{draft.hint}</Alert>}
+            {draft?.hint && <Alert color="info">{draft.hint}</Alert>}
             <Select
               label={t("payeeRules.conditionField")}
               allowDeselect={false}
@@ -277,7 +277,7 @@ export function RuleDialog({
               value={categoryId}
               onChange={setCategoryId}
             />
-            {failed && <Alert color="red">{t("payeeRules.failed")}</Alert>}
+            {failed && <Alert color="danger">{t("payeeRules.failed")}</Alert>}
             <Group justify="flex-end">
               <Button variant="default" onClick={onClose}>
                 {t("payeeRules.cancel")}

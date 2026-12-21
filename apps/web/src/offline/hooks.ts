@@ -1,8 +1,9 @@
 /** React side of the offline queue: entering, listing pending entries, running the sync. */
-import { notifications } from "@mantine/notifications";
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { notify } from "../notify.tsx";
 import { type TransactionInput, useCreateTransaction } from "../routes/accounts/queries.ts";
 import { meQuery } from "../session.ts";
 import { getCurrentUser, getLastUser } from "./cache.ts";
@@ -82,7 +83,7 @@ export function useEnterTransaction(workspaceId: string) {
     if (!userId) throw new Error("not signed in");
     const { repeat: _repeat, id: _id, ...entered } = input;
     await enqueue({ id, userId, workspaceId, input: entered });
-    notifications.show({ message: t("offline.queued") });
+    notify({ message: t("offline.queued") });
     void triggerSync();
   };
 
@@ -90,7 +91,7 @@ export function useEnterTransaction(workspaceId: string) {
     const id = crypto.randomUUID();
     const queueOrFail = () =>
       queue(id, input).catch(() => {
-        notifications.show({ color: "red", message: t("offline.queueFailed") });
+        notify({ color: "danger", message: t("offline.queueFailed") });
         options.onError();
       });
     if (!isOnline()) {

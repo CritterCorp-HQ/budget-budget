@@ -223,12 +223,12 @@ function TargetForm({
             )}
           </>
         )}
-        {error && <Alert color="red">{error}</Alert>}
+        {error && <Alert color="danger">{error}</Alert>}
         <Group justify="space-between">
           {target ? (
             <Button
               variant="subtle"
-              color="red"
+              color="danger"
               disabled={busy}
               onClick={() => void run(() => onRemove(categoryId))}
             >

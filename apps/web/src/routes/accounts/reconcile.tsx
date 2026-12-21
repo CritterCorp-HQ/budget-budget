@@ -197,7 +197,7 @@ export function UnlockReconciled({
           <Button variant="default" onClick={onCancel}>
             {t("reconcile.cancel")}
           </Button>
-          <Button color="red" onClick={onConfirm}>
+          <Button color="danger" onClick={onConfirm}>
             {kind === "edit" ? t("reconcile.unlockYes") : t("reconcile.unlockDeleteYes")}
           </Button>
         </Group>

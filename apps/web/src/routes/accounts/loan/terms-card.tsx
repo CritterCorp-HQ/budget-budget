@@ -59,7 +59,7 @@ export function TermsCard({
           <Fact label={t("loan.terms.payment")} value={payment} />
         </SimpleGrid>
         {terms.paymentMode === "schedules" && !schedulesAvailable(view.schedules) && (
-          <Alert color="orange">{t("loan.terms.schedulesGone")}</Alert>
+          <Alert color="warning">{t("loan.terms.schedulesGone")}</Alert>
         )}
       </Stack>
     </Paper>

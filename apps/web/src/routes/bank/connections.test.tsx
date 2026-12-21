@@ -5,6 +5,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../query-client.ts";
+import { providerProps } from "../../theme.ts";
 import { ConnectionsSection } from "./connections.tsx";
 
 // The first render of Mantine components is slow on a busy machine.
@@ -91,7 +92,7 @@ afterEach(() => {
 
 const renderSection = () =>
   render(
-    <MantineProvider env="test">
+    <MantineProvider {...providerProps} env="test">
       <QueryClientProvider client={queryClient}>
         <ConnectionsSection />
       </QueryClientProvider>

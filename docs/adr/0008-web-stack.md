@@ -15,8 +15,8 @@ don't matter. The UI quality is the whole point of the project (see vision).
 - TanStack Router (type-safe routes, search params as state) and TanStack Query (server state,
   optimistic updates).
 - [Mantine](https://mantine.dev) as the component library: complete, accessible components
-  (inputs, number/date pickers, modals, notifications, AppShell), theming and dark mode out of the
-  box. Custom styles via CSS modules with `postcss-preset-mantine`. No utility-class CSS
+  (inputs, number/date pickers, modals, notifications, AppShell), and theming. Budget Budget uses light mode only
+  ([ADR 0101](0101-crittercorp-styleguide.md)). Custom styles via CSS modules with `postcss-preset-mantine`. No utility-class CSS
   framework (Tailwind was tried and removed: it puts styling into markup and leaves us building
   every component ourselves).
 - i18n with [i18next](https://www.i18next.com) + `react-i18next`: German is the source language

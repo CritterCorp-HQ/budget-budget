@@ -49,7 +49,7 @@ export function LoanSections({
     [input, scenario],
   );
 
-  if (query.isError) return <Alert color="red">{t("loan.loadFailed")}</Alert>;
+  if (query.isError) return <Alert color="danger">{t("loan.loadFailed")}</Alert>;
   if (!view) return <Skeleton height={160} />;
 
   const debt = Math.max(0, -view.balance);
@@ -125,7 +125,7 @@ export function LoanSections({
         </Paper>
       )}
 
-      {!view.closed && terms && !input && <Alert color="orange">{t("loan.noPayment")}</Alert>}
+      {!view.closed && terms && !input && <Alert color="warning">{t("loan.noPayment")}</Alert>}
 
       {input && current && !paidOff && (
         <>

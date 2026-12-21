@@ -1,11 +1,11 @@
 /** Queries, cache helpers and write actions of the budget screen. */
 import { currencyExponent, isMonthKey, type MonthKey } from "@budget-budget/core";
-import { notifications } from "@mantine/notifications";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { notify } from "../notify.tsx";
 import { applyLayout, type Layout } from "./reorder.ts";
 
 const budgetApi = api.workspaces[":workspaceId"];
@@ -181,8 +181,8 @@ export function useBudgetActions(workspaceId: string, month: MonthKey) {
     onError: (e, { before }) => {
       const stale = e instanceof ApiError && e.status === 409;
       if (before && !stale) setCategories(before);
-      notifications.show({
-        color: stale ? "yellow" : "red",
+      notify({
+        color: stale ? "warning" : "danger",
         message: t(stale ? "dnd.stale" : "dnd.failed"),
       });
       void queryClient.invalidateQueries({ queryKey: categoriesKey(workspaceId) });

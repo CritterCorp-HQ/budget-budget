@@ -3,7 +3,7 @@
  * cache updates, so entering and editing feels instant. Server state stays the truth: every
  * mutation ends with a refetch, and a failed one rolls the cache back.
  */
-import { notifications } from "@mantine/notifications";
+
 import {
   type InfiniteData,
   keepPreviousData,
@@ -15,6 +15,7 @@ import {
 import type { InferResponseType } from "hono/client";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
+import { notify } from "../../notify.tsx";
 import { persisted } from "../../offline/cache.ts";
 import type { Repeat } from "../scheduled/frequency.ts";
 
@@ -655,7 +656,7 @@ export function useReorderAccounts(workspaceId: string) {
       ),
     onError: (_error, { before }) => {
       for (const [key, data] of before) client.setQueryData(key, data);
-      notifications.show({ color: "red", message: t("dnd.failed") });
+      notify({ color: "danger", message: t("dnd.failed") });
     },
     onSettled: () => client.invalidateQueries({ queryKey: prefix }),
   });

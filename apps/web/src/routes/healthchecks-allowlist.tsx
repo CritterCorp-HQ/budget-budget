@@ -82,7 +82,7 @@ export function HealthchecksAllowlistCard() {
           </Text>
         </div>
 
-        {entries.isError && <Alert color="red">{t("system.healthchecks.loadFailed")}</Alert>}
+        {entries.isError && <Alert color="danger">{t("system.healthchecks.loadFailed")}</Alert>}
         {entries.data?.length === 0 && (
           <Text size="sm" c="dimmed">
             {t("system.healthchecks.empty")}
@@ -99,7 +99,7 @@ export function HealthchecksAllowlistCard() {
               </Group>
               <ActionIcon
                 variant="subtle"
-                color="red"
+                color="danger"
                 aria-label={t("system.healthchecks.remove")}
                 loading={remove.isPending && remove.variables === entry.id}
                 onClick={() => remove.mutate(entry.id)}

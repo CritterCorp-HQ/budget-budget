@@ -97,12 +97,12 @@ export function ProjectionPanel({
           </Group>
         </Group>
         {current.neverEnds && (
-          <Alert color="orange">
+          <Alert color="warning">
             {t("loan.projection.neverEnds", { years: MAX_PROJECTION_YEARS })}
           </Alert>
         )}
         {scenario?.neverEnds && !current.neverEnds && (
-          <Alert color="orange">
+          <Alert color="warning">
             {t("loan.projection.scenarioNeverEnds", { years: MAX_PROJECTION_YEARS })}
           </Alert>
         )}

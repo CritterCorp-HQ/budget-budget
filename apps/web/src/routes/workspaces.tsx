@@ -77,7 +77,7 @@ export function WorkspacesPage() {
         <Title order={2}>{t("workspaces.title")}</Title>
         <YnabImport />
       </Group>
-      {me.isError && <Alert color="red">{t("workspaces.loadFailed")}</Alert>}
+      {me.isError && <Alert color="danger">{t("workspaces.loadFailed")}</Alert>}
       {me.data?.workspaces.length === 0 && <Text c="dimmed">{t("workspaces.empty")}</Text>}
       {me.data?.workspaces.map((workspace) => (
         <Card key={workspace.id} withBorder padding="md">
@@ -129,7 +129,7 @@ export function WorkspacesPage() {
               </datalist>
             </Group>
             {create.isError && (
-              <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
                 {create.error.message}
               </Alert>
             )}
@@ -233,11 +233,15 @@ export function WorkspaceSettingsPage() {
               </Group>
             </form>
             {singlePerson ? null : confirmDelete ? (
-              <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
                 <Stack gap="sm">
                   <Text size="sm">{t("workspace.deleteConfirm", { name: workspace.name })}</Text>
                   <Group>
-                    <Button color="red" loading={remove.isPending} onClick={() => remove.mutate()}>
+                    <Button
+                      color="danger"
+                      loading={remove.isPending}
+                      onClick={() => remove.mutate()}
+                    >
                       {t("workspace.deleteReally")}
                     </Button>
                     <Button variant="default" onClick={() => setConfirmDelete(false)}>
@@ -248,7 +252,7 @@ export function WorkspaceSettingsPage() {
               </Alert>
             ) : (
               <Group>
-                <Button variant="subtle" color="red" onClick={() => setConfirmDelete(true)}>
+                <Button variant="subtle" color="danger" onClick={() => setConfirmDelete(true)}>
                   {t("workspace.delete")}
                 </Button>
               </Group>

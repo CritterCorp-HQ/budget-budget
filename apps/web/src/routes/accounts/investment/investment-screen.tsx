@@ -50,7 +50,7 @@ export function InvestmentSections({
     [input, scenario],
   );
 
-  if (query.isError) return <Alert color="red">{t("investment.loadFailed")}</Alert>;
+  if (query.isError) return <Alert color="danger">{t("investment.loadFailed")}</Alert>;
   if (!view) return <Skeleton height={160} />;
 
   const terms = view.terms;
@@ -135,7 +135,7 @@ export function InvestmentSections({
             />
           )}
           {reached && (
-            <Alert color="teal">
+            <Alert color="success">
               {t("investment.header.targetReached", { date: reachedText })}
             </Alert>
           )}

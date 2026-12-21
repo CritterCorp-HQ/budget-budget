@@ -169,7 +169,7 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
           >
             <Stack gap="md">
               <Text size="sm">{t("ynab.tokenIntro")}</Text>
-              <Alert color="blue" title={t("ynab.howTo.title")}>
+              <Alert color="info" title={t("ynab.howTo.title")}>
                 <Stack gap="xs">
                   <Text size="sm">{t("ynab.howTo.steps")}</Text>
                   <Anchor
@@ -294,7 +294,7 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
 
         {step === 3 && result && (
           <Stack gap="md">
-            <Alert color="green" icon={<IconCheck size={16} />}>
+            <Alert color="success" icon={<IconCheck size={16} />}>
               {t("ynab.doneIntro", { name: result.report.budgetName })}
             </Alert>
             <ReportView report={result.report} />
@@ -319,7 +319,7 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
         )}
 
         {error && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {errorText(error)}
           </Alert>
         )}
@@ -328,7 +328,7 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-const LEVEL_COLORS = { skipped: "orange", adjusted: "yellow", info: "blue" } as const;
+const LEVEL_COLORS = { skipped: "warning", adjusted: "warning", info: "info" } as const;
 const COUNT_KEYS = [
   "accounts",
   "categoryGroups",
@@ -372,7 +372,7 @@ function ReportView({ report }: { report: Report }) {
         </SimpleGrid>
       </Card>
 
-      <Alert color="green" icon={<IconCheck size={16} />}>
+      <Alert color="success" icon={<IconCheck size={16} />}>
         <Stack gap="xs">
           <Text size="sm">{t("ynab.balances.ok", { count: report.balances.length })}</Text>
           <Accordion variant="unstyled">
@@ -407,7 +407,7 @@ function ReportView({ report }: { report: Report }) {
         </Stack>
       </Alert>
 
-      <Alert color="blue" title={t("ynab.differences.title")}>
+      <Alert color="info" title={t("ynab.differences.title")}>
         <Stack gap="xs">
           <Text size="sm">{t("ynab.differences.body")}</Text>
           {report.month && (

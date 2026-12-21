@@ -250,7 +250,7 @@ export function RegisterPage() {
     );
 
   if (accountId && accounts.isSuccess && !account) {
-    return <Alert color="yellow">{t("accounts.notFound")}</Alert>;
+    return <Alert color="warning">{t("accounts.notFound")}</Alert>;
   }
   if (!budget) return null;
 
@@ -456,7 +456,7 @@ export function RegisterPage() {
       )}
 
       {problem && (
-        <Alert color="red" withCloseButton onClose={() => setProblem(null)}>
+        <Alert color="danger" withCloseButton onClose={() => setProblem(null)}>
           {problem}
         </Alert>
       )}
@@ -502,7 +502,7 @@ export function RegisterPage() {
             <Group gap={6}>
               {t("transactions.review")}
               {toReview.data && toReview.data.count > 0 && (
-                <Badge size="sm" color="yellow">
+                <Badge size="sm" color="warning">
                   {toReview.data.count}
                 </Badge>
               )}
@@ -514,7 +514,7 @@ export function RegisterPage() {
       </Group>
 
       {!online && <OfflineNotice kind="offline" />}
-      {list.isError && online && <Alert color="red">{t("transactions.loadFailed")}</Alert>}
+      {list.isError && online && <Alert color="danger">{t("transactions.loadFailed")}</Alert>}
       {list.isSuccess && rows.length === 0 && scheduledRows.length === 0 && queued.length === 0 && (
         <Text c="dimmed" ta="center" py="xl">
           {search || review || tagFilter.length > 0
@@ -671,13 +671,7 @@ function TransactionLine({
   const clearedButton =
     row.cleared === "reconciled" ? (
       <Tooltip label={t("reconcile.locked")}>
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          disabled
-          aria-label={t("reconcile.locked")}
-          data-reconciled
-        >
+        <ActionIcon variant="subtle" disabled aria-label={t("reconcile.locked")} data-reconciled>
           <IconLock size={18} />
         </ActionIcon>
       </Tooltip>
@@ -685,7 +679,7 @@ function TransactionLine({
       <Tooltip label={cleared ? t("transactions.markUncleared") : t("transactions.markCleared")}>
         <ActionIcon
           variant="subtle"
-          color={cleared ? "teal" : "gray"}
+          color={cleared ? "success" : "gray"}
           disabled={!canEdit || pending}
           aria-pressed={cleared}
           aria-label={t("transactions.cleared")}
@@ -702,7 +696,7 @@ function TransactionLine({
     <Tooltip label={t("approval.approve")}>
       <ActionIcon
         variant="light"
-        color="blue"
+        color="info"
         disabled={!canEdit || pending}
         aria-label={t("approval.approve")}
         onClick={(e) => {
@@ -721,7 +715,7 @@ function TransactionLine({
         <Badge
           size="xs"
           variant="dot"
-          color="blue"
+          color="info"
           mr={6}
           // Never shrink or truncate the label; the payee text gives way instead.
           style={{ flexShrink: 0, overflow: "visible", textOverflow: "clip" }}
@@ -918,7 +912,7 @@ function BankDifference({
   // sum equals the difference, the bank simply hasn't booked them yet.
   const open = account.balance - account.clearedBalance;
   return (
-    <Alert color="yellow" icon={<IconBuildingBank size={16} />}>
+    <Alert color="warning" icon={<IconBuildingBank size={16} />}>
       <Stack gap="xs">
         <Text size="sm">
           {t("approval.bankBalance", {
@@ -1019,7 +1013,7 @@ function AccountMenu({
     <>
       <Menu position="bottom-end" withinPortal>
         <Menu.Target>
-          <ActionIcon variant="subtle" color="gray" aria-label={t("accounts.menu.edit")}>
+          <ActionIcon variant="subtle" aria-label={t("accounts.menu.edit")}>
             <IconDotsVertical size={18} />
           </ActionIcon>
         </Menu.Target>
@@ -1043,7 +1037,7 @@ function AccountMenu({
               {t("accounts.menu.close")}
             </Menu.Item>
           )}
-          <Menu.Item color="red" onClick={() => setConfirmDelete(true)}>
+          <Menu.Item color="danger" onClick={() => setConfirmDelete(true)}>
             {t("accounts.menu.delete")}
           </Menu.Item>
         </Menu.Dropdown>
@@ -1059,7 +1053,7 @@ function AccountMenu({
       )}
       {(confirmDelete || error) && (
         <Alert
-          color="red"
+          color="danger"
           pos="fixed"
           bottom={16}
           right={16}
@@ -1075,7 +1069,7 @@ function AccountMenu({
               <Text size="sm">{t("accounts.menu.deleteConfirm", { name: account.name })}</Text>
               <Group>
                 <Button
-                  color="red"
+                  color="danger"
                   size="xs"
                   onClick={() =>
                     run(

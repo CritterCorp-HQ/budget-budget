@@ -1,4 +1,5 @@
 import {
+  ActionIcon,
   Anchor,
   AppShell,
   Box,
@@ -101,8 +102,10 @@ function AppTitle() {
   const { t } = useTranslation();
   return (
     <Group gap="xs" wrap="nowrap">
-      <Image src="/favicon.png" alt="" w={32} h={32} />
-      <Title order={4}>{t("common.appName")}</Title>
+      <Image src="/icon-192.png" alt="" w={34} h={34} radius="sm" />
+      <Title order={4} visibleFrom="xs">
+        {t("common.appName")}
+      </Title>
     </Group>
   );
 }
@@ -193,7 +196,7 @@ function AppLayout() {
 
   return (
     <AppShell header={{ height: 56 }} padding="md">
-      <AppShell.Header>
+      <AppShell.Header style={{ borderBottom: "var(--house-rule)" }}>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
             {currentWorkspace && (
@@ -205,7 +208,13 @@ function AppLayout() {
                 aria-label={t("shell.navigation")}
               />
             )}
-            <Anchor component={Link} to="/" underline="never" c="inherit">
+            <Anchor
+              aria-label={t("common.appName")}
+              component={Link}
+              to="/"
+              underline="never"
+              c="inherit"
+            >
               <AppTitle />
             </Anchor>
           </Group>
@@ -214,18 +223,17 @@ function AppLayout() {
             {user && (
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
-                  <Anchor
-                    component="button"
-                    type="button"
-                    c="dimmed"
+                  <ActionIcon
+                    variant="subtle"
+                    size="lg"
                     aria-label={
                       available ? `${user.name} – ${t("system.updates.indicator")}` : user.name
                     }
                   >
-                    <Indicator color="teal" size={8} offset={2} disabled={!available}>
+                    <Indicator color="success" size={8} offset={2} disabled={!available}>
                       <IconUser size={20} stroke={1.5} style={{ display: "block" }} />
                     </Indicator>
-                  </Anchor>
+                  </ActionIcon>
                 </Menu.Target>
                 <Menu.Dropdown>
                   <Menu.Label>{t("shell.loggedInAs", { name: user.name })}</Menu.Label>
@@ -323,7 +331,7 @@ function AppLayout() {
           opened={navOpened}
           onClose={nav.close}
           hiddenFrom="sm"
-          size={300}
+          size={330}
           padding={0}
           withCloseButton={false}
           title={null}
@@ -331,7 +339,7 @@ function AppLayout() {
           // fixed root is the large viewport on phones and cuts off the last entries behind the
           // browser bar. The empty header would only eat 60px.
           styles={{
-            content: { height: "100dvh", maxHeight: "100dvh" },
+            content: { borderRight: "var(--house-rule)", height: "100dvh", maxHeight: "100dvh" },
             header: { display: "none" },
           }}
         >

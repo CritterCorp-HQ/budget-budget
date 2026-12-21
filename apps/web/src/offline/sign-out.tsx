@@ -33,7 +33,7 @@ export function useGuardedSignOut(run: () => Promise<void> | void) {
           {t("offline.signOut.cancel")}
         </Button>
         <Button
-          color="red"
+          color="danger"
           onClick={() => {
             setAsking(false);
             void run();

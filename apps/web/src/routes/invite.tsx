@@ -46,7 +46,11 @@ export function InvitePage() {
   const info = invitation.data;
   if (!info) {
     return (
-      <Alert color="orange" icon={<IconAlertTriangle size={16} />} title={t("invite.invalidTitle")}>
+      <Alert
+        color="warning"
+        icon={<IconAlertTriangle size={16} />}
+        title={t("invite.invalidTitle")}
+      >
         {t("invite.invalidBody")}
       </Alert>
     );
@@ -68,7 +72,7 @@ export function InvitePage() {
         <Stack gap="sm">
           <Text>{t("invite.loggedInAs", { name: user.user.name })}</Text>
           {join.isError && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {join.error.message}
             </Alert>
           )}

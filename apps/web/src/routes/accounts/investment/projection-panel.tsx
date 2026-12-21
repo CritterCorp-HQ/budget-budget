@@ -112,7 +112,7 @@ export function ProjectionPanel({
           </Group>
         </Group>
         {target.kind === "amount" && projection.reachedDate === null && (
-          <Alert color="orange">
+          <Alert color="warning">
             {t("investment.projection.neverReached", {
               amount: money(target.amount, currency),
               years: 50,

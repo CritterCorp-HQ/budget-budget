@@ -18,7 +18,6 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { notifications } from "@mantine/notifications";
 import {
   IconAlertTriangle,
   IconChevronDown,
@@ -31,6 +30,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
+import { notify } from "../../notify.tsx";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import {
@@ -116,7 +116,7 @@ export function ConnectionsSection() {
       </Group>
       {callback.error && (
         <Alert
-          color="red"
+          color="danger"
           withCloseButton
           onClose={() => setCallback({ ...callback, error: null })}
         >
@@ -129,7 +129,7 @@ export function ConnectionsSection() {
       )}
       {callback.connection && !callback.error && (
         <Alert
-          color="green"
+          color="success"
           withCloseButton
           onClose={() => setCallback({ ...callback, connection: null })}
         >
@@ -137,7 +137,7 @@ export function ConnectionsSection() {
         </Alert>
       )}
       {connections.isPending && <Loader size="sm" />}
-      {connections.isError && <Alert color="red">{t("bankConnections.loadFailed")}</Alert>}
+      {connections.isError && <Alert color="danger">{t("bankConnections.loadFailed")}</Alert>}
       {connections.data?.connections.length === 0 && (
         <Text c="dimmed">{t("bankConnections.empty")}</Text>
       )}
@@ -190,8 +190,8 @@ function LinkModal({ opened, onClose }: { opened: boolean; onClose: () => void }
           onChange={(e) => setSearch(e.currentTarget.value)}
         />
         {banks.isPending && <Loader size="sm" />}
-        {banks.isError && <Alert color="red">{t("bankConnections.banksFailed")}</Alert>}
-        {start.isError && <Alert color="red">{t("bankConnections.linkFailed")}</Alert>}
+        {banks.isError && <Alert color="danger">{t("bankConnections.banksFailed")}</Alert>}
+        {start.isError && <Alert color="danger">{t("bankConnections.linkFailed")}</Alert>}
         <ScrollArea.Autosize mah={360}>
           <Stack gap={4}>
             {shown.map((bank) => (
@@ -222,11 +222,11 @@ function LinkModal({ opened, onClose }: { opened: boolean; onClose: () => void }
 }
 
 const statusColor: Record<string, string> = {
-  active: "green",
-  pending_authorization: "yellow",
-  expired: "red",
-  revoked: "red",
-  error: "red",
+  active: "success",
+  pending_authorization: "warning",
+  expired: "danger",
+  revoked: "danger",
+  error: "danger",
 };
 
 /** From this many days before expiry the access counts as expiring (as the budget screen banner). */
@@ -262,8 +262,8 @@ function ConnectionList({
       return { succeeded, total: importable.length };
     },
     onSuccess: ({ succeeded, total }) =>
-      notifications.show({
-        color: succeeded === total ? "green" : "red",
+      notify({
+        color: succeeded === total ? "success" : "danger",
         message: t("bankConnections.importAllDone", { succeeded, total }),
       }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId] }),
@@ -371,7 +371,6 @@ function ConnectionRow({
         <Table.Td>
           <ActionIcon
             variant="subtle"
-            color="gray"
             aria-expanded={open}
             aria-label={t(open ? "bankConnections.hideDetails" : "bankConnections.showDetails", {
               bank: connection.aspspName,
@@ -496,7 +495,7 @@ function ConnectionRow({
                 <Button
                   size="compact-sm"
                   variant={active && !expiring ? "default" : "filled"}
-                  {...(!active ? { color: "red" } : expiring && { color: "orange" })}
+                  {...(!active ? { color: "danger" } : expiring && { color: "warning" })}
                   loading={reauthorize.isPending}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -513,7 +512,7 @@ function ConnectionRow({
       {reauthorize.isError && (
         <Table.Tr>
           <Table.Td colSpan={columns}>
-            <Alert color="red">{t("bankConnections.linkFailed")}</Alert>
+            <Alert color="danger">{t("bankConnections.linkFailed")}</Alert>
           </Table.Td>
         </Table.Tr>
       )}
@@ -566,7 +565,9 @@ function ConnectionDetails({
             : t("bankConnections.expiredOn", { date: date(connection.validUntil) })}
         </Text>
       )}
-      {connection.lastError && <Alert color="red">{syncErrorText(connection.lastError, t)}</Alert>}
+      {connection.lastError && (
+        <Alert color="danger">{syncErrorText(connection.lastError, t)}</Alert>
+      )}
 
       <MappingTable connection={connection} all={all} editable={editable} />
       <SettingsForm connection={connection} editable={editable} />
@@ -575,7 +576,7 @@ function ConnectionDetails({
           {connection.status === "active" && (
             <SyncNowButton workspaceId={workspaceId} connectionId={connection.id} />
           )}
-          <Button variant="subtle" color="red" onClick={confirm.open}>
+          <Button variant="subtle" color="danger" onClick={confirm.open}>
             {t("bankConnections.remove")}
           </Button>
         </Group>
@@ -593,12 +594,12 @@ function ConnectionDetails({
       <Modal opened={confirming} onClose={confirm.close} title={t("bankConnections.removeTitle")}>
         <Stack>
           <Text>{t("bankConnections.removeBody", { bank: connection.aspspName })}</Text>
-          {remove.isError && <Alert color="red">{t("bankConnections.failed")}</Alert>}
+          {remove.isError && <Alert color="danger">{t("bankConnections.failed")}</Alert>}
           <Group justify="flex-end">
             <Button variant="default" onClick={confirm.close}>
               {t("bankConnections.cancel")}
             </Button>
-            <Button color="red" loading={remove.isPending} onClick={() => remove.mutate()}>
+            <Button color="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
               {t("bankConnections.remove")}
             </Button>
           </Group>
@@ -725,7 +726,7 @@ function MappingRow({
           {bankAccount.iban}
         </Text>
         {bankAccount.vanishedAt && (
-          <Badge color="orange" size="xs">
+          <Badge color="warning" size="xs">
             {t("bankConnections.vanished")}
           </Badge>
         )}
@@ -910,7 +911,7 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
         </Group>
       )}
       {patch.isError && (
-        <Alert color="red">
+        <Alert color="danger">
           {patch.error.message === "healthcheck_url_not_allowed"
             ? t("bankConnections.urlNotAllowed")
             : patch.error.message === "healthcheck_url_invalid"

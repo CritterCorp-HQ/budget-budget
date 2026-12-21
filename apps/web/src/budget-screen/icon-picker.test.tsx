@@ -3,13 +3,18 @@ import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { providerProps } from "../theme.ts";
 import { IconPicker } from "./icon-picker.tsx";
 import { TargetIndicator } from "./target-indicator.tsx";
 
 afterEach(cleanup);
 
 const wrap = (node: React.ReactNode) =>
-  render(<MantineProvider env="test">{node}</MantineProvider>);
+  render(
+    <MantineProvider {...providerProps} env="test">
+      {node}
+    </MantineProvider>,
+  );
 
 describe("IconPicker", () => {
   it("picks a common emoji", async () => {

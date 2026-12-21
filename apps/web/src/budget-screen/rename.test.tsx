@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { providerProps } from "../theme.ts";
 import { InlineName } from "./dialogs.tsx";
 import { RowMenu } from "./row-menu.tsx";
 
@@ -36,7 +37,7 @@ function Row({ onRename }: { onRename: (name: string) => void }) {
 
 const renderRow = (onRename = vi.fn()) => {
   render(
-    <MantineProvider env="test">
+    <MantineProvider {...providerProps} env="test">
       <Row onRename={onRename} />
     </MantineProvider>,
   );

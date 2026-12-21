@@ -5,6 +5,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AmountInput } from "./amount-input.tsx";
 import { AssignedInput } from "./budget-screen/assigned-input.tsx";
+import { providerProps } from "./theme.ts";
 
 afterEach(cleanup);
 
@@ -23,7 +24,7 @@ const field = () => screen.getByLabelText("Betrag") as HTMLInputElement;
 async function typeAndLeave(text: string) {
   const user = userEvent.setup();
   render(
-    <MantineProvider env="test">
+    <MantineProvider {...providerProps} env="test">
       <Field />
     </MantineProvider>,
   );
@@ -62,7 +63,7 @@ describe("AssignedInput", () => {
     const user = userEvent.setup();
     const committed: number[] = [];
     render(
-      <MantineProvider env="test">
+      <MantineProvider {...providerProps} env="test">
         <AssignedInput
           value={1000}
           currency="EUR"

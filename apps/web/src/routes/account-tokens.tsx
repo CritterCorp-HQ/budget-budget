@@ -93,7 +93,7 @@ export function ApiTokensCard() {
         <Text size="sm">{t("account.apiTokens.intro")}</Text>
 
         {created && (
-          <Alert color="teal" title={t("account.apiTokens.createdTitle")}>
+          <Alert color="success" title={t("account.apiTokens.createdTitle")}>
             <Stack gap="xs">
               <Text size="sm">{t("account.apiTokens.createdHint")}</Text>
               <Group wrap="nowrap" gap="xs">
@@ -125,7 +125,7 @@ export function ApiTokensCard() {
         {tokens.isPending ? (
           <Loader size="sm" />
         ) : tokens.isError ? (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {t("account.apiTokens.failed")}
           </Alert>
         ) : tokens.data.length === 0 ? (
@@ -142,13 +142,13 @@ export function ApiTokensCard() {
                     <Stack gap={2}>
                       <Group gap="xs">
                         <Text fw={600}>{token.name}</Text>
-                        <Badge color={token.scope === "write" ? "orange" : "gray"} variant="light">
+                        <Badge color={token.scope === "write" ? "warning" : "gray"} variant="light">
                           {token.scope === "write"
                             ? t("account.apiTokens.write")
                             : t("account.apiTokens.read")}
                         </Badge>
                         {expired && (
-                          <Badge color="red" variant="light">
+                          <Badge color="danger" variant="light">
                             {t("account.apiTokens.expired")}
                           </Badge>
                         )}
@@ -172,7 +172,7 @@ export function ApiTokensCard() {
                     </Stack>
                     <Button
                       variant="light"
-                      color="red"
+                      color="danger"
                       size="xs"
                       loading={revoke.isPending && revoke.variables === token.id}
                       onClick={() => {
@@ -192,7 +192,7 @@ export function ApiTokensCard() {
         )}
 
         {error && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {error.message}
           </Alert>
         )}

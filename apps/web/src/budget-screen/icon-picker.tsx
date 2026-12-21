@@ -85,7 +85,6 @@ export function IconPicker({
       <Popover.Target>
         <ActionIcon
           variant="subtle"
-          color="gray"
           size="sm"
           aria-label={t("categories.icon.change", { name })}
           onClick={() => setOpened((o) => !o)}
@@ -120,7 +119,6 @@ export function IconPicker({
               <ActionIcon
                 key={emoji}
                 variant={emoji === icon ? "light" : "subtle"}
-                color="gray"
                 size="md"
                 aria-label={emoji}
                 onClick={() => choose(emoji)}

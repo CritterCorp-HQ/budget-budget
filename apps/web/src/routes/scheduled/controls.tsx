@@ -46,7 +46,7 @@ export function useScheduleControls(
         <Tooltip label={t("scheduled.enterNow")}>
           <ActionIcon
             variant="subtle"
-            color="teal"
+            color="success"
             aria-label={t("scheduled.enterNow")}
             loading={mutations.enterNow.isPending && mutations.enterNow.variables === schedule.id}
             onClick={() => attempt(mutations.enterNow.mutateAsync(schedule.id))}
@@ -57,7 +57,6 @@ export function useScheduleControls(
         <Tooltip label={t("scheduled.skip")}>
           <ActionIcon
             variant="subtle"
-            color="gray"
             aria-label={t("scheduled.skip")}
             loading={mutations.skip.isPending && mutations.skip.variables === schedule.id}
             onClick={() => attempt(mutations.skip.mutateAsync(schedule.id))}
@@ -68,7 +67,6 @@ export function useScheduleControls(
         <Tooltip label={t("transactions.edit")}>
           <ActionIcon
             variant="subtle"
-            color="gray"
             aria-label={t("transactions.edit")}
             onClick={() => setEditing(schedule)}
           >
@@ -78,7 +76,7 @@ export function useScheduleControls(
         <Tooltip label={t("transactions.delete")}>
           <ActionIcon
             variant="subtle"
-            color="red"
+            color="danger"
             aria-label={t("transactions.delete")}
             onClick={() => setDeleting(schedule)}
           >
@@ -91,7 +89,7 @@ export function useScheduleControls(
   const dialogs = (
     <>
       {problem && (
-        <Alert color="red" withCloseButton onClose={() => setProblem(null)}>
+        <Alert color="danger" withCloseButton onClose={() => setProblem(null)}>
           {problem}
         </Alert>
       )}
@@ -117,7 +115,7 @@ export function useScheduleControls(
               {t("transactions.cancel")}
             </Button>
             <Button
-              color="red"
+              color="danger"
               loading={mutations.remove.isPending}
               onClick={async () => {
                 if (!deleting) return;

@@ -195,7 +195,7 @@ export function SpendingTab() {
       </SimpleGrid>
 
       {query.isError ? (
-        <Alert color="red">{t("reports.loadFailed")}</Alert>
+        <Alert color="danger">{t("reports.loadFailed")}</Alert>
       ) : !report ? (
         <Skeleton height={320} />
       ) : groups.length === 0 ? (

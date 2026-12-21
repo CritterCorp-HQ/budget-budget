@@ -158,7 +158,7 @@ export function PendingRows({ workspaceId, entries, wide, showAccount, currency,
       <Badge
         size="xs"
         variant="light"
-        color={failed ? "red" : "gray"}
+        color={failed ? "danger" : "gray"}
         // Never shrink or truncate the label; the payee text gives way instead.
         style={{ flexShrink: 0, overflow: "visible", textOverflow: "clip" }}
       >
@@ -174,7 +174,6 @@ export function PendingRows({ workspaceId, entries, wide, showAccount, currency,
         <Tooltip label={t("offline.pending.edit")}>
           <ActionIcon
             variant="subtle"
-            color="gray"
             disabled={sending}
             aria-label={t("offline.pending.edit")}
             onClick={() => setEditingId(entry.id)}
@@ -185,7 +184,7 @@ export function PendingRows({ workspaceId, entries, wide, showAccount, currency,
         <Tooltip label={t("offline.pending.discard")}>
           <ActionIcon
             variant="subtle"
-            color="red"
+            color="danger"
             disabled={sending}
             aria-label={t("offline.pending.discard")}
             onClick={() => void removeEntry(entry.id)}

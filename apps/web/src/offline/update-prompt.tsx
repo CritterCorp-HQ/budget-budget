@@ -5,15 +5,15 @@
 
 import { registerSW } from "virtual:pwa-register";
 import { Button, Group, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { i18next } from "../i18n/index.ts";
+import { notify } from "../notify.tsx";
 
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 
 export function registerServiceWorker() {
   const update = registerSW({
     onNeedRefresh() {
-      notifications.show({
+      notify({
         id: "pwa-update",
         autoClose: false,
         message: (

@@ -53,7 +53,7 @@ export function RunwayTab() {
         />
       </Group>
       {query.isError ? (
-        <Alert color="red">{t("reports.loadFailed")}</Alert>
+        <Alert color="danger">{t("reports.loadFailed")}</Alert>
       ) : !report ? (
         <Skeleton height={320} />
       ) : (

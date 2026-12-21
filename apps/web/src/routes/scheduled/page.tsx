@@ -43,7 +43,7 @@ export function ScheduledPage() {
       {query.isPending ? (
         <Skeleton height={64} />
       ) : query.isError ? (
-        <Alert color="red">{t("scheduled.loadFailed")}</Alert>
+        <Alert color="danger">{t("scheduled.loadFailed")}</Alert>
       ) : rows.length === 0 ? (
         <Text c="dimmed">{t("scheduled.empty")}</Text>
       ) : (

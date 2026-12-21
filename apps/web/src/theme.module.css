@@ -1,0 +1,23 @@
+/* Let the border change on focus without overriding the brand's inline styles. */
+.quiet:is(:hover, :focus-within) {
+  --quiet-stroke: var(--cc-ink);
+}
+.quiet:focus-visible {
+  outline: var(--house-rule);
+  outline-offset: 2px;
+}
+
+.navigation[data-active] {
+  background: var(--house-accent);
+  color: var(--cc-ink);
+}
+.navigation:hover:not([data-active]) {
+  background: var(--mantine-color-gray-1);
+  color: var(--cc-ink);
+}
+
+.numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

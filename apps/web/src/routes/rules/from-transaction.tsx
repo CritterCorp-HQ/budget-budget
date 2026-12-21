@@ -77,7 +77,6 @@ export function RuleFromTransaction({
       <Tooltip label={t("payeeRules.fromTransaction")}>
         <ActionIcon
           variant="subtle"
-          color="gray"
           size="xs"
           mr={4}
           style={{ verticalAlign: "middle" }}

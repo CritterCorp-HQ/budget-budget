@@ -54,7 +54,7 @@ function Field({ label, value }: { label: string; value: string }) {
             <Tooltip label={copied ? t("bankDetails.copied") : t("bankDetails.copy")}>
               <ActionIcon
                 variant="subtle"
-                color={copied ? "teal" : "gray"}
+                color={copied ? "success" : "gray"}
                 size="sm"
                 onClick={copy}
                 aria-label={t("bankDetails.copy")}
@@ -125,7 +125,6 @@ export function BankDetails({
         <Tooltip label={t("approval.imported")} disabled={opened}>
           <ActionIcon
             variant="subtle"
-            color="gray"
             size="xs"
             mr={4}
             style={{ verticalAlign: "middle" }}

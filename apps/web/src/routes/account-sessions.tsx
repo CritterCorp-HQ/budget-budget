@@ -56,7 +56,7 @@ export function SessionsCard() {
         {sessions.isPending ? (
           <Loader size="sm" />
         ) : sessions.isError ? (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {t("account.sessions.failed")}
           </Alert>
         ) : (
@@ -77,7 +77,7 @@ export function SessionsCard() {
                             : t("account.sessions.unknownDevice")}
                         </Text>
                         {session.current && (
-                          <Badge color="teal" variant="light">
+                          <Badge color="success" variant="light">
                             {t("account.sessions.thisDevice")}
                           </Badge>
                         )}
@@ -98,7 +98,7 @@ export function SessionsCard() {
                     {!session.current && (
                       <Button
                         variant="light"
-                        color="red"
+                        color="danger"
                         size="xs"
                         loading={revoke.isPending && revoke.variables === session.id}
                         onClick={() => revoke.mutate(session.id)}
@@ -114,12 +114,12 @@ export function SessionsCard() {
         )}
 
         {error && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {error.message}
           </Alert>
         )}
         {revokeOthers.isSuccess && (
-          <Alert color="teal" icon={<IconCheck size={16} />}>
+          <Alert color="success" icon={<IconCheck size={16} />}>
             {t("account.sessions.revoked", { count: revokeOthers.data })}
           </Alert>
         )}

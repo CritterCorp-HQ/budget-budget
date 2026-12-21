@@ -68,13 +68,13 @@ export function ApplyPanel({
         }}
       />
       {done ? (
-        <Alert color="teal" aria-live="polite">
+        <Alert color="success" aria-live="polite">
           {t("applyRules.done", { count: done.changed })}
         </Alert>
       ) : preview.isPending ? (
         <Loader size="sm" />
       ) : preview.isError || !data ? (
-        <Alert color="red">{t("applyRules.failed")}</Alert>
+        <Alert color="danger">{t("applyRules.failed")}</Alert>
       ) : (
         <Stack gap="xs" aria-live="polite">
           <Text size="sm">
@@ -119,7 +119,7 @@ export function ApplyPanel({
       <Text size="xs" c="dimmed">
         {t("applyRules.note")}
       </Text>
-      {apply.isError && <Alert color="red">{t("applyRules.failed")}</Alert>}
+      {apply.isError && <Alert color="danger">{t("applyRules.failed")}</Alert>}
       <Group justify="flex-end">
         <Button variant="default" onClick={onClose}>
           {t(done ? "applyRules.close" : "applyRules.skip")}

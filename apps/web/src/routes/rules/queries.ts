@@ -1,9 +1,10 @@
 /** Data access for payee and category rules. Server state stays the truth; reordering is optimistic. */
-import { notifications } from "@mantine/notifications";
+
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
+import { notify } from "../../notify.tsx";
 import { ApiError } from "../accounts/queries.ts";
 
 const rulesApi = api.workspaces[":workspaceId"].rules;
@@ -85,7 +86,7 @@ function useReorderRules(
       check(await rulesApi.reorder.$post({ param: { workspaceId }, json: { ids } })),
     onError: (_error, { before }) => {
       client.setQueryData(key(workspaceId), before);
-      notifications.show({ color: "red", message: failedMessage });
+      notify({ color: "danger", message: failedMessage });
     },
     onSettled: () => client.invalidateQueries({ queryKey: key(workspaceId) }),
   });

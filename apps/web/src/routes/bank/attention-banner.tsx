@@ -23,7 +23,7 @@ export function BankAttentionBanner() {
         return (
           <Alert
             key={item.id}
-            color={expired ? "red" : "yellow"}
+            color={expired ? "danger" : "warning"}
             icon={<IconAlertTriangle size={18} />}
           >
             <Group justify="space-between" wrap="wrap">
@@ -38,7 +38,7 @@ export function BankAttentionBanner() {
               {canRenew && (
                 <Button
                   size="compact-sm"
-                  color={expired ? "red" : "yellow"}
+                  color={expired ? "danger" : "warning"}
                   loading={reauthorize.isPending}
                   onClick={() => reauthorize.mutate(item.id)}
                 >

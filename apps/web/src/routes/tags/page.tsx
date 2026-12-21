@@ -60,7 +60,7 @@ export function TagsPage() {
       {tags.isPending ? (
         <Skeleton height={64} />
       ) : tags.isError ? (
-        <Alert color="red">{t("tags.loadFailed")}</Alert>
+        <Alert color="danger">{t("tags.loadFailed")}</Alert>
       ) : rows.length === 0 ? (
         <Text c="dimmed">{t("tags.empty")}</Text>
       ) : (
@@ -95,7 +95,7 @@ export function TagsPage() {
                 {t("tags.cancel")}
               </Button>
               <Button
-                color="red"
+                color="danger"
                 loading={mutations.remove.isPending}
                 onClick={async () => {
                   try {
@@ -249,7 +249,7 @@ function TagRow({
           <Tooltip label={t("tags.delete")}>
             <ActionIcon
               variant="subtle"
-              color="red"
+              color="danger"
               aria-label={`${t("tags.delete")}: ${tag.name}`}
               onClick={onDelete}
             >

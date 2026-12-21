@@ -75,7 +75,7 @@ export function RulesPage() {
       {rules.isPending ? (
         <Skeleton height={64} />
       ) : rules.isError ? (
-        <Alert color="red">{t("payeeRules.loadFailed")}</Alert>
+        <Alert color="danger">{t("payeeRules.loadFailed")}</Alert>
       ) : rows.length === 0 ? (
         <Text c="dimmed">{t("payeeRules.empty")}</Text>
       ) : (
@@ -129,7 +129,7 @@ export function RulesPage() {
               {t("payeeRules.cancel")}
             </Button>
             <Button
-              color="red"
+              color="danger"
               loading={mutations.remove.isPending}
               onClick={async () => {
                 if (!deleting) return;
@@ -240,7 +240,6 @@ function SortableRules({
                     <Group gap={2} wrap="nowrap">
                       <ActionIcon
                         variant="subtle"
-                        color="gray"
                         aria-label={t("payeeRules.applyNow")}
                         title={t("payeeRules.applyNow")}
                         onClick={() => onApply(rule)}
@@ -249,7 +248,6 @@ function SortableRules({
                       </ActionIcon>
                       <ActionIcon
                         variant="subtle"
-                        color="gray"
                         aria-label={t("payeeRules.edit")}
                         onClick={() => onEdit(rule)}
                       >
@@ -257,7 +255,7 @@ function SortableRules({
                       </ActionIcon>
                       <ActionIcon
                         variant="subtle"
-                        color="red"
+                        color="danger"
                         aria-label={t("payeeRules.delete")}
                         onClick={() => onDelete(rule)}
                       >
@@ -381,9 +379,9 @@ function TryRules({
               {t("payeeRules.test")}
             </Button>
           </Group>
-          {test.isError && <Alert color="red">{t("payeeRules.failed")}</Alert>}
+          {test.isError && <Alert color="danger">{t("payeeRules.failed")}</Alert>}
           {result && applied && (
-            <Alert color={applied.length > 0 ? "teal" : "gray"} aria-live="polite">
+            <Alert color={applied.length > 0 ? "success" : "gray"} aria-live="polite">
               {applied.length === 0 ? (
                 <Text size="sm">{t("payeeRules.testNone")}</Text>
               ) : (

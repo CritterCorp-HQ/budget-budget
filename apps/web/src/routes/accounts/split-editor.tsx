@@ -186,7 +186,7 @@ export function SplitEditor({
             type="button"
             size="lg"
             variant="subtle"
-            color="red"
+            color="danger"
             aria-label={t("splits.removeLine", { n: index + 1 })}
             disabled={drafts.length <= MIN_SPLIT_LINES}
             onClick={() => onChange(drafts.filter((d) => d.key !== draft.key))}

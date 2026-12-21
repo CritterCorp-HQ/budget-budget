@@ -165,7 +165,7 @@ export function AccountDialog({
               />
             </Group>
           )}
-          {error && <Alert color="red">{error}</Alert>}
+          {error && <Alert color="danger">{error}</Alert>}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
               {t("accounts.menu.cancel")}

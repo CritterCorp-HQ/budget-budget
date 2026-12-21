@@ -28,7 +28,7 @@ export function NetWorthTab() {
     <Stack gap="lg">
       <RangeControls value={selection} onChange={setSelection} presets={PRESETS} />
       {query.isError ? (
-        <Alert color="red">{t("reports.loadFailed")}</Alert>
+        <Alert color="danger">{t("reports.loadFailed")}</Alert>
       ) : !report || !last ? (
         <Skeleton height={320} />
       ) : (

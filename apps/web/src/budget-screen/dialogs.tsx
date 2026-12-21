@@ -275,7 +275,7 @@ export function DeleteCategoryDialog({
           onChange={setReplacement}
         />
         {error && (
-          <Alert color="red">
+          <Alert color="danger">
             {error === "replacement_required"
               ? t("categories.replacementRequired")
               : t("budgetScreen.actionFailed")}
@@ -286,7 +286,7 @@ export function DeleteCategoryDialog({
             {t("categories.cancel")}
           </Button>
           <Button
-            color="red"
+            color="danger"
             loading={busy}
             onClick={async () => {
               if (!category) return;
@@ -326,7 +326,7 @@ export function DeleteGroupDialog({
           {t("categories.cancel")}
         </Button>
         <Button
-          color="red"
+          color="danger"
           onClick={() => {
             if (group) onDelete(group.id);
             onClose();

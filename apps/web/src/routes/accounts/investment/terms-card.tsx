@@ -87,7 +87,7 @@ export function TermsCard({
           />
         </SimpleGrid>
         {terms?.savingsMode === "schedules" && !schedulesAvailable(view.schedules) && (
-          <Alert color="orange">{t("investment.terms.schedulesGone")}</Alert>
+          <Alert color="warning">{t("investment.terms.schedulesGone")}</Alert>
         )}
       </Stack>
     </Paper>

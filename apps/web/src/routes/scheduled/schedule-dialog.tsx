@@ -341,7 +341,7 @@ export function ScheduleDialog({
             maxLength={1000}
             onChange={(e) => setMemo(e.currentTarget.value)}
           />
-          {failed && <Alert color="red">{t("scheduled.saveFailed")}</Alert>}
+          {failed && <Alert color="danger">{t("scheduled.saveFailed")}</Alert>}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
               {t("transactions.cancel")}
