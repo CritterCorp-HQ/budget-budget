@@ -92,9 +92,7 @@ export function ApplyPanel({
                     <Table.Tr key={row.id}>
                       <Table.Td>{calendarDate(row.date)}</Table.Td>
                       <Table.Td>{row.accountName}</Table.Td>
-                      <Table.Td className={theme.numeric} fw={row.amount < 0 ? 700 : undefined}>
-                        {money(row.amount, currency)}
-                      </Table.Td>
+                      <Table.Td className={theme.numeric}>{money(row.amount, currency)}</Table.Td>
                       <Table.Td>
                         {change(
                           row.before.payeeName,

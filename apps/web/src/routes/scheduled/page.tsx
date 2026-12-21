@@ -87,7 +87,7 @@ export function ScheduledPage() {
             <Text size="sm" fw={500}>
               {payee}
             </Text>
-            <Text size="sm" className={theme.numeric} fw={schedule.amount < 0 ? 700 : undefined}>
+            <Text size="sm" className={theme.numeric}>
               {amount}
             </Text>
           </div>
@@ -105,9 +105,7 @@ export function ScheduledPage() {
         <Table.Td>{payee}</Table.Td>
         <Table.Td>{category}</Table.Td>
         <Table.Td>{frequency}</Table.Td>
-        <Table.Td className={theme.numeric} fw={schedule.amount < 0 ? 700 : undefined}>
-          {amount}
-        </Table.Td>
+        <Table.Td className={theme.numeric}>{amount}</Table.Td>
         <Table.Td>{actions}</Table.Td>
       </Table.Tr>
     );
