@@ -1,7 +1,8 @@
 /** Signing out deletes the queue of the device, so entries not sent yet need a warning first. */
-import { Button, Group, Modal, Text } from "@mantine/core";
+import { Alert, Button, Group, Modal } from "@mantine/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { StatusIcon } from "../routes/settings-status.tsx";
 import { useQueue, useUserId } from "./hooks.ts";
 import { entriesOf } from "./queue.ts";
 
@@ -27,9 +28,11 @@ export function useGuardedSignOut(run: () => Promise<void> | void) {
       title={t("offline.signOut.title")}
       centered
     >
-      <Text>{t("offline.signOut.message", { count })}</Text>
+      <Alert color="warning" icon={<StatusIcon status="warning" size={18} />}>
+        {t("offline.signOut.message", { count })}
+      </Alert>
       <Group justify="flex-end" mt="lg">
-        <Button variant="default" onClick={() => setAsking(false)}>
+        <Button variant="subtle" onClick={() => setAsking(false)}>
           {t("offline.signOut.cancel")}
         </Button>
         <Button

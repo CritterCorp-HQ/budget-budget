@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
+import { StatusIcon } from "./settings-status.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "./workspaces.tsx";
 
 type Role = "owner" | "editor" | "viewer";
@@ -89,7 +90,7 @@ export function MembersPage() {
         </Alert>
       )}
       <Table.ScrollContainer minWidth={480}>
-        <Table verticalSpacing="sm">
+        <Table verticalSpacing="xs">
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t("members.name")}</Table.Th>
@@ -245,6 +246,7 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
 
         {create.data && (
           <Alert
+            icon={<StatusIcon size={18} status="success" />}
             color="success"
             title={t("members.linkReady", { role: t(`roles.${create.data.role}`) })}
           >
@@ -259,7 +261,7 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
               <CopyButton value={create.data.url}>
                 {({ copied, copy }) => (
                   <Button
-                    variant="default"
+                    variant="subtle"
                     onClick={copy}
                     leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
                   >

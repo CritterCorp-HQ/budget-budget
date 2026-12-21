@@ -34,6 +34,7 @@ import {
 } from "../session.ts";
 import { SessionsCard } from "./account-sessions.tsx";
 import { ApiTokensCard } from "./account-tokens.tsx";
+import { StatusIcon } from "./settings-status.tsx";
 
 /** Backup codes below this count get a hint to generate new ones. */
 const LOW_BACKUP_CODES = 3;
@@ -90,7 +91,11 @@ export function AccountPage() {
           <Group justify="space-between" wrap="nowrap">
             <Title order={3}>{t("account.twoFactor.title")}</Title>
             {security.data && (
-              <Badge color={enabled ? "success" : "gray"}>
+              <Badge
+                size="sm"
+                leftSection={<StatusIcon status={enabled ? "success" : "gray"} />}
+                color={enabled ? "success" : "gray"}
+              >
                 {enabled ? t("account.twoFactor.active") : t("account.twoFactor.inactive")}
               </Badge>
             )}
@@ -115,7 +120,7 @@ export function AccountPage() {
                   )}
                   <Group>
                     <Button
-                      variant="default"
+                      variant="subtle"
                       onClick={() => setView({ kind: "password", purpose: "regenerate" })}
                     >
                       {t("account.twoFactor.regenerate")}
@@ -499,7 +504,7 @@ export function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => 
           {({ copied, copy }) => (
             <Button
               size="xs"
-              variant="default"
+              variant="subtle"
               leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
               onClick={copy}
             >
@@ -509,7 +514,7 @@ export function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => 
         </CopyButton>
         <Button
           size="xs"
-          variant="default"
+          variant="subtle"
           leftSection={<IconDownload size={14} />}
           onClick={download}
         >

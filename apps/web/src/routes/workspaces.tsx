@@ -19,6 +19,8 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery, useSinglePerson } from "../session.ts";
+import styles from "./settings.module.css";
+import { StatusIcon } from "./settings-status.tsx";
 import { WorkspaceNav } from "./workspace-nav.tsx";
 import { YnabImport } from "./ynab-import.tsx";
 
@@ -77,19 +79,23 @@ export function WorkspacesPage() {
         <Title order={2}>{t("workspaces.title")}</Title>
         <YnabImport />
       </Group>
-      {me.isError && <Alert color="danger">{t("workspaces.loadFailed")}</Alert>}
+      {me.isError && (
+        <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+          {t("workspaces.loadFailed")}
+        </Alert>
+      )}
       {me.data?.workspaces.length === 0 && <Text c="dimmed">{t("workspaces.empty")}</Text>}
       {me.data?.workspaces.map((workspace) => (
         <Card key={workspace.id} withBorder padding="md">
           <Group justify="space-between">
             <div>
               <Text fw={600}>{workspace.name}</Text>
-              <Badge variant="light" color="gray">
+              <Badge size="sm" variant="light" color="gray">
                 {t(`roles.${workspace.role}`)}
               </Badge>
             </div>
             <Button
-              variant="default"
+              variant="subtle"
               onClick={() =>
                 navigate({ to: "/workspaces/$workspaceId", params: { workspaceId: workspace.id } })
               }
@@ -104,7 +110,7 @@ export function WorkspacesPage() {
         <form onSubmit={submit}>
           <Stack gap="sm">
             <Title order={4}>{t("workspaces.createTitle")}</Title>
-            <Group align="flex-end" grow>
+            <Group className={styles.fields} align="flex-end" grow>
               <TextInput
                 label={t("workspaces.name")}
                 placeholder={t("workspaces.namePlaceholder")}
@@ -224,7 +230,7 @@ export function WorkspaceSettingsPage() {
                 />
                 <Button
                   type="submit"
-                  variant="default"
+                  variant="subtle"
                   loading={rename.isPending}
                   disabled={name === null}
                 >
@@ -244,7 +250,7 @@ export function WorkspaceSettingsPage() {
                     >
                       {t("workspace.deleteReally")}
                     </Button>
-                    <Button variant="default" onClick={() => setConfirmDelete(false)}>
+                    <Button variant="subtle" onClick={() => setConfirmDelete(false)}>
                       {t("workspace.cancel")}
                     </Button>
                   </Group>

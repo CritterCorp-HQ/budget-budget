@@ -32,6 +32,7 @@ import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
 import { notify } from "../../notify.tsx";
 import { accountsQuery } from "../accounts/queries.ts";
+import { StatusIcon } from "../settings-status.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import {
   ImportHistory,
@@ -116,6 +117,7 @@ export function ConnectionsSection() {
       </Group>
       {callback.error && (
         <Alert
+          icon={<StatusIcon size={18} status="danger" />}
           color="danger"
           withCloseButton
           onClose={() => setCallback({ ...callback, error: null })}
@@ -129,6 +131,7 @@ export function ConnectionsSection() {
       )}
       {callback.connection && !callback.error && (
         <Alert
+          icon={<StatusIcon size={18} status="success" />}
           color="success"
           withCloseButton
           onClose={() => setCallback({ ...callback, connection: null })}
@@ -137,7 +140,11 @@ export function ConnectionsSection() {
         </Alert>
       )}
       {connections.isPending && <Loader size="sm" />}
-      {connections.isError && <Alert color="danger">{t("bankConnections.loadFailed")}</Alert>}
+      {connections.isError && (
+        <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+          {t("bankConnections.loadFailed")}
+        </Alert>
+      )}
       {connections.data?.connections.length === 0 && (
         <Text c="dimmed">{t("bankConnections.empty")}</Text>
       )}
@@ -190,8 +197,16 @@ function LinkModal({ opened, onClose }: { opened: boolean; onClose: () => void }
           onChange={(e) => setSearch(e.currentTarget.value)}
         />
         {banks.isPending && <Loader size="sm" />}
-        {banks.isError && <Alert color="danger">{t("bankConnections.banksFailed")}</Alert>}
-        {start.isError && <Alert color="danger">{t("bankConnections.linkFailed")}</Alert>}
+        {banks.isError && (
+          <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+            {t("bankConnections.banksFailed")}
+          </Alert>
+        )}
+        {start.isError && (
+          <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+            {t("bankConnections.linkFailed")}
+          </Alert>
+        )}
         <ScrollArea.Autosize mah={360}>
           <Stack gap={4}>
             {shown.map((bank) => (
@@ -432,20 +447,16 @@ function ConnectionRow({
             </Text>
             {connection.lastError ? (
               <Tooltip label={syncErrorText(connection.lastError, t)} multiline maw={320}>
-                <Group gap={2} wrap="nowrap" c="red">
+                <Group gap={2} wrap="nowrap" bg="danger.filled" c="black" px={4}>
                   <IconAlertTriangle size={16} aria-hidden />
-                  <Text size="xs" c="red">
-                    {t("bankConnections.importFailed")}
-                  </Text>
+                  <Text size="xs">{t("bankConnections.importFailed")}</Text>
                 </Group>
               </Tooltip>
             ) : (
               connection.lastSyncedAt && (
-                <Group gap={2} wrap="nowrap" c="green">
+                <Group gap={2} wrap="nowrap" bg="success.filled" c="black" px={4}>
                   <IconCircleCheck size={16} aria-hidden />
-                  <Text size="xs" c="green">
-                    {t("bankConnections.importSucceeded")}
-                  </Text>
+                  <Text size="xs">{t("bankConnections.importSucceeded")}</Text>
                 </Group>
               )
             )}
@@ -455,15 +466,21 @@ function ConnectionRow({
           {active ? (
             <Text
               size="sm"
-              {...(expiring && { c: "orange", fw: 500 })}
+              {...(expiring && { bg: "warning.filled", c: "black", fw: 600, px: 4 })}
               {...(connection.validUntil && { title: date(connection.validUntil) })}
             >
+              {expiring && <StatusIcon status="warning" />}{" "}
               {connection.daysRemaining === null
                 ? "–"
                 : t("bankConnections.daysLeft", { count: connection.daysRemaining })}
             </Text>
           ) : (
-            <Badge color={statusColor[connection.status] ?? "gray"} variant="light">
+            <Badge
+              size="sm"
+              leftSection={<StatusIcon status={statusColor[connection.status] ?? "gray"} />}
+              color={statusColor[connection.status] ?? "gray"}
+              variant="light"
+            >
               {t(`bankConnections.status.${statusKey(connection.status)}`)}
             </Badge>
           )}
@@ -512,7 +529,9 @@ function ConnectionRow({
       {reauthorize.isError && (
         <Table.Tr>
           <Table.Td colSpan={columns}>
-            <Alert color="danger">{t("bankConnections.linkFailed")}</Alert>
+            <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+              {t("bankConnections.linkFailed")}
+            </Alert>
           </Table.Td>
         </Table.Tr>
       )}
@@ -566,7 +585,9 @@ function ConnectionDetails({
         </Text>
       )}
       {connection.lastError && (
-        <Alert color="danger">{syncErrorText(connection.lastError, t)}</Alert>
+        <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+          {syncErrorText(connection.lastError, t)}
+        </Alert>
       )}
 
       <MappingTable connection={connection} all={all} editable={editable} />
@@ -594,9 +615,13 @@ function ConnectionDetails({
       <Modal opened={confirming} onClose={confirm.close} title={t("bankConnections.removeTitle")}>
         <Stack>
           <Text>{t("bankConnections.removeBody", { bank: connection.aspspName })}</Text>
-          {remove.isError && <Alert color="danger">{t("bankConnections.failed")}</Alert>}
+          {remove.isError && (
+            <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+              {t("bankConnections.failed")}
+            </Alert>
+          )}
           <Group justify="flex-end">
-            <Button variant="default" onClick={confirm.close}>
+            <Button variant="subtle" onClick={confirm.close}>
               {t("bankConnections.cancel")}
             </Button>
             <Button color="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
@@ -726,7 +751,7 @@ function MappingRow({
           {bankAccount.iban}
         </Text>
         {bankAccount.vanishedAt && (
-          <Badge color="warning" size="xs">
+          <Badge leftSection={<StatusIcon status="warning" />} color="warning" size="xs">
             {t("bankConnections.vanished")}
           </Badge>
         )}
@@ -768,14 +793,15 @@ function MappingRow({
                 >
                   {t("bankConnections.create")}
                 </Button>
-                <Button size="xs" variant="default" onClick={() => setCreating(false)}>
+                <Button size="xs" variant="subtle" onClick={() => setCreating(false)}>
                   {t("bankConnections.cancel")}
                 </Button>
               </Group>
             </Stack>
           )}
           {save.isError && (
-            <Text size="xs" c="red">
+            <Text size="xs">
+              <StatusIcon status="danger" />
               {t("bankConnections.mapFailed")}
             </Text>
           )}
@@ -890,7 +916,7 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
       {editable && (
         <Group>
           <Button
-            variant="default"
+            variant="subtle"
             disabled={saved}
             loading={patch.isPending}
             onClick={() => patch.mutate({ healthcheckUrl: url.trim() || null })}
@@ -905,13 +931,25 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
           >
             {t("bankConnections.testPing")}
           </Button>
-          {pingResult === "ok" && <Text c="green">{t("bankConnections.pingOk")}</Text>}
-          {pingResult === "failed" && <Text c="red">{t("bankConnections.pingFailed")}</Text>}
-          {pingResult === "rejected" && <Text c="red">{t("bankConnections.pingRejected")}</Text>}
+          {pingResult === "ok" && (
+            <Text>
+              <StatusIcon status="success" /> {t("bankConnections.pingOk")}
+            </Text>
+          )}
+          {pingResult === "failed" && (
+            <Text>
+              <StatusIcon status="danger" /> {t("bankConnections.pingFailed")}
+            </Text>
+          )}
+          {pingResult === "rejected" && (
+            <Text>
+              <StatusIcon status="danger" /> {t("bankConnections.pingRejected")}
+            </Text>
+          )}
         </Group>
       )}
       {patch.isError && (
-        <Alert color="danger">
+        <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
           {patch.error.message === "healthcheck_url_not_allowed"
             ? t("bankConnections.urlNotAllowed")
             : patch.error.message === "healthcheck_url_invalid"

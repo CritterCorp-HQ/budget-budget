@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
+import { StatusIcon } from "./settings-status.tsx";
 
 const usersKey = ["admin", "users"] as const;
 
@@ -126,7 +127,7 @@ export function UsersPage() {
           </Alert>
         ) : (
           <Table.ScrollContainer minWidth={720}>
-            <Table verticalSpacing="sm">
+            <Table verticalSpacing="xs">
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t("users.name")}</Table.Th>
@@ -153,7 +154,7 @@ export function UsersPage() {
                             </Text>
                           )}
                           {isOwner && (
-                            <Badge variant="light" size="sm">
+                            <Badge variant="light" color="gray" size="sm">
                               {t("users.instanceOwner")}
                             </Badge>
                           )}
@@ -163,7 +164,14 @@ export function UsersPage() {
                         </Text>
                       </Table.Td>
                       <Table.Td>
-                        <Badge color={user.twoFactorEnabled ? "success" : "gray"} variant="light">
+                        <Badge
+                          size="sm"
+                          leftSection={
+                            <StatusIcon status={user.twoFactorEnabled ? "success" : "gray"} />
+                          }
+                          color={user.twoFactorEnabled ? "success" : "gray"}
+                          variant="light"
+                        >
                           {user.twoFactorEnabled ? t("users.twoFactorOn") : t("users.twoFactorOff")}
                         </Badge>
                       </Table.Td>
@@ -190,7 +198,14 @@ export function UsersPage() {
                         )}
                       </Table.Td>
                       <Table.Td>
-                        <Badge color={user.disabledAt ? "danger" : "success"} variant="light">
+                        <Badge
+                          size="sm"
+                          leftSection={
+                            <StatusIcon status={user.disabledAt ? "danger" : "success"} />
+                          }
+                          color={user.disabledAt ? "danger" : "success"}
+                          variant="light"
+                        >
                           {user.disabledAt ? t("users.disabled") : t("users.active")}
                         </Badge>
                       </Table.Td>
@@ -200,7 +215,7 @@ export function UsersPage() {
                             {user.disabledAt ? (
                               <Button
                                 size="xs"
-                                variant="default"
+                                variant="subtle"
                                 loading={
                                   setDisabled.isPending && setDisabled.variables?.id === user.id
                                 }
@@ -211,7 +226,7 @@ export function UsersPage() {
                             ) : (
                               <Button
                                 size="xs"
-                                variant="default"
+                                variant="subtle"
                                 onClick={() => {
                                   setDisabled.reset();
                                   setDialog({ kind: "disable", user });

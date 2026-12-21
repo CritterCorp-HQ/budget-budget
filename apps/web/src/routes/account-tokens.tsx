@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
+import { StatusIcon } from "./settings-status.tsx";
 
 const tokensKey = ["account-tokens"] as const;
 
@@ -93,7 +94,11 @@ export function ApiTokensCard() {
         <Text size="sm">{t("account.apiTokens.intro")}</Text>
 
         {created && (
-          <Alert color="success" title={t("account.apiTokens.createdTitle")}>
+          <Alert
+            icon={<StatusIcon size={18} status="success" />}
+            color="success"
+            title={t("account.apiTokens.createdTitle")}
+          >
             <Stack gap="xs">
               <Text size="sm">{t("account.apiTokens.createdHint")}</Text>
               <Group wrap="nowrap" gap="xs">
@@ -114,7 +119,7 @@ export function ApiTokensCard() {
                 </CopyButton>
               </Group>
               <Group>
-                <Button size="xs" variant="default" onClick={() => setCreated(null)}>
+                <Button size="xs" variant="subtle" onClick={() => setCreated(null)}>
                   {t("account.apiTokens.done")}
                 </Button>
               </Group>
@@ -142,13 +147,25 @@ export function ApiTokensCard() {
                     <Stack gap={2}>
                       <Group gap="xs">
                         <Text fw={600}>{token.name}</Text>
-                        <Badge color={token.scope === "write" ? "warning" : "gray"} variant="light">
+                        <Badge
+                          size="sm"
+                          leftSection={
+                            <StatusIcon status={token.scope === "write" ? "warning" : "gray"} />
+                          }
+                          color={token.scope === "write" ? "warning" : "gray"}
+                          variant="light"
+                        >
                           {token.scope === "write"
                             ? t("account.apiTokens.write")
                             : t("account.apiTokens.read")}
                         </Badge>
                         {expired && (
-                          <Badge color="danger" variant="light">
+                          <Badge
+                            size="sm"
+                            leftSection={<StatusIcon status="danger" />}
+                            color="danger"
+                            variant="light"
+                          >
                             {t("account.apiTokens.expired")}
                           </Badge>
                         )}
@@ -249,7 +266,7 @@ export function ApiTokensCard() {
                 >
                   {t("account.apiTokens.submit")}
                 </Button>
-                <Button variant="default" onClick={() => setCreating(false)}>
+                <Button variant="subtle" onClick={() => setCreating(false)}>
                   {t("account.apiTokens.cancel")}
                 </Button>
               </Group>
@@ -258,7 +275,7 @@ export function ApiTokensCard() {
         ) : (
           <Group>
             <Button
-              variant="default"
+              variant="subtle"
               onClick={() => {
                 setCreated(null);
                 setCreating(true);

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { describeUserAgent } from "../user-agent.ts";
+import { StatusIcon } from "./settings-status.tsx";
 
 const sessionsKey = ["account-sessions"] as const;
 
@@ -77,7 +78,12 @@ export function SessionsCard() {
                             : t("account.sessions.unknownDevice")}
                         </Text>
                         {session.current && (
-                          <Badge color="success" variant="light">
+                          <Badge
+                            size="sm"
+                            leftSection={<StatusIcon status="success" />}
+                            color="success"
+                            variant="light"
+                          >
                             {t("account.sessions.thisDevice")}
                           </Badge>
                         )}
@@ -127,7 +133,7 @@ export function SessionsCard() {
           <Group>
             {others > 0 ? (
               <Button
-                variant="default"
+                variant="subtle"
                 loading={revokeOthers.isPending}
                 onClick={() => revokeOthers.mutate()}
               >

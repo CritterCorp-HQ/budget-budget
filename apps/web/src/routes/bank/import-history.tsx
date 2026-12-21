@@ -5,6 +5,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { notify } from "../../notify.tsx";
+import { StatusIcon } from "../settings-status.tsx";
 
 export function syncErrorText(error: string, t: TFunction) {
   // A run can contain several account-prefixed errors.
@@ -51,7 +52,12 @@ export function ImportHistory({
     queryKey: runsKey(workspaceId, connectionId),
     queryFn: () => fetchRuns(workspaceId, connectionId),
   });
-  if (isError) return <Alert color="danger">{t("bankSync.loadFailed")}</Alert>;
+  if (isError)
+    return (
+      <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+        {t("bankSync.loadFailed")}
+      </Alert>
+    );
   if (!runs) return null;
   if (runs.length === 0) return <Text c="dimmed">{t("bankSync.noRuns")}</Text>;
   if (limit === undefined) return <RunsTable runs={runs} />;
@@ -98,13 +104,19 @@ function RunsTable({ runs }: { runs: Awaited<ReturnType<typeof fetchRuns>> }) {
                 <Table.Td>{format.format(new Date(run.startedAt))}</Table.Td>
                 <Table.Td>{t(`bankSync.triggers.${run.trigger}`)}</Table.Td>
                 <Table.Td>
-                  <Badge color={statusColor[run.status]} variant="light">
+                  <Badge
+                    size="sm"
+                    leftSection={<StatusIcon status={statusColor[run.status]} />}
+                    color={statusColor[run.status]}
+                    variant="light"
+                  >
                     {t(`bankSync.statuses.${run.status}`)}
                   </Badge>
                 </Table.Td>
                 <Table.Td>
                   {run.error ? (
-                    <Text c="red" size="sm">
+                    <Text size="sm">
+                      <StatusIcon status="danger" />
                       {syncErrorText(run.error, t)}
                     </Text>
                   ) : (
