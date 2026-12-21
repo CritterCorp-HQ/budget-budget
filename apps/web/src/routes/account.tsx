@@ -240,13 +240,15 @@ export function ChangePassword() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
-  const mismatch = repeat !== "" && repeat !== next;
+  const [submitted, setSubmitted] = useState(false);
+  const mismatch = repeat !== next;
   const change = useMutation({
     mutationFn: () => changePassword(current, next),
     onSuccess: () => {
       setCurrent("");
       setNext("");
       setRepeat("");
+      setSubmitted(false);
     },
   });
   return (
@@ -254,6 +256,7 @@ export function ChangePassword() {
       <form
         onSubmit={(event) => {
           event.preventDefault();
+          setSubmitted(true);
           if (!mismatch) change.mutate();
         }}
       >
@@ -280,7 +283,7 @@ export function ChangePassword() {
             label={t("account.password.confirm")}
             autoComplete="new-password"
             required
-            error={mismatch ? t("account.password.mismatch") : undefined}
+            error={submitted && mismatch ? t("account.password.mismatch") : undefined}
             value={repeat}
             onChange={(e) => setRepeat(e.currentTarget.value)}
           />
