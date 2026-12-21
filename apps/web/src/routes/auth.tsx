@@ -93,7 +93,9 @@ export function SetupPage() {
   const router = useRouter();
   return (
     <Stack gap="md">
-      <Title order={2}>{t("auth.setupTitle")}</Title>
+      <Title ta="center" order={2}>
+        {t("auth.setupTitle")}
+      </Title>
       <Text c="dimmed">{t("auth.setupIntro")}</Text>
       <CredentialsForm
         withName
@@ -152,7 +154,9 @@ export function TwoFactorStep({
       }}
     >
       <Stack gap="sm">
-        <Title order={3}>{t("auth.twoFactorTitle")}</Title>
+        <Title ta="center" order={3}>
+          {t("auth.twoFactorTitle")}
+        </Title>
         <Text c="dimmed" size="sm">
           {backup ? t("auth.backupIntro") : t("auth.twoFactorIntro")}
         </Text>
@@ -257,7 +261,9 @@ export function LoginPage({ redirect }: { redirect: string | undefined }) {
   const router = useRouter();
   return (
     <Stack gap="md">
-      <Title order={2}>{t("auth.loginTitle")}</Title>
+      <Title ta="center" order={2}>
+        {t("auth.loginTitle")}
+      </Title>
       <SignInForm
         submitLabel={t("auth.loginSubmit")}
         onSignedIn={async () => {

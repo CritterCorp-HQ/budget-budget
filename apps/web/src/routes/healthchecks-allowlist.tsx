@@ -16,6 +16,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import styles from "./settings.module.css";
+import { StatusIcon } from "./settings-status.tsx";
 
 const ERRORS = {
   empty: "system.healthchecks.errors.empty",
@@ -82,7 +84,11 @@ export function HealthchecksAllowlistCard() {
           </Text>
         </div>
 
-        {entries.isError && <Alert color="danger">{t("system.healthchecks.loadFailed")}</Alert>}
+        {entries.isError && (
+          <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+            {t("system.healthchecks.loadFailed")}
+          </Alert>
+        )}
         {entries.data?.length === 0 && (
           <Text size="sm" c="dimmed">
             {t("system.healthchecks.empty")}
@@ -116,10 +122,12 @@ export function HealthchecksAllowlistCard() {
             if (value.trim()) add.mutate(value);
           }}
         >
-          <Group align="flex-start" wrap="nowrap">
+          <Group className={styles.fields} align="flex-start">
             <TextInput
               style={{ flex: 1 }}
               aria-label={t("system.healthchecks.entry")}
+              required
+              pattern=".*\S.*"
               placeholder="healthchecks.home.lan · 192.168.1.20 · 192.168.1.0/24"
               value={value}
               onChange={(e) => setValue(e.currentTarget.value)}
@@ -132,12 +140,7 @@ export function HealthchecksAllowlistCard() {
                   : undefined
               }
             />
-            <Button
-              type="submit"
-              variant="default"
-              loading={add.isPending}
-              disabled={!value.trim()}
-            >
+            <Button type="submit" loading={add.isPending}>
               {t("system.healthchecks.add")}
             </Button>
           </Group>

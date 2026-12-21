@@ -22,6 +22,8 @@ import { type FormEvent, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
+import styles from "../settings.module.css";
+import { StatusIcon } from "../settings-status.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { bankCredentialsQuery, useBankCredentials } from "./queries.ts";
 
@@ -47,7 +49,12 @@ export function CredentialsSection() {
   const credentials = useBankCredentials(workspaceId);
 
   if (credentials.isPending) return <Loader size="sm" />;
-  if (credentials.isError) return <Alert color="danger">{t("bankCredentials.loadFailed")}</Alert>;
+  if (credentials.isError)
+    return (
+      <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+        {t("bankCredentials.loadFailed")}
+      </Alert>
+    );
 
   const { credentials: current, redirectUrl } = credentials.data;
 
@@ -139,12 +146,11 @@ function ConfiguredCard({
           </Text>
         </div>
         <Group>
-          <Button variant="default" onClick={onReplace}>
+          <Button variant="subtle" onClick={onReplace}>
             {t("bankCredentials.replace")}
           </Button>
           <Button
-            variant="light"
-            color="danger"
+            variant="subtle"
             onClick={() => {
               remove.reset();
               open();
@@ -158,14 +164,14 @@ function ConfiguredCard({
         <Stack>
           <Text>{t("bankCredentials.removeBody")}</Text>
           {remove.error instanceof SaveError && (
-            <Alert color="danger">
+            <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
               {remove.error.code === "has_connections"
                 ? t("bankCredentials.hasConnections")
                 : t("bankCredentials.failed")}
             </Alert>
           )}
           <Group justify="flex-end">
-            <Button variant="default" onClick={close}>
+            <Button variant="subtle" onClick={close}>
               {t("bankCredentials.cancel")}
             </Button>
             <Button color="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
@@ -252,7 +258,12 @@ function Wizard({
   return (
     <Stack>
       <Text c="dimmed">{t("bankCredentials.intro")}</Text>
-      <Stepper active={active} onStepClick={setActive} allowNextStepsSelect={false}>
+      <Stepper
+        classNames={{ steps: styles.steps, separator: styles.separator }}
+        active={active}
+        onStepClick={setActive}
+        allowNextStepsSelect={false}
+      >
         <Stepper.Step label={t("bankCredentials.step1.label")}>
           <Stack gap="sm" mt="md">
             <Text>{t("bankCredentials.step1.intro")}</Text>
@@ -291,7 +302,7 @@ function Wizard({
             </List>
             <Group>
               {onCancel && (
-                <Button variant="default" onClick={onCancel}>
+                <Button variant="subtle" onClick={onCancel}>
                   {t("bankCredentials.cancel")}
                 </Button>
               )}
@@ -330,9 +341,13 @@ function Wizard({
                 styles={{ input: { fontFamily: "monospace" } }}
                 required
               />
-              {save.error && <Alert color="danger">{errorText(save.error)}</Alert>}
+              {save.error && (
+                <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+                  {errorText(save.error)}
+                </Alert>
+              )}
               <Group>
-                <Button variant="default" onClick={() => setActive(0)}>
+                <Button variant="subtle" onClick={() => setActive(0)}>
                   {t("bankCredentials.back")}
                 </Button>
                 {onCancel && (
@@ -350,9 +365,13 @@ function Wizard({
 
         <Stepper.Step label={t("bankCredentials.step3.label")}>
           <Stack gap="sm" mt="md">
-            {saved && <Alert color="success">{t("bankCredentials.step3.saved")}</Alert>}
+            {saved && (
+              <Alert icon={<StatusIcon size={18} status="success" />} color="success">
+                {t("bankCredentials.step3.saved")}
+              </Alert>
+            )}
             {warnings.map((w) => (
-              <Alert key={w} color="warning">
+              <Alert key={w} icon={<StatusIcon size={18} status="warning" />} color="warning">
                 {t(`bankCredentials.warnings.${w}`, { redirectUrl })}
               </Alert>
             ))}
@@ -367,7 +386,7 @@ function Wizard({
               <List.Item>{t("bankCredentials.step3.activate")}</List.Item>
               <List.Item>{t("bankCredentials.step3.link")}</List.Item>
             </List>
-            <Alert color="info">
+            <Alert icon={<StatusIcon size={18} status="info" />} color="info">
               <Trans
                 i18nKey="bankCredentials.step3.onlyLinked"
                 components={{ a: link(LINKED_ACCOUNTS_DOCS) }}

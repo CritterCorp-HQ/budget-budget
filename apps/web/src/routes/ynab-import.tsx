@@ -31,6 +31,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import theme from "../theme.module.css";
+import styles from "./settings.module.css";
+import { StatusIcon } from "./settings-status.tsx";
 
 type BudgetList = InferResponseType<typeof api.ynab.budgets.$post, 200>["budgets"];
 type ImportResult = InferResponseType<typeof api.ynab.import.$post, 200>;
@@ -64,7 +67,7 @@ export function YnabImport() {
   return (
     <>
       <Button
-        variant="default"
+        variant="subtle"
         leftSection={<IconFileImport size={16} />}
         onClick={() => setOpened(true)}
       >
@@ -153,7 +156,12 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
       withCloseButton={!pending}
     >
       <Stack gap="lg">
-        <Stepper active={step} allowNextStepsSelect={false} size="sm">
+        <Stepper
+          classNames={{ steps: styles.steps, separator: styles.separator }}
+          active={step}
+          allowNextStepsSelect={false}
+          size="sm"
+        >
           <Stepper.Step label={t("ynab.steps.token")} />
           <Stepper.Step label={t("ynab.steps.budget")} />
           <Stepper.Step label={t("ynab.steps.preview")} />
@@ -169,7 +177,11 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
           >
             <Stack gap="md">
               <Text size="sm">{t("ynab.tokenIntro")}</Text>
-              <Alert color="info" title={t("ynab.howTo.title")}>
+              <Alert
+                icon={<StatusIcon size={18} status="info" />}
+                color="info"
+                title={t("ynab.howTo.title")}
+              >
                 <Stack gap="xs">
                   <Text size="sm">{t("ynab.howTo.steps")}</Text>
                   <Anchor
@@ -187,6 +199,7 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
               </Alert>
               <PasswordInput
                 label={t("ynab.token")}
+                pattern=".*\S.*"
                 description={t("ynab.tokenHint")}
                 required
                 autoComplete="off"
@@ -194,14 +207,10 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
                 onChange={(e) => setToken(e.currentTarget.value)}
               />
               <Group justify="flex-end">
-                <Button variant="default" onClick={onClose}>
+                <Button variant="subtle" onClick={onClose}>
                   {t("ynab.cancel")}
                 </Button>
-                <Button
-                  type="submit"
-                  loading={listBudgets.isPending}
-                  disabled={token.trim() === ""}
-                >
+                <Button type="submit" loading={listBudgets.isPending}>
                   {t("ynab.next")}
                 </Button>
               </Group>
@@ -210,63 +219,68 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
         )}
 
         {step === 1 && (
-          <Stack gap="md">
-            {budgets.length === 0 ? (
-              <Text c="dimmed">{t("ynab.noBudgets")}</Text>
-            ) : (
-              <Radio.Group
-                label={t("ynab.chooseBudget")}
-                value={ynabBudgetId}
-                onChange={(id) => {
-                  setYnabBudgetId(id);
-                  setName(budgets.find((b) => b.id === id)?.name ?? "");
-                }}
-              >
-                <Stack gap="xs" mt="xs">
-                  {budgets.map((b) => (
-                    <Radio
-                      key={b.id}
-                      value={b.id}
-                      label={`${b.name}${b.currency ? ` (${b.currency})` : ""}`}
-                      description={
-                        b.lastModifiedOn
-                          ? t("ynab.lastModified", { date: format.dateTime(b.lastModifiedOn) })
-                          : undefined
-                      }
-                    />
-                  ))}
-                </Stack>
-              </Radio.Group>
-            )}
-            {selected && (
-              <TextInput
-                label={t("ynab.newName")}
-                maxLength={100}
-                value={name}
-                onChange={(e) => setName(e.currentTarget.value)}
-              />
-            )}
-            {pending && (
-              <Group gap="xs">
-                <Loader size="xs" />
-                <Text size="sm" c="dimmed">
-                  {t("ynab.reading")}
-                </Text>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (ynabBudgetId && name.trim()) runImport.mutate(true);
+            }}
+          >
+            <Stack gap="md">
+              {budgets.length === 0 ? (
+                <Text c="dimmed">{t("ynab.noBudgets")}</Text>
+              ) : (
+                <Radio.Group
+                  label={t("ynab.chooseBudget")}
+                  value={ynabBudgetId}
+                  onChange={(id) => {
+                    setYnabBudgetId(id);
+                    setName(budgets.find((b) => b.id === id)?.name ?? "");
+                  }}
+                >
+                  <Stack gap="xs" mt="xs">
+                    {budgets.map((b) => (
+                      <Radio
+                        key={b.id}
+                        value={b.id}
+                        label={`${b.name}${b.currency ? ` (${b.currency})` : ""}`}
+                        description={
+                          b.lastModifiedOn
+                            ? t("ynab.lastModified", { date: format.dateTime(b.lastModifiedOn) })
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </Stack>
+                </Radio.Group>
+              )}
+              {selected && (
+                <TextInput
+                  label={t("ynab.newName")}
+                  required
+                  pattern=".*\S.*"
+                  maxLength={100}
+                  value={name}
+                  onChange={(e) => setName(e.currentTarget.value)}
+                />
+              )}
+              {pending && (
+                <Group gap="xs">
+                  <Loader size="xs" />
+                  <Text size="sm" c="dimmed">
+                    {t("ynab.reading")}
+                  </Text>
+                </Group>
+              )}
+              <Group justify="space-between">
+                <Button variant="subtle" disabled={pending} onClick={() => setStep(0)}>
+                  {t("ynab.back")}
+                </Button>
+                <Button loading={runImport.isPending} type="submit" disabled={!ynabBudgetId}>
+                  {t("ynab.check")}
+                </Button>
               </Group>
-            )}
-            <Group justify="space-between">
-              <Button variant="default" disabled={pending} onClick={() => setStep(0)}>
-                {t("ynab.back")}
-              </Button>
-              <Button
-                loading={runImport.isPending}
-                disabled={!ynabBudgetId || name.trim() === ""}
-                onClick={() => runImport.mutate(true)}
-              >
-                {t("ynab.check")}
-              </Button>
-            </Group>
-          </Stack>
+            </Stack>
+          </form>
         )}
 
         {step === 2 && preview && (
@@ -282,7 +296,7 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
               </Group>
             )}
             <Group justify="space-between">
-              <Button variant="default" disabled={pending} onClick={() => setStep(1)}>
+              <Button variant="subtle" disabled={pending} onClick={() => setStep(1)}>
                 {t("ynab.back")}
               </Button>
               <Button loading={runImport.isPending} onClick={() => runImport.mutate(false)}>
@@ -299,7 +313,7 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
             </Alert>
             <ReportView report={result.report} />
             <Group justify="flex-end">
-              <Button variant="default" onClick={onClose}>
+              <Button variant="subtle" onClick={onClose}>
                 {t("ynab.close")}
               </Button>
               <Button
@@ -383,31 +397,41 @@ function ReportView({ report }: { report: Report }) {
                 </Text>
               </Accordion.Control>
               <Accordion.Panel>
-                <Table withRowBorders={false} verticalSpacing={2}>
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>{t("ynab.balances.account")}</Table.Th>
-                      <Table.Th ta="right">{t("ynab.balances.ours")}</Table.Th>
-                      <Table.Th ta="right">{t("ynab.balances.ynab")}</Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {report.balances.map((b) => (
-                      <Table.Tr key={b.account}>
-                        <Table.Td>{b.account}</Table.Td>
-                        <Table.Td ta="right">{money(b.ours)}</Table.Td>
-                        <Table.Td ta="right">{money(b.ynab)}</Table.Td>
+                <Table.ScrollContainer minWidth={400}>
+                  <Table verticalSpacing="xs">
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>{t("ynab.balances.account")}</Table.Th>
+                        <Table.Th className={theme.numeric}>{t("ynab.balances.ours")}</Table.Th>
+                        <Table.Th className={theme.numeric}>{t("ynab.balances.ynab")}</Table.Th>
                       </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {report.balances.map((b) => (
+                        <Table.Tr key={b.account}>
+                          <Table.Td>{b.account}</Table.Td>
+                          <Table.Td className={theme.numeric} fw={b.ours < 0 ? 700 : undefined}>
+                            {money(b.ours)}
+                          </Table.Td>
+                          <Table.Td className={theme.numeric} fw={b.ynab < 0 ? 700 : undefined}>
+                            {money(b.ynab)}
+                          </Table.Td>
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                </Table.ScrollContainer>
               </Accordion.Panel>
             </Accordion.Item>
           </Accordion>
         </Stack>
       </Alert>
 
-      <Alert color="info" title={t("ynab.differences.title")}>
+      <Alert
+        icon={<StatusIcon size={18} status="info" />}
+        color="info"
+        title={t("ynab.differences.title")}
+      >
         <Stack gap="xs">
           <Text size="sm">{t("ynab.differences.body")}</Text>
           {report.month && (
@@ -425,37 +449,53 @@ function ReportView({ report }: { report: Report }) {
             </Text>
           )}
           {(differing.length > 0 || report.readyToAssign) && (
-            <Table withRowBorders={false} verticalSpacing={2}>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t("ynab.differences.category")}</Table.Th>
-                  <Table.Th ta="right">{t("ynab.balances.ours")}</Table.Th>
-                  <Table.Th ta="right">{t("ynab.balances.ynab")}</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {differing.map((d) => (
-                  <Table.Tr key={`${d.group}/${d.category}`}>
-                    <Table.Td>
-                      {d.category}{" "}
-                      <Text span size="xs" c="dimmed">
-                        {d.group}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td ta="right">{money(d.ours)}</Table.Td>
-                    <Table.Td ta="right">{money(d.ynab)}</Table.Td>
+            <Table.ScrollContainer minWidth={400}>
+              <Table verticalSpacing="xs">
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>{t("ynab.differences.category")}</Table.Th>
+                    <Table.Th className={theme.numeric}>{t("ynab.balances.ours")}</Table.Th>
+                    <Table.Th className={theme.numeric}>{t("ynab.balances.ynab")}</Table.Th>
                   </Table.Tr>
-                ))}
-                {report.readyToAssign &&
-                  report.readyToAssign.ours !== report.readyToAssign.ynab && (
-                    <Table.Tr>
-                      <Table.Td>{t("ynab.differences.readyToAssign")}</Table.Td>
-                      <Table.Td ta="right">{money(report.readyToAssign.ours)}</Table.Td>
-                      <Table.Td ta="right">{money(report.readyToAssign.ynab)}</Table.Td>
+                </Table.Thead>
+                <Table.Tbody>
+                  {differing.map((d) => (
+                    <Table.Tr key={`${d.group}/${d.category}`}>
+                      <Table.Td>
+                        {d.category}{" "}
+                        <Text span size="xs" c="dimmed">
+                          {d.group}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td className={theme.numeric} fw={d.ours < 0 ? 700 : undefined}>
+                        {money(d.ours)}
+                      </Table.Td>
+                      <Table.Td className={theme.numeric} fw={d.ynab < 0 ? 700 : undefined}>
+                        {money(d.ynab)}
+                      </Table.Td>
                     </Table.Tr>
-                  )}
-              </Table.Tbody>
-            </Table>
+                  ))}
+                  {report.readyToAssign &&
+                    report.readyToAssign.ours !== report.readyToAssign.ynab && (
+                      <Table.Tr>
+                        <Table.Td>{t("ynab.differences.readyToAssign")}</Table.Td>
+                        <Table.Td
+                          className={theme.numeric}
+                          fw={report.readyToAssign.ours < 0 ? 700 : undefined}
+                        >
+                          {money(report.readyToAssign.ours)}
+                        </Table.Td>
+                        <Table.Td
+                          className={theme.numeric}
+                          fw={report.readyToAssign.ynab < 0 ? 700 : undefined}
+                        >
+                          {money(report.readyToAssign.ynab)}
+                        </Table.Td>
+                      </Table.Tr>
+                    )}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
           )}
         </Stack>
       </Alert>
@@ -474,7 +514,12 @@ function ReportView({ report }: { report: Report }) {
               <Accordion.Item key={item.code} value={item.code}>
                 <Accordion.Control>
                   <Group gap="xs" wrap="nowrap">
-                    <Badge color={LEVEL_COLORS[item.level]} variant="light">
+                    <Badge
+                      size="sm"
+                      leftSection={<StatusIcon status={LEVEL_COLORS[item.level]} />}
+                      color={LEVEL_COLORS[item.level]}
+                      variant="light"
+                    >
                       {t(`ynab.levels.${item.level}`)}
                     </Badge>
                     <Text size="sm">

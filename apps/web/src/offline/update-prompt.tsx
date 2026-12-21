@@ -17,7 +17,7 @@ export function registerServiceWorker() {
         id: "pwa-update",
         autoClose: false,
         message: (
-          <Group justify="space-between" wrap="nowrap">
+          <Group justify="space-between" gap="xs">
             <Text size="sm">{i18next.t("offline.update.message")}</Text>
             <Button size="compact-sm" onClick={() => void update(true)}>
               {i18next.t("offline.update.reload")}

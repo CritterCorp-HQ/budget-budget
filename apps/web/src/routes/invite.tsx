@@ -59,7 +59,7 @@ export function InvitePage() {
   const user = me.data;
   return (
     <Stack gap="md">
-      <Title order={2}>
+      <Title ta="center" order={2}>
         {t("invite.summary", {
           inviter: info.inviterName,
           workspace: info.workspaceName,

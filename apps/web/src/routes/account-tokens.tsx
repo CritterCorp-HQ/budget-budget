@@ -21,6 +21,8 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
+import styles from "./settings.module.css";
+import { StatusIcon } from "./settings-status.tsx";
 
 const tokensKey = ["account-tokens"] as const;
 
@@ -32,6 +34,7 @@ export function ApiTokensCard() {
   const me = useQuery(meQuery);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
+  const [missingBudget, setMissingBudget] = useState(false);
   const [workspaceIds, setWorkspaceIds] = useState<string[]>([]);
   const [scope, setScope] = useState<"read" | "write">("read");
   const [expiresInDays, setExpiresInDays] = useState<string>("");
@@ -82,6 +85,7 @@ export function ApiTokensCard() {
   const workspaces = me.data?.workspaces ?? [];
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    setMissingBudget(workspaceIds.length === 0);
     if (name.trim() && workspaceIds.length > 0) create.mutate();
   };
   const error = create.error ?? revoke.error;
@@ -93,7 +97,11 @@ export function ApiTokensCard() {
         <Text size="sm">{t("account.apiTokens.intro")}</Text>
 
         {created && (
-          <Alert color="success" title={t("account.apiTokens.createdTitle")}>
+          <Alert
+            icon={<StatusIcon size={18} status="success" />}
+            color="success"
+            title={t("account.apiTokens.createdTitle")}
+          >
             <Stack gap="xs">
               <Text size="sm">{t("account.apiTokens.createdHint")}</Text>
               <Group wrap="nowrap" gap="xs">
@@ -114,7 +122,7 @@ export function ApiTokensCard() {
                 </CopyButton>
               </Group>
               <Group>
-                <Button size="xs" variant="default" onClick={() => setCreated(null)}>
+                <Button size="xs" variant="subtle" onClick={() => setCreated(null)}>
                   {t("account.apiTokens.done")}
                 </Button>
               </Group>
@@ -138,17 +146,29 @@ export function ApiTokensCard() {
               const expired = token.expiresAt !== null && new Date(token.expiresAt) <= new Date();
               return (
                 <Paper key={token.id} withBorder p="sm" radius="sm">
-                  <Group justify="space-between" wrap="nowrap" align="flex-start">
-                    <Stack gap={2}>
+                  <Group justify="space-between" align="flex-start">
+                    <Stack className={styles.rowDetails} gap={2}>
                       <Group gap="xs">
                         <Text fw={600}>{token.name}</Text>
-                        <Badge color={token.scope === "write" ? "warning" : "gray"} variant="light">
+                        <Badge
+                          size="sm"
+                          leftSection={
+                            <StatusIcon status={token.scope === "write" ? "warning" : "gray"} />
+                          }
+                          color={token.scope === "write" ? "warning" : "gray"}
+                          variant="light"
+                        >
                           {token.scope === "write"
                             ? t("account.apiTokens.write")
                             : t("account.apiTokens.read")}
                         </Badge>
                         {expired && (
-                          <Badge color="danger" variant="light">
+                          <Badge
+                            size="sm"
+                            leftSection={<StatusIcon status="danger" />}
+                            color="danger"
+                            variant="light"
+                          >
                             {t("account.apiTokens.expired")}
                           </Badge>
                         )}
@@ -171,8 +191,8 @@ export function ApiTokensCard() {
                       </Text>
                     </Stack>
                     <Button
-                      variant="light"
-                      color="danger"
+                      className={styles.rowAction}
+                      variant="subtle"
                       size="xs"
                       loading={revoke.isPending && revoke.variables === token.id}
                       onClick={() => {
@@ -202,6 +222,7 @@ export function ApiTokensCard() {
             <Stack gap="sm">
               <TextInput
                 label={t("account.apiTokens.name")}
+                pattern=".*\S.*"
                 placeholder={t("account.apiTokens.namePlaceholder")}
                 value={name}
                 maxLength={100}
@@ -214,7 +235,11 @@ export function ApiTokensCard() {
                 value={workspaceIds}
                 nothingFoundMessage={t("account.apiTokens.noWorkspaces")}
                 required
-                onChange={setWorkspaceIds}
+                error={missingBudget ? t("account.apiTokens.chooseBudget") : undefined}
+                onChange={(ids) => {
+                  setWorkspaceIds(ids);
+                  setMissingBudget(false);
+                }}
               />
               <div>
                 <Text size="sm" fw={500} mb={4}>
@@ -242,14 +267,10 @@ export function ApiTokensCard() {
                 ]}
               />
               <Group>
-                <Button
-                  type="submit"
-                  loading={create.isPending}
-                  disabled={!name.trim() || workspaceIds.length === 0}
-                >
+                <Button type="submit" loading={create.isPending}>
                   {t("account.apiTokens.submit")}
                 </Button>
-                <Button variant="default" onClick={() => setCreating(false)}>
+                <Button variant="subtle" onClick={() => setCreating(false)}>
                   {t("account.apiTokens.cancel")}
                 </Button>
               </Group>
@@ -258,9 +279,10 @@ export function ApiTokensCard() {
         ) : (
           <Group>
             <Button
-              variant="default"
+              variant="subtle"
               onClick={() => {
                 setCreated(null);
+                setMissingBudget(false);
                 setCreating(true);
               }}
             >

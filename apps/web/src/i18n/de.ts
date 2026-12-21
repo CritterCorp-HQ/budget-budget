@@ -370,6 +370,7 @@ export const de = {
       failed: "Das hat nicht geklappt. Bitte versuche es noch einmal.",
     },
     apiTokens: {
+      chooseBudget: "Wähle mindestens ein Budget aus.",
       title: "API-Tokens",
       intro:
         "Mit einem Token greifen Skripte und KI-Assistenten (MCP) auf deine Budgets zu, ohne dass sie sich mit Passwort anmelden. Ein Token gilt nur für die gewählten Budgets und nie mehr, als du selbst darfst.",
