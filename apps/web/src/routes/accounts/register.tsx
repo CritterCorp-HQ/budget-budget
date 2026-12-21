@@ -89,7 +89,7 @@ export function RegisterPage() {
   const { accountId } = useParams({ strict: false }) as { accountId?: string };
   const canEdit = budget?.role !== "viewer";
   const currency = useCurrency();
-  const wide = useMediaQuery("(min-width: 62em)");
+  const wide = useMediaQuery("(min-width: 76em)");
 
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search.trim(), 250);
