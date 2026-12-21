@@ -36,8 +36,16 @@
 .summary {
   font-size: var(--mantine-font-size-xs);
 }
-.split {
+/* The chevron of the assign split button: the right end of one pill with the label. */
+.split.split {
+  width: 32px;
   height: auto;
+  min-height: 30px;
+  align-self: stretch;
+  margin: 0;
+  border: 2px solid var(--cc-ink);
+  border-radius: 0 100rem 100rem 0;
+  color: var(--cc-ink);
 }
 .month {
   display: flex;
@@ -118,4 +126,7 @@
   display: flex;
   gap: var(--mantine-spacing-xs);
   margin-inline-start: auto;
+}
+.splitMain.splitMain:not(:last-child) {
+  border-right-width: 0 !important;
 }

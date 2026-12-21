@@ -267,6 +267,7 @@ export function BudgetOverviewPage() {
               <Button
                 variant="light"
                 size="xs"
+                className={css.splitMain}
                 leftSection={<IconTarget size={14} />}
                 onClick={() => void targetActions.assignNeeded(undefined, true)}
               >
