@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../i18n/format.ts";
+import styles from "../routes/accounts/accounts.module.css";
 import { accountsQuery, entryCategoriesQuery, payeesQuery } from "../routes/accounts/queries.ts";
 import { TransactionForm } from "../routes/accounts/transaction-form.tsx";
 import theme from "../theme.module.css";
@@ -178,7 +179,7 @@ export function PendingRows({ workspaceId, entries, wide, showAccount, currency,
       </Badge>
     );
     const buttons = canEdit && (
-      <Group gap={2} wrap="nowrap">
+      <Group gap={0} wrap="nowrap" data-row-actions>
         <Tooltip label={t("offline.pending.edit")}>
           <ActionIcon
             variant="subtle"
@@ -192,7 +193,6 @@ export function PendingRows({ workspaceId, entries, wide, showAccount, currency,
         <Tooltip label={t("offline.pending.discard")}>
           <ActionIcon
             variant="subtle"
-            color="danger"
             disabled={sending}
             aria-label={t("offline.pending.discard")}
             onClick={() => void removeEntry(entry.id)}
@@ -234,36 +234,35 @@ export function PendingRows({ workspaceId, entries, wide, showAccount, currency,
         </Table.Tr>
       );
     }
+    const meta = [
+      calendarDate(input.date),
+      showAccount && row.accountName,
+      category,
+      payee && input.memo,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     return (
-      <Paper key={entry.id} withBorder p="sm" radius="sm" data-pending-entry={entry.id}>
-        <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <div style={{ minWidth: 0 }}>
-            <Group gap={6} wrap="nowrap">
-              {badge}
-              <Text fw={500} truncate>
-                {payee || input.memo || "–"}
-              </Text>
-            </Group>
-            <Text size="xs" c="dimmed">
-              {calendarDate(input.date)}
-              {showAccount && ` · ${row.accountName}`}
+      <div key={entry.id} className={styles.item} data-pending-entry={entry.id}>
+        <Group justify="space-between" wrap="nowrap" gap="xs" align="baseline">
+          <Group gap={6} wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+            {badge}
+            <Text fw={500} truncate>
+              {payee || input.memo || "–"}
             </Text>
-            {category && <Text size="sm">{category}</Text>}
-            {payee && input.memo && (
-              <Text size="xs" c="dimmed" truncate>
-                {input.memo}
-              </Text>
-            )}
-            {errorLine}
-          </div>
-          <Group gap={4} wrap="nowrap">
-            <Text fw={input.amount < 0 ? 700 : 500} className={theme.numeric}>
-              {outflow ? `−${outflow}` : inflow}
-            </Text>
-            {buttons}
           </Group>
+          <Text fw={input.amount < 0 ? 700 : 500} className={theme.numeric}>
+            {outflow ? `−${outflow}` : inflow}
+          </Text>
         </Group>
-      </Paper>
+        <Group justify="space-between" wrap="nowrap" gap="xs">
+          <Text size="xs" c="dimmed" className={styles.meta} title={meta}>
+            {meta}
+          </Text>
+          {buttons}
+        </Group>
+        {errorLine}
+      </div>
     );
   };
 

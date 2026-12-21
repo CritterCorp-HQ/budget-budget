@@ -16,9 +16,38 @@
   outline-offset: -2px;
 }
 
+/* A row to review: the marker on the left says it, the tint stays out of the way. */
 .review {
   box-shadow: inset 3px 0 var(--mantine-color-warning-6);
-  background: var(--mantine-color-warning-light);
+  background: color-mix(in srgb, var(--mantine-color-warning-0) 45%, transparent);
+}
+
+/* Row actions stay quiet until the row is hovered or focused. */
+.register tbody tr:not(:hover, :focus-within) [data-row-actions] {
+  opacity: 0.45;
+}
+
+/* The phone register: a divided list, the payee gets the width. */
+.list {
+  border-top: 1px solid var(--mantine-color-gray-4);
+}
+
+.item {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--mantine-color-gray-4);
+}
+
+.item:focus-visible {
+  outline: var(--house-rule);
+  outline-offset: -2px;
+}
+
+.meta {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status {

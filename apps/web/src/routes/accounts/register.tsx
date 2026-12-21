@@ -29,7 +29,6 @@ import {
   IconCircleDashed,
   IconClockHour4,
   IconDotsVertical,
-  IconInfoCircle,
   IconLock,
   IconPercentage,
   IconPlus,
@@ -38,7 +37,7 @@ import {
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { Fragment, type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { currentMonth, monthQuery } from "../../budget-screen/data.ts";
 import { useCurrency } from "../../budget-settings.ts";
@@ -485,6 +484,7 @@ export function RegisterPage() {
           onChange={(e) => setSearch(e.currentTarget.value)}
         />
         <TagFilter
+          variant="quiet"
           style={{ flex: "1 1 200px", maxWidth: 360 }}
           value={tagFilter}
           onChange={setTagFilter}
@@ -553,18 +553,18 @@ export function RegisterPage() {
             <Table verticalSpacing={3} highlightOnHover layout="fixed" w="100%">
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th w={98}>{t("transactions.date")}</Table.Th>
-                  {!accountId && <Table.Th w="10%">{t("transactions.account")}</Table.Th>}
-                  <Table.Th w="23%">{t("transactions.payee")}</Table.Th>
-                  <Table.Th w="17%">{t("transactions.category")}</Table.Th>
+                  <Table.Th w={92}>{t("transactions.date")}</Table.Th>
+                  {!accountId && <Table.Th w="9%">{t("transactions.account")}</Table.Th>}
+                  <Table.Th w="21%">{t("transactions.payee")}</Table.Th>
+                  <Table.Th w="16%">{t("transactions.category")}</Table.Th>
                   <Table.Th>{t("transactions.memo")}</Table.Th>
-                  <Table.Th w={106} className={theme.numeric}>
+                  <Table.Th w={96} className={theme.numeric}>
                     {t("transactions.outflow")}
                   </Table.Th>
-                  <Table.Th w={106} className={theme.numeric}>
+                  <Table.Th w={96} className={theme.numeric}>
                     {t("transactions.inflow")}
                   </Table.Th>
-                  <Table.Th w={82} />
+                  <Table.Th w={124} />
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -583,11 +583,11 @@ export function RegisterPage() {
             </Table>
           </div>
         ) : (
-          <Stack gap="xs">
+          <div className={styles.list}>
             {renderScheduled(false)}
             {pendingRows(false)}
             {rows.map(renderRow)}
-          </Stack>
+          </div>
         ))}
       {scheduleControls.dialogs}
       {reconciling && account && (
@@ -738,8 +738,7 @@ function TransactionLine({
         <Badge
           size="xs"
           variant="compact"
-          leftSection={<IconInfoCircle size={12} />}
-          color="info"
+          color="warning"
           mr={6}
           // Never shrink or truncate the label; the payee text gives way instead.
           style={{ flexShrink: 0, overflow: "visible", textOverflow: "clip" }}
@@ -775,6 +774,10 @@ function TransactionLine({
           </Text>
         </Tooltip>
       )}
+    </>
+  );
+  const tools = (
+    <>
       {row.imported && <BankDetails workspaceId={workspaceId} transactionId={row.id} />}
       {canEdit && !pending && !row.isTransfer && (
         <RuleFromTransaction workspaceId={workspaceId} row={row} />
@@ -835,6 +838,7 @@ function TransactionLine({
             <Group gap={0} wrap="nowrap">
               <Group gap={0} wrap="nowrap" style={{ flexShrink: 0 }}>
                 {markers}
+                {tools}
               </Group>
               <Text
                 span
@@ -860,7 +864,7 @@ function TransactionLine({
           <Table.Td className={theme.numeric}>{outflow}</Table.Td>
           <Table.Td className={theme.numeric}>{inflow}</Table.Td>
           <Table.Td>
-            <Group gap={2} wrap="nowrap">
+            <Group gap={0} wrap="nowrap" justify="flex-end" data-row-actions>
               {approveButton}
               {clearedButton}
             </Group>
@@ -872,44 +876,48 @@ function TransactionLine({
       </>
     );
   }
+  const meta = [
+    { key: "date", node: dateLabel },
+    ...(showAccount ? [{ key: "account", node: row.accountName }] : []),
+    ...(category ? [{ key: "category", node: category }] : []),
+    ...(payeeText && row.memo ? [{ key: "memo", node: row.memo }] : []),
+  ];
   return (
-    <Paper
-      withBorder
-      p="sm"
-      radius="sm"
+    <Box
+      className={[styles.item, highlight].filter(Boolean).join(" ")}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onClick={canEdit && !pending ? onEdit : undefined}
-      className={highlight}
     >
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Box style={{ minWidth: 0 }}>
+      <Group justify="space-between" wrap="nowrap" gap="xs" align="baseline">
+        <Group gap={0} wrap="nowrap" style={{ minWidth: 0, flex: 1 }} align="baseline">
+          {markers}
           <Text fw={row.approved ? 500 : 700} truncate>
-            {markers}
             {payeeText || row.memo || "–"}
           </Text>
-          <Text size="xs" c="dimmed">
-            {dateLabel}
-            {showAccount && ` · ${row.accountName}`}
-          </Text>
-          {category && <Text size="sm">{category}</Text>}
-          {isSplit && expanded && <SplitLineList row={row} categoryNames={categoryNames} />}
-          {payeeText && row.memo && (
-            <Text size="xs" c="dimmed" truncate title={row.memo}>
-              {row.memo}
-            </Text>
-          )}
-          {tags}
-        </Box>
-        <Group gap={4} wrap="nowrap">
-          <Text fw={row.amount < 0 ? 700 : 500} className={theme.numeric}>
-            {outflow ? `−${outflow}` : inflow}
-          </Text>
+        </Group>
+        <Text fw={row.amount < 0 ? 700 : 500} className={theme.numeric}>
+          {outflow ? `−${outflow}` : inflow}
+        </Text>
+      </Group>
+      <Group justify="space-between" wrap="nowrap" gap="xs">
+        <Text size="xs" c="dimmed" className={styles.meta}>
+          {meta.map((part, index) => (
+            <Fragment key={part.key}>
+              {index > 0 && " · "}
+              {part.node}
+            </Fragment>
+          ))}
+        </Text>
+        <Group gap={0} wrap="nowrap" style={{ flexShrink: 0 }}>
+          {tools}
           {approveButton}
           {clearedButton}
         </Group>
       </Group>
-    </Paper>
+      {isSplit && expanded && <SplitLineList row={row} categoryNames={categoryNames} />}
+      {tags}
+    </Box>
   );
 }
 

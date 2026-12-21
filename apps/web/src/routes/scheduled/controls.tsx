@@ -42,11 +42,10 @@ export function useScheduleControls(
 
   const buttons = (schedule: ScheduleRow, canEdit: boolean): ReactNode =>
     canEdit && (
-      <Group gap={2} wrap="nowrap">
+      <Group gap={0} wrap="nowrap" data-row-actions>
         <Tooltip label={t("scheduled.enterNow")}>
           <ActionIcon
             variant="subtle"
-            color="success"
             aria-label={t("scheduled.enterNow")}
             loading={mutations.enterNow.isPending && mutations.enterNow.variables === schedule.id}
             onClick={() => attempt(mutations.enterNow.mutateAsync(schedule.id))}
@@ -76,7 +75,6 @@ export function useScheduleControls(
         <Tooltip label={t("transactions.delete")}>
           <ActionIcon
             variant="subtle"
-            color="danger"
             aria-label={t("transactions.delete")}
             onClick={() => setDeleting(schedule)}
           >

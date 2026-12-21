@@ -585,7 +585,6 @@ export function TransactionForm(props: Props) {
                       type="button"
                       size="lg"
                       variant="subtle"
-                      color="danger"
                       aria-label={t("transactions.delete")}
                       onClick={props.onDelete}
                     >
