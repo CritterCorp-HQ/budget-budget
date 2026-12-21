@@ -21,7 +21,13 @@ interaction and the [cast icons](../../apps/web/public/icons.md).
   `success` for completion and `info` for information. Pair status fills with ink icons and
   words. Use `notify` from notify.tsx (defaults to info). For inline errors use ink text
   beside a danger icon. Avoid coloured text such as `c="red"` on paper due to contrast.
-- Keep currency signs and minus signs. Set negative balances in bold ink. Debt alone
+- An action that only opens a confirmation stays quiet (subtle button or subtle ActionIcon
+  with an accessible name). The danger fill belongs to the confirming button in the dialog
+  and to destructive actions that act at once. No filled danger buttons repeated per row.
+- Keep the primary action of a form enabled. Validate on submit and show the error at the
+  field; a disabled main button looks switched off and gives no reason.
+- Keep currency signs and minus signs. Set negative balances in bold ink; flows such as
+  activity, inflows and outflows stay regular weight. Debt alone
   is ordinary. For overspending use a danger fill with ink amount and an explicit
   overspent label or accessible icon. Underfunding gets warning with a shortfall label
   or accessible icon. Positive balances can stay plain. Never rely on hue alone.
