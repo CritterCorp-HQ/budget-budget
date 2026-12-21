@@ -43,15 +43,25 @@ export async function bookAdjustment(
   return created.id;
 }
 
-/** Sum of cleared and reconciled transactions; the caller holds the account lock. */
-async function clearedBalanceOf(tx: Tx, accountId: string) {
+/**
+ * Sum of cleared and reconciled transactions, and of the bank's pending entries (imported as
+ * uncleared); the caller holds the account lock.
+ */
+async function balancesOf(tx: Tx, accountId: string) {
   const [row] = await tx
     .select({
-      cleared: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number),
+      cleared:
+        sql<number>`coalesce(sum(${transactions.amount}) filter (where ${transactions.cleared} <> 'uncleared'), 0)`.mapWith(
+          Number,
+        ),
+      pending:
+        sql<number>`coalesce(sum(${transactions.amount}) filter (where ${transactions.pending} and ${transactions.cleared} = 'uncleared'), 0)`.mapWith(
+          Number,
+        ),
     })
     .from(transactions)
-    .where(and(eq(transactions.accountId, accountId), sql`${transactions.cleared} <> 'uncleared'`));
-  return row?.cleared ?? 0;
+    .where(eq(transactions.accountId, accountId));
+  return { cleared: row?.cleared ?? 0, pending: row?.pending ?? 0 };
 }
 
 export type ReconcileResult =
@@ -68,6 +78,10 @@ export type ReconcileResult =
  * Reconciles the account to `balance`. Without `adjust`, a cleared balance that differs is
  * reported back; with it, the difference is booked first. Every cleared transaction counts,
  * future-dated ones too: they are part of the cleared balance the user just confirmed.
+ *
+ * `balance` is what the bank shows, which includes its pending entries; those are imported as
+ * uncleared, so they are added to the cleared balance for the comparison and taken off again for
+ * the recorded (cleared) balance.
  */
 export async function reconcileAccount(
   tx: Tx,
@@ -84,8 +98,8 @@ export async function reconcileAccount(
   await tx.execute(
     sql`select 1 from ${accounts} where ${accounts.id} = ${input.accountId} for update`,
   );
-  const cleared = await clearedBalanceOf(tx, input.accountId);
-  const difference = input.balance - cleared;
+  const { cleared, pending } = await balancesOf(tx, input.accountId);
+  const difference = input.balance - (cleared + pending);
   if (difference !== 0 && !input.adjust) return { ok: false, clearedBalance: cleared, difference };
   const adjustmentId =
     difference === 0
@@ -104,7 +118,11 @@ export async function reconcileAccount(
     .returning({ id: transactions.id });
   const [row] = await tx
     .insert(reconciliations)
-    .values({ accountId: input.accountId, balance: input.balance, reconciledCount: done.length })
+    .values({
+      accountId: input.accountId,
+      balance: input.balance - pending,
+      reconciledCount: done.length,
+    })
     .returning({ reconciledAt: reconciliations.reconciledAt });
   if (!row) throw new Error("reconciliation insert returned nothing");
   return {
@@ -112,6 +130,6 @@ export async function reconcileAccount(
     reconciled: done.length,
     adjustmentId,
     reconciledAt: row.reconciledAt.toISOString(),
-    balance: input.balance,
+    balance: input.balance - pending,
   };
 }

@@ -50,10 +50,16 @@ export function ReconcileDialog({
   const format = useFormat();
   const { money } = format;
   const reconcile = useReconcile(workspaceId);
+  // The bank shows its pending entries in the balance; they are imported as uncleared.
+  const shown = account.clearedBalance + account.pendingBalance;
   const [step, setStep] = useState<"confirm" | "amount">("confirm");
   // A synced account's bank balance is the likely answer: preselect it.
   const [text, setText] = useState(
-    plainAmount(account.bank?.balance ?? account.clearedBalance, currency, format.locale),
+    plainAmount(
+      account.bank ? account.bank.balance + account.pendingBalance : shown,
+      currency,
+      format.locale,
+    ),
   );
   const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +69,7 @@ export function ReconcileDialog({
   } catch {
     entered = null;
   }
-  const difference = entered === null ? null : entered - account.clearedBalance;
+  const difference = entered === null ? null : entered - shown;
 
   const run = (balance: number, adjust: boolean) => {
     setError(null);
@@ -89,9 +95,7 @@ export function ReconcileDialog({
     <Modal opened onClose={onClose} title={t("reconcile.title")}>
       {step === "confirm" ? (
         <Stack gap="sm">
-          <Text>
-            {t("reconcile.question", { balance: money(account.clearedBalance, currency) })}
-          </Text>
+          <Text>{t("reconcile.question", { balance: money(shown, currency) })}</Text>
           {account.bank && (
             <Text size="sm" c="dimmed">
               {t("reconcile.bankHint", {
@@ -112,10 +116,7 @@ export function ReconcileDialog({
             <Button variant="default" onClick={() => setStep("amount")}>
               {t("reconcile.no")}
             </Button>
-            <Button
-              loading={reconcile.isPending}
-              onClick={() => run(account.clearedBalance, false)}
-            >
+            <Button loading={reconcile.isPending} onClick={() => run(shown, false)}>
               {t("reconcile.yes")}
             </Button>
           </Group>

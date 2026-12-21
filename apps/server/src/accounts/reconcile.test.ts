@@ -76,6 +76,36 @@ describe("reconciling", () => {
     expect(list.accounts.find((x) => x.id === s.savings)?.lastReconciledAt).toBeNull();
   });
 
+  it("counts the bank's pending entries towards the balance the bank shows", async () => {
+    const w = await createWorld(database);
+    const s = await setup(w);
+    await s.add(s.checking, { amount: 1000 });
+    const pending = await s.add(s.checking, { amount: -35, cleared: false });
+    await database.db
+      .update(transactions)
+      .set({ pending: true })
+      .where(eq(transactions.id, pending.id));
+    // A manually entered, not yet cleared row is not part of what the bank shows.
+    await s.add(s.checking, { amount: -7, cleared: false });
+
+    const mismatch = await s.reconcile(s.checking, { balance: 1000 });
+    expect(mismatch.status).toBe(409);
+    expect(await mismatch.json()).toEqual({
+      error: "balance_mismatch",
+      clearedBalance: 1000,
+      difference: 35,
+    });
+
+    const res = await s.reconcile(s.checking, { balance: 965 });
+    expect(res.status).toBe(200);
+    expect(await json<{ adjustment: unknown; balance: number }>(res)).toMatchObject({
+      adjustment: null,
+      balance: 1000,
+    });
+    expect((await s.get(pending.id))?.cleared).toBe("uncleared");
+    expect(await s.rows(s.checking)).toHaveLength(3);
+  });
+
   it("answers 409 balance_mismatch without adjust and changes nothing", async () => {
     const w = await createWorld(database);
     const s = await setup(w);
