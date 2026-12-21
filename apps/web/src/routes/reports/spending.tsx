@@ -26,6 +26,7 @@ import theme from "../../theme.module.css";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useWorkspaceId } from "../workspaces.tsx";
 import { colorAt, NONE_COLOR, useChartFormat } from "./chart-format.ts";
+import { ChartLegend } from "./chart-legend.tsx";
 import { type SpendingReport, spendingQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
 import styles from "./reports.module.css";
@@ -303,11 +304,10 @@ export function SpendingTab() {
                 dataKey="month"
                 type="stacked"
                 series={barSeries}
-                withLegend
-                legendProps={{ verticalAlign: "bottom", height: 50 }}
                 valueFormatter={(value) => money(value, currency)}
                 yAxisProps={{ width: 80 }}
               />
+              <ChartLegend items={barSeries} />
             </Paper>
           </SimpleGrid>
 

@@ -12,6 +12,7 @@ import theme from "../../theme.module.css";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
+import { ChartLegend } from "./chart-legend.tsx";
 import { incomeExpenseQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
 import { Stat } from "./spending.tsx";
@@ -100,10 +101,14 @@ export function IncomeExpenseTab() {
                 { name: "income", label: t("reports.income"), color: "teal.6" },
                 { name: "expense", label: t("reports.expense"), color: "orange.6" },
               ]}
-              withLegend
-              legendProps={{ verticalAlign: "bottom", height: 40 }}
               valueFormatter={(value) => money(value, currency)}
               yAxisProps={{ width: 80 }}
+            />
+            <ChartLegend
+              items={[
+                { label: t("reports.income"), color: "teal.6" },
+                { label: t("reports.expense"), color: "orange.6" },
+              ]}
             />
           </Paper>
           <Table.ScrollContainer minWidth={560}>
