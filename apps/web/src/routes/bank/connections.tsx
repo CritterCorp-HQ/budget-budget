@@ -447,14 +447,26 @@ function ConnectionRow({
             </Text>
             {connection.lastError ? (
               <Tooltip label={syncErrorText(connection.lastError, t)} multiline maw={320}>
-                <Group gap={2} wrap="nowrap" bg="danger.filled" c="black" px={4}>
+                <Group
+                  gap={2}
+                  wrap="nowrap"
+                  bg="var(--mantine-color-danger-filled)"
+                  c="black"
+                  px={4}
+                >
                   <IconAlertTriangle size={16} aria-hidden />
                   <Text size="xs">{t("bankConnections.importFailed")}</Text>
                 </Group>
               </Tooltip>
             ) : (
               connection.lastSyncedAt && (
-                <Group gap={2} wrap="nowrap" bg="success.filled" c="black" px={4}>
+                <Group
+                  gap={2}
+                  wrap="nowrap"
+                  bg="var(--mantine-color-success-filled)"
+                  c="black"
+                  px={4}
+                >
                   <IconCircleCheck size={16} aria-hidden />
                   <Text size="xs">{t("bankConnections.importSucceeded")}</Text>
                 </Group>
@@ -466,7 +478,12 @@ function ConnectionRow({
           {active ? (
             <Text
               size="sm"
-              {...(expiring && { bg: "warning.filled", c: "black", fw: 600, px: 4 })}
+              {...(expiring && {
+                bg: "var(--mantine-color-warning-filled)",
+                c: "black",
+                fw: 600,
+                px: 4,
+              })}
               {...(connection.validUntil && { title: date(connection.validUntil) })}
             >
               {expiring && <StatusIcon status="warning" />}{" "}
