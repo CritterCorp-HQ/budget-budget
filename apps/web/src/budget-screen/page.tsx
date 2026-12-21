@@ -355,12 +355,24 @@ export function BudgetOverviewPage() {
         </Alert>
       )}
       {overspentCount > 0 && (
-        <Alert px="xs" py={5} color="danger" icon={<IconAlertTriangle size={16} />}>
+        <Alert
+          className={css.alert}
+          px="xs"
+          py={4}
+          color="danger"
+          icon={<IconAlertTriangle size={16} />}
+        >
           {t("budgetScreen.overspent", { count: overspentCount, amount: money(summary.overspent) })}
         </Alert>
       )}
       {(summary.uncategorized.count > 0 || reviewCount > 0) && (
-        <Alert px="xs" py={5} color="warning" icon={<IconInfoCircle size={16} />}>
+        <Alert
+          className={css.alert}
+          px="xs"
+          py={4}
+          color="warning"
+          icon={<IconInfoCircle size={16} />}
+        >
           {summary.uncategorized.count > 0
             ? t("budgetScreen.uncategorized", {
                 count: summary.uncategorized.count,
@@ -368,6 +380,7 @@ export function BudgetOverviewPage() {
               })
             : t("budgetScreen.unapproved", { count: reviewCount })}{" "}
           <Anchor
+            inherit
             renderRoot={(props) => (
               <Link
                 to="/workspaces/$workspaceId/accounts"
@@ -527,11 +540,14 @@ function Amount({
   value,
   money,
   signal,
+  bold,
   size = "sm",
 }: {
   value: number;
   money: string;
   signal?: boolean;
+  /** Group totals are bold in every column; otherwise only negative balances are. */
+  bold?: boolean;
   size?: string;
 }) {
   const { t } = useTranslation();
@@ -540,7 +556,7 @@ function Amount({
     <Text
       component="span"
       size={size}
-      fw={value < 0 ? 700 : undefined}
+      fw={bold || (signal && value < 0) ? 700 : undefined}
       className={overspent ? css.overspent : css.amount}
     >
       {overspent && (
@@ -581,7 +597,7 @@ function AvailableStack({
   return (
     <Stack gap={0} align="flex-end">
       {children ?? <Amount value={available} money={money(available)} signal size="sm" />}
-      <Text size="xs" c="dimmed" fw={activity < 0 ? 700 : undefined}>
+      <Text size="xs" c="dimmed">
         {money(activity)}
       </Text>
     </Stack>
@@ -715,7 +731,13 @@ function GroupRows({
         {view.mobile ? (
           <Table.Td className={shared.numeric}>
             <AvailableStack available={totals.available} activity={totals.activity} money={money}>
-              <Amount value={totals.available} money={money(totals.available)} signal size="md" />
+              <Amount
+                value={totals.available}
+                money={money(totals.available)}
+                signal
+                bold
+                size="md"
+              />
             </AvailableStack>
           </Table.Td>
         ) : (
@@ -731,7 +753,7 @@ function GroupRows({
               </Text>
             </Table.Td>
             <Table.Td className={shared.numeric}>
-              <Amount value={totals.available} money={money(totals.available)} signal />
+              <Amount value={totals.available} money={money(totals.available)} signal bold />
             </Table.Td>
           </>
         )}
@@ -1064,7 +1086,7 @@ function NameCell({ handle, children }: { handle: ReactNode; children: ReactNode
   return (
     <Group gap={4} wrap="nowrap">
       {handle}
-      <Box className={css.name}>{children}</Box>
+      <Box className={`${css.name} ${css.nameCell}`}>{children}</Box>
     </Group>
   );
 }

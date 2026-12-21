@@ -5,6 +5,7 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AmountInput, FieldError } from "../amount-input.tsx";
 import { useFormat } from "../i18n/format.ts";
+import css from "./budget.module.css";
 import { currentMonth, plainAmount } from "./data.ts";
 import type { TargetInput, TargetView } from "./targets.ts";
 
@@ -243,7 +244,7 @@ function TargetForm({
             {t(error)}
           </Alert>
         )}
-        <Group justify="space-between">
+        <div className={css.footer}>
           {target ? (
             <Button
               color="danger"
@@ -255,15 +256,15 @@ function TargetForm({
           ) : (
             <span />
           )}
-          <Group gap="xs">
+          <div className={css.footerEnd}>
             <Button variant="subtle" onClick={onClose}>
               {t("categories.cancel")}
             </Button>
             <Button type="submit" loading={busy}>
               {t("targets.save")}
             </Button>
-          </Group>
-        </Group>
+          </div>
+        </div>
       </Stack>
     </form>
   );

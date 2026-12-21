@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Modal, Select, Stack, Text } from "@mantine/core";
+import { Alert, Button, Modal, Select, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
@@ -7,6 +7,7 @@ import { FieldError } from "../amount-input.tsx";
 import { notify } from "../notify.tsx";
 import { accountsQuery } from "../routes/accounts/queries.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
+import css from "./budget.module.css";
 
 export interface DebtCategory {
   id: string;
@@ -137,7 +138,7 @@ function DebtForm({
             {error}
           </Alert>
         )}
-        <Group justify="space-between" gap="xs">
+        <div className={css.footer}>
           {category.debtAccountId ? (
             <Button color="danger" loading={saving} onClick={() => void save(null)}>
               {t("debt.unlink")}
@@ -145,7 +146,7 @@ function DebtForm({
           ) : (
             <span />
           )}
-          <Group gap="xs">
+          <div className={css.footerEnd}>
             <Button variant="subtle" onClick={onClose}>
               {t("budgetScreen.move.cancel")}
             </Button>
@@ -156,8 +157,8 @@ function DebtForm({
             >
               {t("debt.link")}
             </Button>
-          </Group>
-        </Group>
+          </div>
+        </div>
       </Stack>
     </form>
   );
