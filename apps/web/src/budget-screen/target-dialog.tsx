@@ -1,5 +1,6 @@
 import { addMonths, isMonthKey } from "@budget-budget/core";
 import { Alert, Button, Group, Modal, NumberInput, Select, Stack, TextInput } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AmountInput } from "../amount-input.tsx";
@@ -223,7 +224,11 @@ function TargetForm({
             )}
           </>
         )}
-        {error && <Alert color="danger">{error}</Alert>}
+        {error && (
+          <Alert icon={<IconAlertTriangle size={16} />} color="danger">
+            {error}
+          </Alert>
+        )}
         <Group justify="space-between">
           {target ? (
             <Button
@@ -238,7 +243,7 @@ function TargetForm({
             <span />
           )}
           <Group gap="xs">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="subtle" onClick={onClose}>
               {t("categories.cancel")}
             </Button>
             <Button type="submit" loading={busy}>

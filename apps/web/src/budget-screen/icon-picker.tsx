@@ -128,7 +128,7 @@ export function IconPicker({
             ))}
           </SimpleGrid>
           {icon && (
-            <Button variant="default" size="xs" onClick={() => choose(null)}>
+            <Button variant="subtle" size="xs" onClick={() => choose(null)}>
               {t("categories.icon.remove")}
             </Button>
           )}

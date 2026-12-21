@@ -1,4 +1,5 @@
 import { Alert, Button, Group, Modal, Select, Stack, Text } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -101,7 +102,9 @@ function DebtForm({
       <Stack gap="sm">
         <Text size="sm">{t("debt.body")}</Text>
         {accounts.isSuccess && options.length === 0 ? (
-          <Alert color="warning">{t("debt.noAccounts")}</Alert>
+          <Alert icon={<IconAlertTriangle size={16} />} color="warning">
+            {t("debt.noAccounts")}
+          </Alert>
         ) : (
           <Select
             label={t("debt.account")}
@@ -114,7 +117,11 @@ function DebtForm({
             disabled={accounts.isPending}
           />
         )}
-        {error && <Alert color="danger">{error}</Alert>}
+        {error && (
+          <Alert icon={<IconAlertTriangle size={16} />} color="danger">
+            {error}
+          </Alert>
+        )}
         <Group justify="space-between" gap="xs">
           {category.debtAccountId ? (
             <Button
@@ -129,7 +136,7 @@ function DebtForm({
             <span />
           )}
           <Group gap="xs">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="subtle" onClick={onClose}>
               {t("budgetScreen.move.cancel")}
             </Button>
             <Button

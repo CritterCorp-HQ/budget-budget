@@ -846,6 +846,7 @@ export const de = {
     stale: "Die Reihenfolge hat sich zwischenzeitlich geändert. Die Liste wurde neu geladen.",
   },
   targets: {
+    funded: "Ziel erreicht",
     title: "Ziel für „{{name}}“",
     type: "Art des Ziels",
     types: {
@@ -895,6 +896,7 @@ export const de = {
     edit: "Ziel ändern",
     assignNeeded: "Benötigtes zuweisen ({{amount}})",
     assignAll: "Alles Benötigte zuweisen, unabhängig vom Verfügbaren ({{amount}})",
+    assignShort: "Für Ziele zuweisen ({{amount}})",
     assignAvailable: "Benötigtes im Rahmen des Verfügbaren zuweisen ({{amount}})",
     assignMore: "Weitere Zuweisungen",
   },

@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AmountInput } from "../amount-input.tsx";
@@ -39,6 +40,7 @@ export function InlineName({
   };
   return (
     <TextInput
+      variant="quiet"
       size="xs"
       autoFocus
       aria-label={label}
@@ -82,6 +84,7 @@ export function NameInput({
   };
   return (
     <TextInput
+      variant="quiet"
       data-name-input
       size="xs"
       aria-label={label}
@@ -223,7 +226,7 @@ export function MoveForm({
           onChange={setOther}
         />
         <Group justify="flex-end" gap="xs">
-          <Button size="xs" variant="default" onClick={onClose}>
+          <Button size="xs" variant="subtle" onClick={onClose}>
             {t("budgetScreen.move.cancel")}
           </Button>
           <Button size="xs" type="submit" loading={busy} disabled={!other}>
@@ -275,14 +278,14 @@ export function DeleteCategoryDialog({
           onChange={setReplacement}
         />
         {error && (
-          <Alert color="danger">
+          <Alert icon={<IconAlertTriangle size={16} />} color="danger">
             {error === "replacement_required"
               ? t("categories.replacementRequired")
               : t("budgetScreen.actionFailed")}
           </Alert>
         )}
         <Group justify="flex-end">
-          <Button variant="default" onClick={close}>
+          <Button variant="subtle" onClick={close}>
             {t("categories.cancel")}
           </Button>
           <Button
@@ -322,7 +325,7 @@ export function DeleteGroupDialog({
       title={t("categories.deleteGroupTitle", { name: group?.name ?? "" })}
     >
       <Group justify="flex-end">
-        <Button variant="default" onClick={onClose}>
+        <Button variant="subtle" onClick={onClose}>
           {t("categories.cancel")}
         </Button>
         <Button

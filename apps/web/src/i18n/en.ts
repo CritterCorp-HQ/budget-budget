@@ -841,6 +841,7 @@ export const en: Translation = {
     stale: "The order changed in the meantime. The list was reloaded.",
   },
   targets: {
+    funded: "Target met",
     title: "Target for “{{name}}”",
     type: "Type of target",
     types: {
@@ -890,6 +891,7 @@ export const en: Translation = {
     edit: "Edit target",
     assignNeeded: "Assign what's needed ({{amount}})",
     assignAll: "Assign everything needed, ignoring available budget ({{amount}})",
+    assignShort: "Assign to targets ({{amount}})",
     assignAvailable: "Assign needed, within available budget ({{amount}})",
     assignMore: "More assign actions",
   },

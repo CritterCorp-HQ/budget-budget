@@ -91,7 +91,7 @@ function AssignForm({
           }}
         />
         <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={onClose}>
+          <Button variant="subtle" onClick={onClose}>
             {t("budgetScreen.move.cancel")}
           </Button>
           <Button type="submit">{t("budgetScreen.assignSave")}</Button>
