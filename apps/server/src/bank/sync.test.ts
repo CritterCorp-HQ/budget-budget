@@ -258,6 +258,28 @@ describe("importing", () => {
     expect((await txRows(account.id)).map((t) => t.importId)).toEqual(["new"]);
   });
 
+  it("never asks the bank for a start date in the future", async () => {
+    const w = await createWorld(database);
+    const { connection } = await setup(w, { importFrom: "2026-09-01" });
+    const bank = fakeBank();
+    bank.state.pages["uid-1"] = [[]];
+    const run = await syncConnection(
+      {
+        db: database.db,
+        secrets,
+        fetch: bank.fetch,
+        healthchecks: bank.healthchecks,
+        appUrl: APP_URL,
+        today: () => "2026-03-10",
+      },
+      connection.id,
+      { trigger: "scheduled" },
+    );
+    expect(run.kind).toBe("done");
+    const fetches = bank.eb().filter(isBookedFetch);
+    expect(fetches[0]?.url.searchParams.get("date_from")).toBe("2026-03-10");
+  });
+
   it("follows continuation keys", async () => {
     const w = await createWorld(database);
     const { connection, account } = await setup(w);
