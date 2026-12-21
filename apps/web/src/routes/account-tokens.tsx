@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
+import styles from "./settings.module.css";
 import { StatusIcon } from "./settings-status.tsx";
 
 const tokensKey = ["account-tokens"] as const;
@@ -33,6 +34,7 @@ export function ApiTokensCard() {
   const me = useQuery(meQuery);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
+  const [missingBudget, setMissingBudget] = useState(false);
   const [workspaceIds, setWorkspaceIds] = useState<string[]>([]);
   const [scope, setScope] = useState<"read" | "write">("read");
   const [expiresInDays, setExpiresInDays] = useState<string>("");
@@ -83,6 +85,7 @@ export function ApiTokensCard() {
   const workspaces = me.data?.workspaces ?? [];
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    setMissingBudget(workspaceIds.length === 0);
     if (name.trim() && workspaceIds.length > 0) create.mutate();
   };
   const error = create.error ?? revoke.error;
@@ -143,8 +146,8 @@ export function ApiTokensCard() {
               const expired = token.expiresAt !== null && new Date(token.expiresAt) <= new Date();
               return (
                 <Paper key={token.id} withBorder p="sm" radius="sm">
-                  <Group justify="space-between" wrap="nowrap" align="flex-start">
-                    <Stack gap={2}>
+                  <Group justify="space-between" align="flex-start">
+                    <Stack className={styles.rowDetails} gap={2}>
                       <Group gap="xs">
                         <Text fw={600}>{token.name}</Text>
                         <Badge
@@ -188,8 +191,8 @@ export function ApiTokensCard() {
                       </Text>
                     </Stack>
                     <Button
-                      variant="light"
-                      color="danger"
+                      className={styles.rowAction}
+                      variant="subtle"
                       size="xs"
                       loading={revoke.isPending && revoke.variables === token.id}
                       onClick={() => {
@@ -219,6 +222,7 @@ export function ApiTokensCard() {
             <Stack gap="sm">
               <TextInput
                 label={t("account.apiTokens.name")}
+                pattern=".*\S.*"
                 placeholder={t("account.apiTokens.namePlaceholder")}
                 value={name}
                 maxLength={100}
@@ -231,7 +235,11 @@ export function ApiTokensCard() {
                 value={workspaceIds}
                 nothingFoundMessage={t("account.apiTokens.noWorkspaces")}
                 required
-                onChange={setWorkspaceIds}
+                error={missingBudget ? t("account.apiTokens.chooseBudget") : undefined}
+                onChange={(ids) => {
+                  setWorkspaceIds(ids);
+                  setMissingBudget(false);
+                }}
               />
               <div>
                 <Text size="sm" fw={500} mb={4}>
@@ -259,11 +267,7 @@ export function ApiTokensCard() {
                 ]}
               />
               <Group>
-                <Button
-                  type="submit"
-                  loading={create.isPending}
-                  disabled={!name.trim() || workspaceIds.length === 0}
-                >
+                <Button type="submit" loading={create.isPending}>
                   {t("account.apiTokens.submit")}
                 </Button>
                 <Button variant="subtle" onClick={() => setCreating(false)}>
@@ -278,6 +282,7 @@ export function ApiTokensCard() {
               variant="subtle"
               onClick={() => {
                 setCreated(null);
+                setMissingBudget(false);
                 setCreating(true);
               }}
             >

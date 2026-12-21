@@ -34,6 +34,7 @@ import {
 } from "../session.ts";
 import { SessionsCard } from "./account-sessions.tsx";
 import { ApiTokensCard } from "./account-tokens.tsx";
+import { SettingsPage } from "./settings-page.tsx";
 import { StatusIcon } from "./settings-status.tsx";
 
 /** Backup codes below this count get a hint to generate new ones. */
@@ -70,7 +71,7 @@ export function AccountPage() {
   const remaining = security.data?.backupCodesRemaining ?? 0;
 
   return (
-    <Stack gap="lg" maw={640}>
+    <SettingsPage>
       <Title order={2}>{t("account.title")}</Title>
       {me.data && (
         <Text c="dimmed">
@@ -126,8 +127,7 @@ export function AccountPage() {
                       {t("account.twoFactor.regenerate")}
                     </Button>
                     <Button
-                      variant="light"
-                      color="danger"
+                      variant="subtle"
                       onClick={() => setView({ kind: "password", purpose: "disable" })}
                     >
                       {t("account.twoFactor.disable")}
@@ -184,7 +184,7 @@ export function AccountPage() {
           )}
         </Stack>
       </Paper>
-    </Stack>
+    </SettingsPage>
   );
 }
 
@@ -199,7 +199,7 @@ function DisplayName({ current }: { current: string }) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!empty) save.mutate();
+          if (!empty && name.trim() !== current) save.mutate();
         }}
       >
         <Stack gap="sm">
@@ -208,27 +208,24 @@ function DisplayName({ current }: { current: string }) {
             description={t("account.profile.intro")}
             aria-label={t("account.profile.title")}
             autoComplete="name"
+            pattern=".*\S.*"
+            error={save.error?.message}
             required
             maxLength={MAX_DISPLAY_NAME_LENGTH}
             value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
+            onChange={(e) => {
+              save.reset();
+              setName(e.currentTarget.value);
+            }}
           />
-          {save.isError && (
-            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
-              {save.error.message}
-            </Alert>
-          )}
+
           {save.isSuccess && (
             <Alert color="success" icon={<IconCheck size={16} />}>
               {t("account.profile.done")}
             </Alert>
           )}
           <Group>
-            <Button
-              type="submit"
-              loading={save.isPending}
-              disabled={empty || name.trim() === current}
-            >
+            <Button type="submit" loading={save.isPending}>
               {t("account.profile.submit")}
             </Button>
           </Group>
@@ -298,7 +295,7 @@ export function ChangePassword() {
             </Alert>
           )}
           <Group>
-            <Button type="submit" loading={change.isPending} disabled={mismatch}>
+            <Button type="submit" loading={change.isPending}>
               {t("account.password.submit")}
             </Button>
           </Group>
@@ -442,6 +439,7 @@ export function ScanStep({
             {t("account.twoFactor.codeHelp")}
           </Text>
           <PinInput
+            getInputProps={() => ({ required: true })}
             length={6}
             type="number"
             oneTimeCode
@@ -459,7 +457,7 @@ export function ScanStep({
           </Alert>
         )}
         <Group>
-          <Button type="submit" loading={confirm.isPending} disabled={code.length !== 6}>
+          <Button type="submit" loading={confirm.isPending}>
             {t("account.twoFactor.activate")}
           </Button>
           <Button variant="subtle" onClick={onCancel}>

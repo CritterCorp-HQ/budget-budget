@@ -199,6 +199,7 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
               </Alert>
               <PasswordInput
                 label={t("ynab.token")}
+                pattern=".*\S.*"
                 description={t("ynab.tokenHint")}
                 required
                 autoComplete="off"
@@ -209,11 +210,7 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
                 <Button variant="subtle" onClick={onClose}>
                   {t("ynab.cancel")}
                 </Button>
-                <Button
-                  type="submit"
-                  loading={listBudgets.isPending}
-                  disabled={token.trim() === ""}
-                >
+                <Button type="submit" loading={listBudgets.isPending}>
                   {t("ynab.next")}
                 </Button>
               </Group>
@@ -222,63 +219,68 @@ function YnabImportDialog({ onClose }: { onClose: () => void }) {
         )}
 
         {step === 1 && (
-          <Stack gap="md">
-            {budgets.length === 0 ? (
-              <Text c="dimmed">{t("ynab.noBudgets")}</Text>
-            ) : (
-              <Radio.Group
-                label={t("ynab.chooseBudget")}
-                value={ynabBudgetId}
-                onChange={(id) => {
-                  setYnabBudgetId(id);
-                  setName(budgets.find((b) => b.id === id)?.name ?? "");
-                }}
-              >
-                <Stack gap="xs" mt="xs">
-                  {budgets.map((b) => (
-                    <Radio
-                      key={b.id}
-                      value={b.id}
-                      label={`${b.name}${b.currency ? ` (${b.currency})` : ""}`}
-                      description={
-                        b.lastModifiedOn
-                          ? t("ynab.lastModified", { date: format.dateTime(b.lastModifiedOn) })
-                          : undefined
-                      }
-                    />
-                  ))}
-                </Stack>
-              </Radio.Group>
-            )}
-            {selected && (
-              <TextInput
-                label={t("ynab.newName")}
-                maxLength={100}
-                value={name}
-                onChange={(e) => setName(e.currentTarget.value)}
-              />
-            )}
-            {pending && (
-              <Group gap="xs">
-                <Loader size="xs" />
-                <Text size="sm" c="dimmed">
-                  {t("ynab.reading")}
-                </Text>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (ynabBudgetId && name.trim()) runImport.mutate(true);
+            }}
+          >
+            <Stack gap="md">
+              {budgets.length === 0 ? (
+                <Text c="dimmed">{t("ynab.noBudgets")}</Text>
+              ) : (
+                <Radio.Group
+                  label={t("ynab.chooseBudget")}
+                  value={ynabBudgetId}
+                  onChange={(id) => {
+                    setYnabBudgetId(id);
+                    setName(budgets.find((b) => b.id === id)?.name ?? "");
+                  }}
+                >
+                  <Stack gap="xs" mt="xs">
+                    {budgets.map((b) => (
+                      <Radio
+                        key={b.id}
+                        value={b.id}
+                        label={`${b.name}${b.currency ? ` (${b.currency})` : ""}`}
+                        description={
+                          b.lastModifiedOn
+                            ? t("ynab.lastModified", { date: format.dateTime(b.lastModifiedOn) })
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </Stack>
+                </Radio.Group>
+              )}
+              {selected && (
+                <TextInput
+                  label={t("ynab.newName")}
+                  required
+                  pattern=".*\S.*"
+                  maxLength={100}
+                  value={name}
+                  onChange={(e) => setName(e.currentTarget.value)}
+                />
+              )}
+              {pending && (
+                <Group gap="xs">
+                  <Loader size="xs" />
+                  <Text size="sm" c="dimmed">
+                    {t("ynab.reading")}
+                  </Text>
+                </Group>
+              )}
+              <Group justify="space-between">
+                <Button variant="subtle" disabled={pending} onClick={() => setStep(0)}>
+                  {t("ynab.back")}
+                </Button>
+                <Button loading={runImport.isPending} type="submit" disabled={!ynabBudgetId}>
+                  {t("ynab.check")}
+                </Button>
               </Group>
-            )}
-            <Group justify="space-between">
-              <Button variant="subtle" disabled={pending} onClick={() => setStep(0)}>
-                {t("ynab.back")}
-              </Button>
-              <Button
-                loading={runImport.isPending}
-                disabled={!ynabBudgetId || name.trim() === ""}
-                onClick={() => runImport.mutate(true)}
-              >
-                {t("ynab.check")}
-              </Button>
-            </Group>
-          </Stack>
+            </Stack>
+          </form>
         )}
 
         {step === 2 && preview && (

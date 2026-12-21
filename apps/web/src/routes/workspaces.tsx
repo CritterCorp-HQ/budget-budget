@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery, useSinglePerson } from "../session.ts";
 import styles from "./settings.module.css";
+import { SettingsPage } from "./settings-page.tsx";
 import { StatusIcon } from "./settings-status.tsx";
 import { WorkspaceNav } from "./workspace-nav.tsx";
 import { YnabImport } from "./ynab-import.tsx";
@@ -74,7 +75,7 @@ export function WorkspacesPage() {
   };
 
   return (
-    <Stack gap="lg" maw={640} mx="auto">
+    <SettingsPage>
       <Group justify="space-between">
         <Title order={2}>{t("workspaces.title")}</Title>
         <YnabImport />
@@ -113,6 +114,7 @@ export function WorkspacesPage() {
             <Group className={styles.fields} align="flex-end" grow preventGrowOverflow={false}>
               <TextInput
                 label={t("workspaces.name")}
+                pattern=".*\S.*"
                 placeholder={t("workspaces.namePlaceholder")}
                 required
                 maxLength={MAX_WORKSPACE_NAME_LENGTH}
@@ -147,7 +149,7 @@ export function WorkspacesPage() {
           </Stack>
         </form>
       </Card>
-    </Stack>
+    </SettingsPage>
   );
 }
 
@@ -217,23 +219,24 @@ export function WorkspaceSettingsPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (name?.trim()) rename.mutate(name.trim());
+                if (name?.trim() && name.trim() !== workspace.name) rename.mutate(name.trim());
               }}
             >
               <Group align="flex-end">
                 <TextInput
                   label={t("workspace.rename")}
+                  required
+                  pattern=".*\S.*"
+                  error={rename.error?.message}
                   maxLength={MAX_WORKSPACE_NAME_LENGTH}
                   value={name ?? workspace.name}
-                  onChange={(e) => setName(e.currentTarget.value)}
+                  onChange={(e) => {
+                    rename.reset();
+                    setName(e.currentTarget.value);
+                  }}
                   style={{ flex: 1 }}
                 />
-                <Button
-                  type="submit"
-                  variant="subtle"
-                  loading={rename.isPending}
-                  disabled={name === null}
-                >
+                <Button type="submit" loading={rename.isPending}>
                   {t("workspace.save")}
                 </Button>
               </Group>
@@ -258,7 +261,7 @@ export function WorkspaceSettingsPage() {
               </Alert>
             ) : (
               <Group>
-                <Button variant="subtle" color="danger" onClick={() => setConfirmDelete(true)}>
+                <Button variant="subtle" onClick={() => setConfirmDelete(true)}>
                   {t("workspace.delete")}
                 </Button>
               </Group>

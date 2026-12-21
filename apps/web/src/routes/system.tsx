@@ -7,7 +7,6 @@ import {
   Button,
   Card,
   Code,
-  Container,
   Group,
   Loader,
   SegmentedControl,
@@ -31,6 +30,7 @@ import Markdown from "react-markdown";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { HealthchecksAllowlistCard } from "./healthchecks-allowlist.tsx";
+import { SettingsPage } from "./settings-page.tsx";
 import { StatusIcon } from "./settings-status.tsx";
 import { fetchSystem, type SystemInfo, systemQueryKey } from "./system-query.ts";
 
@@ -88,53 +88,51 @@ export function SystemPage() {
   });
 
   return (
-    <Container size="sm" py="md">
-      <Stack gap="lg">
-        <Title order={2}>{t("system.title")}</Title>
+    <SettingsPage>
+      <Title order={2}>{t("system.title")}</Title>
 
-        <Card withBorder padding="lg">
-          <Group justify="space-between">
-            <div>
-              <Text size="sm" c="dimmed">
-                {t("system.runningVersion")}
-              </Text>
-              <Text fw={600} ff="monospace">
-                {system.data?.version ?? "…"}
-              </Text>
-            </div>
-            {updatingFrom && (
-              <Badge
-                color="info"
-                variant="light"
-                leftSection={<Loader size={10} color="var(--cc-ink)" />}
-              >
-                {system.isError ? t("system.restarting") : t("system.updating")}
-              </Badge>
-            )}
-          </Group>
-        </Card>
+      <Card withBorder padding="lg">
+        <Group justify="space-between">
+          <div>
+            <Text size="sm" c="dimmed">
+              {t("system.runningVersion")}
+            </Text>
+            <Text fw={600} ff="monospace">
+              {system.data?.version ?? "…"}
+            </Text>
+          </div>
+          {updatingFrom && (
+            <Badge
+              color="info"
+              variant="light"
+              leftSection={<Loader size={10} color="var(--cc-ink)" />}
+            >
+              {system.isError ? t("system.restarting") : t("system.updating")}
+            </Badge>
+          )}
+        </Group>
+      </Card>
 
-        {system.isError && !updatingFrom && (
-          <Alert color="danger" icon={<IconAlertTriangle />} title={t("system.unreachable")}>
-            {String(system.error)}
-          </Alert>
-        )}
+      {system.isError && !updatingFrom && (
+        <Alert color="danger" icon={<IconAlertTriangle />} title={t("system.unreachable")}>
+          {String(system.error)}
+        </Alert>
+      )}
 
-        {system.data && (
-          <UpdatesCard
-            info={system.data.updater}
-            checking={check.isPending}
-            updating={update.isPending || updatingFrom !== null}
-            switchingTo={channel.isPending ? channel.variables : null}
-            onCheck={() => check.mutate()}
-            onUpdate={() => update.mutate()}
-            onChannel={(value) => channel.mutate(value)}
-          />
-        )}
+      {system.data && (
+        <UpdatesCard
+          info={system.data.updater}
+          checking={check.isPending}
+          updating={update.isPending || updatingFrom !== null}
+          switchingTo={channel.isPending ? channel.variables : null}
+          onCheck={() => check.mutate()}
+          onUpdate={() => update.mutate()}
+          onChannel={(value) => channel.mutate(value)}
+        />
+      )}
 
-        <HealthchecksAllowlistCard />
-      </Stack>
-    </Container>
+      <HealthchecksAllowlistCard />
+    </SettingsPage>
   );
 }
 

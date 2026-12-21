@@ -614,7 +614,7 @@ function ConnectionDetails({
           {connection.status === "active" && (
             <SyncNowButton workspaceId={workspaceId} connectionId={connection.id} />
           )}
-          <Button variant="subtle" color="danger" onClick={confirm.open}>
+          <Button variant="subtle" onClick={confirm.open}>
             {t("bankConnections.remove")}
           </Button>
         </Group>
@@ -785,36 +785,41 @@ function MappingRow({
             searchable
           />
           {creating && (
-            <Stack gap="xs">
-              <TextInput
-                aria-label={t("bankConnections.newName")}
-                value={newName}
-                onChange={(e) => setNewName(e.currentTarget.value)}
-              />
-              <Select
-                aria-label={t("bankConnections.newType")}
-                data={ACCOUNT_TYPES.map((value) => ({
-                  value,
-                  label: t(`accounts.types.${value}`),
-                }))}
-                value={newType}
-                onChange={(v) => v && setNewType(v)}
-                allowDeselect={false}
-              />
-              <Group>
-                <Button
-                  size="xs"
-                  disabled={!newName.trim()}
-                  loading={save.isPending}
-                  onClick={() => save.mutate({ create: { name: newName.trim(), type: newType } })}
-                >
-                  {t("bankConnections.create")}
-                </Button>
-                <Button size="xs" variant="subtle" onClick={() => setCreating(false)}>
-                  {t("bankConnections.cancel")}
-                </Button>
-              </Group>
-            </Stack>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (newName.trim())
+                  save.mutate({ create: { name: newName.trim(), type: newType } });
+              }}
+            >
+              <Stack gap="xs">
+                <TextInput
+                  aria-label={t("bankConnections.newName")}
+                  required
+                  pattern=".*\S.*"
+                  value={newName}
+                  onChange={(e) => setNewName(e.currentTarget.value)}
+                />
+                <Select
+                  aria-label={t("bankConnections.newType")}
+                  data={ACCOUNT_TYPES.map((value) => ({
+                    value,
+                    label: t(`accounts.types.${value}`),
+                  }))}
+                  value={newType}
+                  onChange={(v) => v && setNewType(v)}
+                  allowDeselect={false}
+                />
+                <Group>
+                  <Button size="xs" type="submit" loading={save.isPending}>
+                    {t("bankConnections.create")}
+                  </Button>
+                  <Button size="xs" variant="subtle" onClick={() => setCreating(false)}>
+                    {t("bankConnections.cancel")}
+                  </Button>
+                </Group>
+              </Stack>
+            </form>
           )}
           {save.isError && (
             <Text size="xs">
@@ -934,9 +939,10 @@ function SettingsForm({ connection, editable }: { connection: BankConnection; ed
         <Group>
           <Button
             variant="subtle"
-            disabled={saved}
             loading={patch.isPending}
-            onClick={() => patch.mutate({ healthcheckUrl: url.trim() || null })}
+            onClick={() => {
+              if (!saved) patch.mutate({ healthcheckUrl: url.trim() || null });
+            }}
           >
             {t("bankConnections.save")}
           </Button>

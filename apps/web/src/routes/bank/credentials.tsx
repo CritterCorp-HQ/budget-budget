@@ -150,8 +150,7 @@ function ConfiguredCard({
             {t("bankCredentials.replace")}
           </Button>
           <Button
-            variant="light"
-            color="danger"
+            variant="subtle"
             onClick={() => {
               remove.reset();
               open();

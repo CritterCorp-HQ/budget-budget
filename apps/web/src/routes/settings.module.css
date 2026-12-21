@@ -12,3 +12,13 @@
     display: none;
   }
 }
+
+.rowDetails {
+  flex: 1 1 18rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rowAction {
+  flex-shrink: 0;
+}

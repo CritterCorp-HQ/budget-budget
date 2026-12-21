@@ -126,6 +126,8 @@ export function HealthchecksAllowlistCard() {
             <TextInput
               style={{ flex: 1 }}
               aria-label={t("system.healthchecks.entry")}
+              required
+              pattern=".*\S.*"
               placeholder="healthchecks.home.lan · 192.168.1.20 · 192.168.1.0/24"
               value={value}
               onChange={(e) => setValue(e.currentTarget.value)}
@@ -138,7 +140,7 @@ export function HealthchecksAllowlistCard() {
                   : undefined
               }
             />
-            <Button type="submit" variant="subtle" loading={add.isPending} disabled={!value.trim()}>
+            <Button type="submit" loading={add.isPending}>
               {t("system.healthchecks.add")}
             </Button>
           </Group>

@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   Checkbox,
-  Container,
   Group,
   List,
   Loader,
@@ -20,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
+import { SettingsPage } from "./settings-page.tsx";
 import { StatusIcon } from "./settings-status.tsx";
 
 const usersKey = ["admin", "users"] as const;
@@ -108,155 +108,150 @@ export function UsersPage() {
   const error = setDisabled.error ?? remove.error;
 
   return (
-    <Container size="lg" py="md">
-      <Stack gap="lg">
-        <Title order={2}>{t("users.title")}</Title>
-        <Text c="dimmed">{t("users.intro")}</Text>
+    <SettingsPage wide>
+      <Title order={2}>{t("users.title")}</Title>
+      <Text c="dimmed">{t("users.intro")}</Text>
 
-        {error && !dialog && (
-          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
-            {error.message}
-          </Alert>
-        )}
+      {error && !dialog && (
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+          {error.message}
+        </Alert>
+      )}
 
-        {users.isPending ? (
-          <Loader size="sm" />
-        ) : users.isError ? (
-          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
-            {t("users.loadFailed")}
-          </Alert>
-        ) : (
-          <Table.ScrollContainer minWidth={720}>
-            <Table verticalSpacing="xs">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t("users.name")}</Table.Th>
-                  <Table.Th>{t("users.twoFactor")}</Table.Th>
-                  <Table.Th>{t("users.created")}</Table.Th>
-                  <Table.Th>{t("users.lastActive")}</Table.Th>
-                  <Table.Th>{t("users.workspaces")}</Table.Th>
-                  <Table.Th>{t("users.status")}</Table.Th>
-                  <Table.Th />
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {users.data.map((user) => {
-                  const isOwner = user.instanceRole === "owner";
-                  const isMe = user.id === me.data?.user.id;
-                  return (
-                    <Table.Tr key={user.id}>
-                      <Table.Td>
-                        <Group gap="xs">
-                          <Text fw={600}>{user.name}</Text>
-                          {isMe && (
-                            <Text span c="dimmed" size="sm">
-                              ({t("users.you")})
-                            </Text>
-                          )}
-                          {isOwner && (
-                            <Badge variant="light" color="gray" size="sm">
-                              {t("users.instanceOwner")}
-                            </Badge>
-                          )}
-                        </Group>
-                        <Text size="sm" c="dimmed">
-                          {user.email}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Badge
-                          size="sm"
-                          leftSection={
-                            <StatusIcon status={user.twoFactorEnabled ? "success" : "gray"} />
-                          }
-                          color={user.twoFactorEnabled ? "success" : "gray"}
-                          variant="light"
-                        >
-                          {user.twoFactorEnabled ? t("users.twoFactorOn") : t("users.twoFactorOff")}
-                        </Badge>
-                      </Table.Td>
-                      <Table.Td>{date(user.createdAt)}</Table.Td>
-                      <Table.Td>
-                        {user.lastActiveAt ? dateTime(user.lastActiveAt) : t("users.never")}
-                      </Table.Td>
-                      <Table.Td>
-                        {user.workspaces.length === 0 ? (
-                          <Text size="sm" c="dimmed">
-                            {t("users.noWorkspaces")}
+      {users.isPending ? (
+        <Loader size="sm" />
+      ) : users.isError ? (
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+          {t("users.loadFailed")}
+        </Alert>
+      ) : (
+        <Table.ScrollContainer minWidth={720}>
+          <Table verticalSpacing="xs">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t("users.name")}</Table.Th>
+                <Table.Th>{t("users.twoFactor")}</Table.Th>
+                <Table.Th>{t("users.created")}</Table.Th>
+                <Table.Th>{t("users.lastActive")}</Table.Th>
+                <Table.Th>{t("users.workspaces")}</Table.Th>
+                <Table.Th>{t("users.status")}</Table.Th>
+                <Table.Th />
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {users.data.map((user) => {
+                const isOwner = user.instanceRole === "owner";
+                const isMe = user.id === me.data?.user.id;
+                return (
+                  <Table.Tr key={user.id}>
+                    <Table.Td>
+                      <Group gap="xs">
+                        <Text fw={600}>{user.name}</Text>
+                        {isMe && (
+                          <Text span c="dimmed" size="sm">
+                            ({t("users.you")})
                           </Text>
-                        ) : (
-                          <Stack gap={0}>
-                            {user.workspaces.map((b) => (
-                              <Text key={`${b.name}-${b.role}`} size="sm">
-                                {b.name}{" "}
-                                <Text span c="dimmed">
-                                  ({t(`roles.${b.role}`)})
-                                </Text>
-                              </Text>
-                            ))}
-                          </Stack>
                         )}
-                      </Table.Td>
-                      <Table.Td>
-                        <Badge
-                          size="sm"
-                          leftSection={
-                            <StatusIcon status={user.disabledAt ? "danger" : "success"} />
-                          }
-                          color={user.disabledAt ? "danger" : "success"}
-                          variant="light"
-                        >
-                          {user.disabledAt ? t("users.disabled") : t("users.active")}
-                        </Badge>
-                      </Table.Td>
-                      <Table.Td>
-                        {!isOwner && (
-                          <Group gap="xs" justify="flex-end" wrap="nowrap">
-                            {user.disabledAt ? (
-                              <Button
-                                size="xs"
-                                variant="subtle"
-                                loading={
-                                  setDisabled.isPending && setDisabled.variables?.id === user.id
-                                }
-                                onClick={() => setDisabled.mutate({ id: user.id, disabled: false })}
-                              >
-                                {t("users.enable")}
-                              </Button>
-                            ) : (
-                              <Button
-                                size="xs"
-                                variant="subtle"
-                                onClick={() => {
-                                  setDisabled.reset();
-                                  setDialog({ kind: "disable", user });
-                                }}
-                              >
-                                {t("users.disable")}
-                              </Button>
-                            )}
+                        {isOwner && (
+                          <Badge variant="light" color="gray" size="sm">
+                            {t("users.instanceOwner")}
+                          </Badge>
+                        )}
+                      </Group>
+                      <Text size="sm" c="dimmed">
+                        {user.email}
+                      </Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Badge
+                        size="sm"
+                        leftSection={
+                          <StatusIcon status={user.twoFactorEnabled ? "success" : "gray"} />
+                        }
+                        color={user.twoFactorEnabled ? "success" : "gray"}
+                        variant="light"
+                      >
+                        {user.twoFactorEnabled ? t("users.twoFactorOn") : t("users.twoFactorOff")}
+                      </Badge>
+                    </Table.Td>
+                    <Table.Td>{date(user.createdAt)}</Table.Td>
+                    <Table.Td>
+                      {user.lastActiveAt ? dateTime(user.lastActiveAt) : t("users.never")}
+                    </Table.Td>
+                    <Table.Td>
+                      {user.workspaces.length === 0 ? (
+                        <Text size="sm" c="dimmed">
+                          {t("users.noWorkspaces")}
+                        </Text>
+                      ) : (
+                        <Stack gap={0}>
+                          {user.workspaces.map((b) => (
+                            <Text key={`${b.name}-${b.role}`} size="sm">
+                              {b.name}{" "}
+                              <Text span c="dimmed">
+                                ({t(`roles.${b.role}`)})
+                              </Text>
+                            </Text>
+                          ))}
+                        </Stack>
+                      )}
+                    </Table.Td>
+                    <Table.Td>
+                      <Badge
+                        size="sm"
+                        leftSection={<StatusIcon status={user.disabledAt ? "danger" : "success"} />}
+                        color={user.disabledAt ? "danger" : "success"}
+                        variant="light"
+                      >
+                        {user.disabledAt ? t("users.disabled") : t("users.active")}
+                      </Badge>
+                    </Table.Td>
+                    <Table.Td>
+                      {!isOwner && (
+                        <Group gap="xs" justify="flex-end" wrap="nowrap">
+                          {user.disabledAt ? (
                             <Button
                               size="xs"
-                              variant="light"
-                              color="danger"
+                              variant="subtle"
+                              loading={
+                                setDisabled.isPending && setDisabled.variables?.id === user.id
+                              }
+                              onClick={() => setDisabled.mutate({ id: user.id, disabled: false })}
+                            >
+                              {t("users.enable")}
+                            </Button>
+                          ) : (
+                            <Button
+                              size="xs"
+                              variant="subtle"
                               onClick={() => {
-                                remove.reset();
-                                setDialog({ kind: "delete", user });
+                                setDisabled.reset();
+                                setDialog({ kind: "disable", user });
                               }}
                             >
-                              {t("users.delete")}
+                              {t("users.disable")}
                             </Button>
-                          </Group>
-                        )}
-                      </Table.Td>
-                    </Table.Tr>
-                  );
-                })}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
-        )}
-      </Stack>
+                          )}
+                          <Button
+                            size="xs"
+                            variant="subtle"
+                            onClick={() => {
+                              remove.reset();
+                              setDialog({ kind: "delete", user });
+                            }}
+                          >
+                            {t("users.delete")}
+                          </Button>
+                        </Group>
+                      )}
+                    </Table.Td>
+                  </Table.Tr>
+                );
+              })}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
 
       {dialog?.kind === "disable" && (
         <Modal
@@ -294,7 +289,7 @@ export function UsersPage() {
           }
         />
       )}
-    </Container>
+    </SettingsPage>
   );
 }
 

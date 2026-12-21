@@ -365,6 +365,7 @@ export const en: Translation = {
       failed: "That didn't work. Please try again.",
     },
     apiTokens: {
+      chooseBudget: "Select at least one budget.",
       title: "API tokens",
       intro:
         "A token lets scripts and AI assistants (MCP) reach your budgets without signing in with a password. A token only works for the budgets you choose and never grants more than you may do yourself.",

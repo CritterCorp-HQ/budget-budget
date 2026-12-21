@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { describeUserAgent } from "../user-agent.ts";
+import styles from "./settings.module.css";
 import { StatusIcon } from "./settings-status.tsx";
 
 const sessionsKey = ["account-sessions"] as const;
@@ -66,8 +67,8 @@ export function SessionsCard() {
               const device = describeUserAgent(session.userAgent);
               return (
                 <Paper key={session.id} withBorder p="sm" radius="sm">
-                  <Group justify="space-between" wrap="nowrap" align="flex-start">
-                    <Stack gap={2}>
+                  <Group justify="space-between" align="flex-start">
+                    <Stack className={styles.rowDetails} gap={2}>
                       <Group gap="xs">
                         <Text fw={600}>
                           {device
@@ -103,8 +104,8 @@ export function SessionsCard() {
                     </Stack>
                     {!session.current && (
                       <Button
-                        variant="light"
-                        color="danger"
+                        className={styles.rowAction}
+                        variant="subtle"
                         size="xs"
                         loading={revoke.isPending && revoke.variables === session.id}
                         onClick={() => revoke.mutate(session.id)}
