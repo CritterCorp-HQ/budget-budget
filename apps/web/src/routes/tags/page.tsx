@@ -126,6 +126,7 @@ function TagColorInput(props: {
   onChangeEnd?: (value: string) => void;
   onBlur?: () => void;
   label?: string | undefined;
+  error?: string | null;
   "aria-label"?: string | undefined;
 }) {
   return (
@@ -272,13 +273,14 @@ function NewTagDialog({ workspaceId, onClose }: { workspaceId: string; onClose: 
   const [name, setName] = useState("");
   const [color, setColor] = useState(() => randomTagColor());
   const [error, setError] = useState<string | null>(null);
-  const valid = name.trim() !== "" && normalizeTagColor(color) !== null;
+  const [colorError, setColorError] = useState<string | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const hex = normalizeTagColor(color);
-    if (!valid || !hex) return;
-    setError(null);
+    setError(name.trim() ? null : t("tags.nameRequired"));
+    setColorError(hex ? null : t("tags.colorInvalid"));
+    if (!name.trim() || !hex) return;
     try {
       await create.mutateAsync({ name: name.trim(), color: hex });
       onClose();
@@ -301,14 +303,25 @@ function NewTagDialog({ workspaceId, onClose }: { workspaceId: string; onClose: 
             maxLength={TAG_NAME_MAX_LENGTH}
             value={name}
             error={error}
-            onChange={(e) => setName(e.currentTarget.value)}
+            onChange={(e) => {
+              setName(e.currentTarget.value);
+              setError(null);
+            }}
           />
-          <TagColorInput label={t("tags.color")} value={color} onChange={setColor} />
+          <TagColorInput
+            label={t("tags.color")}
+            error={colorError}
+            value={color}
+            onChange={(value) => {
+              setColor(value);
+              setColorError(null);
+            }}
+          />
           <Group justify="flex-end">
             <Button variant="subtle" onClick={onClose}>
               {t("tags.cancel")}
             </Button>
-            <Button type="submit" disabled={!valid} loading={create.isPending}>
+            <Button type="submit" loading={create.isPending}>
               {t("tags.add")}
             </Button>
           </Group>
