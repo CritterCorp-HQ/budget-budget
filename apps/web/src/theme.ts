@@ -27,7 +27,9 @@ export const theme = mergeThemeOverrides(brand, {
   // The brand fills status colours in every variant; subtle and transparent controls (a trash
   // icon with color="danger") stay quiet ink and only show the gray hover.
   variantColorResolver: (input) =>
-    roles.has(input.color) && (input.variant === "subtle" || input.variant === "transparent")
+    input.color &&
+    roles.has(input.color) &&
+    (input.variant === "subtle" || input.variant === "transparent")
       ? {
           background: "transparent",
           hover: "var(--mantine-color-gray-1)",
