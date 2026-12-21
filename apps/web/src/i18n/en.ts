@@ -817,6 +817,7 @@ export const en: Translation = {
     createOwn: "Create my own",
     readOnly: "You can only view this budget.",
     move: {
+      choose: "Choose a category or Ready to Assign.",
       title: "Move money",
       away: "Away from here",
       here: "To here",
@@ -908,6 +909,7 @@ export const en: Translation = {
     title: "Link “{{name}}” to a loan",
     body: "A linked category is a debt category: every transaction in it is a transfer to the chosen account, and every transfer to the account is in this category. Existing transactions of the category are converted into transfers to the account (a matching opposite booking in the loan account is linked, otherwise one is created).",
     account: "Loan account",
+    chooseDifferent: "Choose a different account.",
     accountPlaceholder: "Choose an account",
     noAccounts:
       "There is no free account that is kept off the budget. Create a loan account first (add account, turn off “Keep on budget”).",

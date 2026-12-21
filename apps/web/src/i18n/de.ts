@@ -822,6 +822,7 @@ export const de = {
     createOwn: "Selbst anlegen",
     readOnly: "Du kannst dieses Budget nur ansehen.",
     move: {
+      choose: "Bitte wähle eine Kategorie oder „Zu verteilen“.",
       title: "Geld verschieben",
       away: "Von hier weg",
       here: "Hierhin",
@@ -913,6 +914,7 @@ export const de = {
     title: "„{{name}}“ mit einem Kredit verknüpfen",
     body: "Verknüpfte Kategorien sind Schuldenkategorien: Jede Buchung in der Kategorie ist eine Überweisung auf das gewählte Konto, und jede Überweisung auf das Konto steht in dieser Kategorie. Vorhandene Buchungen der Kategorie werden zu Überweisungen auf das Konto umgewandelt (eine passende Gegenbuchung im Kreditkonto wird verknüpft, sonst angelegt).",
     account: "Kreditkonto",
+    chooseDifferent: "Bitte wähle ein anderes Konto.",
     accountPlaceholder: "Konto wählen",
     noAccounts:
       "Es gibt kein freies Konto, das nicht im Budget geführt wird. Lege zuerst ein Kreditkonto an (Konto hinzufügen, „Im Budget führen“ ausschalten).",

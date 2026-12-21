@@ -3,6 +3,7 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FieldError } from "../amount-input.tsx";
 import { notify } from "../notify.tsx";
 import { accountsQuery } from "../routes/accounts/queries.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
@@ -58,6 +59,7 @@ function DebtForm({
   const accounts = useQuery(accountsQuery(workspaceId));
   const [accountId, setAccountId] = useState<string | null>(category.debtAccountId);
   const [error, setError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Tracking accounts that are open and not used by another debt category.
@@ -94,7 +96,8 @@ function DebtForm({
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (accountId) void save(accountId);
+    if (!accountId || accountId === category.debtAccountId) return setInvalid(true);
+    void save(accountId);
   };
 
   return (
@@ -112,7 +115,19 @@ function DebtForm({
             data-autofocus
             data={options}
             value={accountId}
-            onChange={setAccountId}
+            onChange={(v) => {
+              setInvalid(false);
+              setAccountId(v);
+            }}
+            error={
+              invalid && (
+                <FieldError
+                  message={t(
+                    category.debtAccountId ? "debt.chooseDifferent" : "debt.accountPlaceholder",
+                  )}
+                />
+              )
+            }
             allowDeselect={false}
             disabled={accounts.isPending}
           />
@@ -124,12 +139,7 @@ function DebtForm({
         )}
         <Group justify="space-between" gap="xs">
           {category.debtAccountId ? (
-            <Button
-              variant="subtle"
-              color="danger"
-              loading={saving}
-              onClick={() => void save(null)}
-            >
+            <Button color="danger" loading={saving} onClick={() => void save(null)}>
               {t("debt.unlink")}
             </Button>
           ) : (
@@ -142,7 +152,7 @@ function DebtForm({
             <Button
               type="submit"
               loading={saving}
-              disabled={!accountId || accountId === category.debtAccountId}
+              disabled={accounts.isPending || options.length === 0}
             >
               {t("debt.link")}
             </Button>

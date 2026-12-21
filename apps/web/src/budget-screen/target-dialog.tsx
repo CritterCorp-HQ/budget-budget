@@ -3,7 +3,7 @@ import { Alert, Button, Group, Modal, NumberInput, Select, Stack, TextInput } fr
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AmountInput } from "../amount-input.tsx";
+import { AmountInput, FieldError } from "../amount-input.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { currentMonth, plainAmount } from "./data.ts";
 import type { TargetInput, TargetView } from "./targets.ts";
@@ -93,38 +93,43 @@ function TargetForm({
   const [periodStart, setPeriodStart] = useState(
     target?.type === "refill" && target.unit !== "weeks" ? target.due.slice(0, 7) : currentMonth(),
   );
-  const [error, setError] = useState<string | null>(null);
+  type Issue =
+    | "budgetScreen.invalidAmount"
+    | "targets.invalidDate"
+    | "targets.invalidCount"
+    | "budgetScreen.actionFailed";
+  const [error, setError] = useState<Issue | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const build = (): TargetInput | string => {
+  const build = (): TargetInput | Issue => {
     let minor: number;
     try {
       minor = format.parseMoney(amount, currency);
     } catch {
-      return t("budgetScreen.invalidAmount");
+      return "budgetScreen.invalidAmount";
     }
-    if (minor <= 0) return t("budgetScreen.invalidAmount");
+    if (minor <= 0) return "budgetScreen.invalidAmount";
     const n = typeof count === "number" ? count : Number(count);
     const needsCount = type === "set_aside" || type === "refill";
-    if (needsCount && !(Number.isInteger(n) && n >= 1)) return t("targets.invalidCount");
+    if (needsCount && !(Number.isInteger(n) && n >= 1)) return "targets.invalidCount";
     switch (type) {
       case "balance":
         return { type, amount: minor };
       case "balance_by_date":
-        return isMonthKey(month) ? { type, amount: minor, month } : t("targets.invalidDate");
+        return isMonthKey(month) ? { type, amount: minor, month } : "targets.invalidDate";
       case "set_aside":
         return /^\d{4}-\d{2}-\d{2}$/.test(due)
           ? { type, amount: minor, unit, count: n, due }
-          : t("targets.invalidDate");
+          : "targets.invalidDate";
       case "refill":
         if (unit === "weeks") {
           return /^\d{4}-\d{2}-\d{2}$/.test(due)
             ? { type, amount: minor, unit: "weeks", count: n, due }
-            : t("targets.invalidDate");
+            : "targets.invalidDate";
         }
         return isMonthKey(periodStart)
           ? { type, amount: minor, unit, count: n, due: `${periodStart}-01` }
-          : t("targets.invalidDate");
+          : "targets.invalidDate";
     }
   };
 
@@ -133,7 +138,7 @@ function TargetForm({
     const ok = await action();
     setBusy(false);
     if (ok) onClose();
-    else setError(t("budgetScreen.actionFailed"));
+    else setError("budgetScreen.actionFailed");
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -151,6 +156,7 @@ function TargetForm({
         max={520}
         allowDecimal={false}
         allowNegative={false}
+        error={error === "targets.invalidCount" && <FieldError message={t(error)} />}
         value={count}
         onChange={setCount}
         w={90}
@@ -175,12 +181,16 @@ function TargetForm({
           allowDeselect={false}
           data={TYPES.map((v) => ({ value: v, label: t(`targets.types.${v}`) }))}
           value={type}
-          onChange={(v) => v && setType(v as Type)}
+          onChange={(v) => {
+            setError(null);
+            if (v) setType(v as Type);
+          }}
         />
         <AmountInput
           autoFocus
           currency={currency}
           label={t("targets.amount")}
+          error={error === "budgetScreen.invalidAmount" ? t(error) : undefined}
           value={amount}
           onFocus={(e) => e.currentTarget.select()}
           onValueChange={setAmount}
@@ -189,6 +199,7 @@ function TargetForm({
           <TextInput
             type="month"
             label={t("targets.byMonth")}
+            error={error === "targets.invalidDate" && <FieldError message={t(error)} />}
             value={month}
             onChange={(e) => setMonth(e.currentTarget.value as typeof month)}
           />
@@ -199,6 +210,7 @@ function TargetForm({
             <TextInput
               type="date"
               label={t("targets.nextDue")}
+              error={error === "targets.invalidDate" && <FieldError message={t(error)} />}
               value={due}
               onChange={(e) => setDue(e.currentTarget.value)}
             />
@@ -211,6 +223,7 @@ function TargetForm({
               <TextInput
                 type="date"
                 label={t("targets.refillDate")}
+                error={error === "targets.invalidDate" && <FieldError message={t(error)} />}
                 value={due}
                 onChange={(e) => setDue(e.currentTarget.value)}
               />
@@ -218,21 +231,21 @@ function TargetForm({
               <TextInput
                 type="month"
                 label={t("targets.periodStart")}
+                error={error === "targets.invalidDate" && <FieldError message={t(error)} />}
                 value={periodStart}
                 onChange={(e) => setPeriodStart(e.currentTarget.value)}
               />
             )}
           </>
         )}
-        {error && (
+        {error === "budgetScreen.actionFailed" && (
           <Alert icon={<IconAlertTriangle size={16} />} color="danger">
-            {error}
+            {t(error)}
           </Alert>
         )}
         <Group justify="space-between">
           {target ? (
             <Button
-              variant="subtle"
               color="danger"
               disabled={busy}
               onClick={() => void run(() => onRemove(categoryId))}

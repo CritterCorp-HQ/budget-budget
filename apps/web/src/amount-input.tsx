@@ -22,7 +22,7 @@ export function settleAmountText(
   }
 }
 
-export function AmountError({ message }: { message: string }) {
+export function FieldError({ message }: { message: string }) {
   return (
     <span className={css.error}>
       <IconAlertTriangle size={15} aria-hidden />
@@ -55,7 +55,7 @@ export function AmountInput({
       inputMode="decimal"
       autoComplete="off"
       {...props}
-      error={typeof error === "string" && error ? <AmountError message={error} /> : error}
+      error={typeof error === "string" && error ? <FieldError message={error} /> : error}
       value={value}
       onChange={(event) => onValueChange(event.currentTarget.value)}
       onBlur={(event) => {

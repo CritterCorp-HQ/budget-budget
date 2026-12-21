@@ -13,7 +13,7 @@ import {
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AmountInput } from "../amount-input.tsx";
+import { AmountInput, FieldError } from "../amount-input.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { type CategoryList, plainAmount, READY_TO_ASSIGN } from "./data.ts";
 
@@ -156,10 +156,12 @@ export function MoveForm({
     available === 0 ? "" : plainAmount(Math.abs(available), currency, format.locale),
   );
   const [other, setOther] = useState<string | null>(available < 0 ? READY_TO_ASSIGN : null);
+  const [missing, setMissing] = useState(false);
   const [invalid, setInvalid] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    setMissing(!other);
     let minor: number;
     try {
       minor = format.parseMoney(amount, currency);
@@ -223,13 +225,17 @@ export function MoveForm({
           label={direction === "away" ? t("budgetScreen.move.to") : t("budgetScreen.move.from")}
           data={categoryOptions(list, t("budgetScreen.move.readyToAssign"), categoryId)}
           value={other}
-          onChange={setOther}
+          onChange={(v) => {
+            setMissing(false);
+            setOther(v);
+          }}
+          error={missing && <FieldError message={t("budgetScreen.move.choose")} />}
         />
         <Group justify="flex-end" gap="xs">
           <Button size="xs" variant="subtle" onClick={onClose}>
             {t("budgetScreen.move.cancel")}
           </Button>
-          <Button size="xs" type="submit" loading={busy} disabled={!other}>
+          <Button size="xs" type="submit" loading={busy}>
             {t("budgetScreen.move.submit")}
           </Button>
         </Group>
