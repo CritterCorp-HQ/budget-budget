@@ -1,6 +1,6 @@
 .range {
   display: grid;
-  grid-template-columns: 190px repeat(2, 175px);
+  grid-template-columns: 245px repeat(2, 175px);
   max-width: 100%;
 }
 @media (max-width: 40em) {
@@ -12,11 +12,31 @@
     grid-column: 1 / -1;
   }
   .tabs {
-    display: grid;
-    grid-template-columns: auto auto;
+    flex-wrap: nowrap;
+    overflow-x: auto;
   }
   .tabs button {
-    padding-inline: 6px;
+    padding-inline: 5px;
     font-size: var(--mantine-font-size-xs);
+  }
+}
+
+.spending tr > :first-child {
+  white-space: nowrap;
+  max-width: 17rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 48em) {
+  .spending tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    max-width: 48vw;
+    background: var(--mantine-color-body);
+    box-shadow: 1px 0 var(--mantine-color-gray-4);
+  }
+  .spending tr[style] > :first-child {
+    background: inherit;
   }
 }

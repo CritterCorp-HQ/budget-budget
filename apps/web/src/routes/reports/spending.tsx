@@ -28,6 +28,7 @@ import { useWorkspaceId } from "../workspaces.tsx";
 import { colorAt, NONE_COLOR, useChartFormat } from "./chart-format.ts";
 import { type SpendingReport, spendingQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
+import styles from "./reports.module.css";
 
 const PRESETS = [
   "default",
@@ -311,7 +312,7 @@ export function SpendingTab() {
           </SimpleGrid>
 
           <Table.ScrollContainer minWidth={560}>
-            <Table verticalSpacing={6} highlightOnHover>
+            <Table className={styles.spending} verticalSpacing={6} highlightOnHover>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t("reports.category")}</Table.Th>
@@ -328,14 +329,18 @@ export function SpendingTab() {
               <Table.Tbody>
                 {groups.flatMap((group) => [
                   <Table.Tr key={group.key} fw={600} bg="var(--mantine-color-gray-1)">
-                    <Table.Td fw={600}>{group.name}</Table.Td>
+                    <Table.Td title={group.name} fw={600}>
+                      {group.name}
+                    </Table.Td>
                     <Cells row={group} months={report.months} currency={currency} bold />
                   </Table.Tr>,
                   ...(group.key === "none"
                     ? []
                     : group.categories.map((category) => (
                         <Table.Tr key={category.key}>
-                          <Table.Td pl="lg">{category.name}</Table.Td>
+                          <Table.Td pl="lg" title={category.name}>
+                            {category.name}
+                          </Table.Td>
                           <Cells row={category} months={report.months} currency={currency} />
                         </Table.Tr>
                       ))),

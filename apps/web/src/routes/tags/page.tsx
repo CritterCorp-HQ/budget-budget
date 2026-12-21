@@ -11,8 +11,11 @@ import {
   Anchor,
   Button,
   ColorInput,
+  ColorPicker,
+  ColorSwatch,
   Group,
   Modal,
+  Popover,
   Skeleton,
   Stack,
   Text,
@@ -23,7 +26,7 @@ import {
 import { IconAlertTriangle, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type Tag, tagsQuery } from "../accounts/queries.ts";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
@@ -119,19 +122,15 @@ export function TagsPage() {
   );
 }
 
-/** The colour picker shared by the list and the dialog: the 12 theme colours as swatches, free hex. */
+/** New tag colour: the 12 theme colours as swatches, free hex. */
 function TagColorInput(props: {
   value: string;
   onChange: (value: string) => void;
-  onChangeEnd?: (value: string) => void;
-  onBlur?: () => void;
-  label?: string | undefined;
+  label: string;
   error?: string | null;
-  "aria-label"?: string | undefined;
 }) {
   return (
     <ColorInput
-      variant={props.label ? "default" : "quiet"}
       format="hex"
       withEyeDropper={false}
       swatches={[...TAG_COLORS]}
@@ -159,9 +158,6 @@ function TagRow({
   const [name, setName] = useState(tag.name);
   const [color, setColor] = useState(tag.color);
   const [error, setError] = useState<string | null>(null);
-  // The colour last sent, so that picking a swatch and then leaving the field saves only once.
-  const sentColor = useRef(tag.color);
-
   const save = (changes: { name?: string; color?: string }, revert: () => void) => {
     setError(null);
     update.mutate(
@@ -190,10 +186,8 @@ function TagRow({
   const saveColor = (value: string) => {
     const next = normalizeTagColor(value);
     if (!next) return setColor(tag.color);
-    if (next === sentColor.current) return;
-    sentColor.current = next;
+    if (next === tag.color) return;
     save({ color: next }, () => {
-      sentColor.current = tag.color;
       setColor(tag.color);
     });
   };
@@ -226,13 +220,23 @@ function TagRow({
   return (
     <Stack gap={2}>
       <Group className={styles.row} gap="xs" align="flex-start">
-        <TagColorInput
-          aria-label={t("tags.color")}
-          value={color}
-          onChange={setColor}
-          onChangeEnd={saveColor}
-          onBlur={() => saveColor(color)}
-        />
+        <Popover position="bottom-start" trapFocus returnFocus>
+          <Popover.Target>
+            <ActionIcon variant="subtle" size={36} aria-label={`${t("tags.color")}: ${tag.name}`}>
+              <ColorSwatch color={color} size={20} />
+            </ActionIcon>
+          </Popover.Target>
+          <Popover.Dropdown>
+            <ColorPicker
+              format="hex"
+              value={color}
+              onChange={setColor}
+              onChangeEnd={saveColor}
+              swatches={[...TAG_COLORS]}
+              swatchesPerRow={6}
+            />
+          </Popover.Dropdown>
+        </Popover>
         <TextInput
           variant="quiet"
           aria-label={t("tags.name")}
