@@ -289,8 +289,11 @@ async function syncAccount(
     .where(and(eq(transactions.accountId, account.id), isNotNull(transactions.importId)));
   const overlapStart = last ? addDays(last, -OVERLAP_DAYS) : null;
   const starts = [overlapStart, bankAccount.importFrom].filter((d) => d !== null);
-  // ISO dates sort as strings: the later start wins.
-  const dateFrom = starts.sort().at(-1);
+  // ISO dates sort as strings: the later start wins. The bank refuses a start in the future
+  // (422 DATE_FROM_IN_FUTURE), which a future import start or a far-dated entry would cause.
+  const latest = starts.sort().at(-1);
+  const now = today();
+  const dateFrom = latest !== undefined && latest > now ? now : latest;
 
   const feed: Transaction[] = [];
   for await (const tx of client.getTransactions(bankAccount.remoteUid, { dateFrom, psu })) {
