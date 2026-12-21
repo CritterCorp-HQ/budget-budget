@@ -1,0 +1,6 @@
+.row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  border-bottom: 1px solid var(--mantine-color-gray-4);
+  padding-bottom: 4px;
+}

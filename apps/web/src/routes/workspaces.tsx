@@ -19,6 +19,9 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery, useSinglePerson } from "../session.ts";
+import { StatusIcon } from "../status-icon.tsx";
+import styles from "./settings.module.css";
+import { SettingsPage } from "./settings-page.tsx";
 import { WorkspaceNav } from "./workspace-nav.tsx";
 import { YnabImport } from "./ynab-import.tsx";
 
@@ -72,24 +75,28 @@ export function WorkspacesPage() {
   };
 
   return (
-    <Stack gap="lg" maw={640} mx="auto">
+    <SettingsPage>
       <Group justify="space-between">
         <Title order={2}>{t("workspaces.title")}</Title>
         <YnabImport />
       </Group>
-      {me.isError && <Alert color="red">{t("workspaces.loadFailed")}</Alert>}
+      {me.isError && (
+        <Alert icon={<StatusIcon size={18} status="danger" />} color="danger">
+          {t("workspaces.loadFailed")}
+        </Alert>
+      )}
       {me.data?.workspaces.length === 0 && <Text c="dimmed">{t("workspaces.empty")}</Text>}
       {me.data?.workspaces.map((workspace) => (
         <Card key={workspace.id} withBorder padding="md">
           <Group justify="space-between">
             <div>
               <Text fw={600}>{workspace.name}</Text>
-              <Badge variant="light" color="gray">
+              <Badge size="sm" variant="light" color="gray">
                 {t(`roles.${workspace.role}`)}
               </Badge>
             </div>
             <Button
-              variant="default"
+              variant="subtle"
               onClick={() =>
                 navigate({ to: "/workspaces/$workspaceId", params: { workspaceId: workspace.id } })
               }
@@ -104,9 +111,10 @@ export function WorkspacesPage() {
         <form onSubmit={submit}>
           <Stack gap="sm">
             <Title order={4}>{t("workspaces.createTitle")}</Title>
-            <Group align="flex-end" grow>
+            <Group className={styles.fields} align="flex-end" grow preventGrowOverflow={false}>
               <TextInput
                 label={t("workspaces.name")}
+                pattern=".*\S.*"
                 placeholder={t("workspaces.namePlaceholder")}
                 required
                 maxLength={MAX_WORKSPACE_NAME_LENGTH}
@@ -129,7 +137,7 @@ export function WorkspacesPage() {
               </datalist>
             </Group>
             {create.isError && (
-              <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
                 {create.error.message}
               </Alert>
             )}
@@ -141,7 +149,7 @@ export function WorkspacesPage() {
           </Stack>
         </form>
       </Card>
-    </Stack>
+    </SettingsPage>
   );
 }
 
@@ -211,36 +219,41 @@ export function WorkspaceSettingsPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (name?.trim()) rename.mutate(name.trim());
+                if (name?.trim() && name.trim() !== workspace.name) rename.mutate(name.trim());
               }}
             >
               <Group align="flex-end">
                 <TextInput
                   label={t("workspace.rename")}
+                  required
+                  pattern=".*\S.*"
+                  error={rename.error?.message}
                   maxLength={MAX_WORKSPACE_NAME_LENGTH}
                   value={name ?? workspace.name}
-                  onChange={(e) => setName(e.currentTarget.value)}
+                  onChange={(e) => {
+                    rename.reset();
+                    setName(e.currentTarget.value);
+                  }}
                   style={{ flex: 1 }}
                 />
-                <Button
-                  type="submit"
-                  variant="default"
-                  loading={rename.isPending}
-                  disabled={name === null}
-                >
+                <Button type="submit" loading={rename.isPending}>
                   {t("workspace.save")}
                 </Button>
               </Group>
             </form>
             {singlePerson ? null : confirmDelete ? (
-              <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
                 <Stack gap="sm">
                   <Text size="sm">{t("workspace.deleteConfirm", { name: workspace.name })}</Text>
                   <Group>
-                    <Button color="red" loading={remove.isPending} onClick={() => remove.mutate()}>
+                    <Button
+                      color="danger"
+                      loading={remove.isPending}
+                      onClick={() => remove.mutate()}
+                    >
                       {t("workspace.deleteReally")}
                     </Button>
-                    <Button variant="default" onClick={() => setConfirmDelete(false)}>
+                    <Button variant="subtle" onClick={() => setConfirmDelete(false)}>
                       {t("workspace.cancel")}
                     </Button>
                   </Group>
@@ -248,7 +261,7 @@ export function WorkspaceSettingsPage() {
               </Alert>
             ) : (
               <Group>
-                <Button variant="subtle" color="red" onClick={() => setConfirmDelete(true)}>
+                <Button variant="subtle" onClick={() => setConfirmDelete(true)}>
                   {t("workspace.delete")}
                 </Button>
               </Group>

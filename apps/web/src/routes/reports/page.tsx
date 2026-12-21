@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IncomeExpenseTab } from "./income-expense.tsx";
 import { NetWorthTab } from "./net-worth.tsx";
+import styles from "./reports.module.css";
 import { RunwayTab } from "./runway.tsx";
 import { SpendingTab } from "./spending.tsx";
 
@@ -11,7 +12,7 @@ export function ReportsPage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<string | null>("spending");
   return (
-    <Stack gap="md" maw={1200}>
+    <Stack gap="sm" maw={1200}>
       <Stack gap={4}>
         <Title order={3}>{t("reports.title")}</Title>
         <Text size="sm" c="dimmed">
@@ -19,7 +20,7 @@ export function ReportsPage() {
         </Text>
       </Stack>
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
-        <Tabs.List style={{ overflowX: "auto", flexWrap: "nowrap" }}>
+        <Tabs.List className={styles.tabs}>
           <Tabs.Tab value="spending">{t("reports.tabs.spending")}</Tabs.Tab>
           <Tabs.Tab value="incomeExpense">{t("reports.tabs.incomeExpense")}</Tabs.Tab>
           <Tabs.Tab value="netWorth">{t("reports.tabs.netWorth")}</Tabs.Tab>

@@ -1,10 +1,10 @@
 /** Write actions for category targets (docs/domain/budgeting.md#targets). */
 import type { MonthKey } from "@budget-budget/core";
-import { notifications } from "@mantine/notifications";
 import { useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType } from "hono/client";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { notify } from "../notify.tsx";
 import { type MonthData, monthKey, monthsKey } from "./data.ts";
 
 const budgetApi = api.workspaces[":workspaceId"];
@@ -19,7 +19,7 @@ export function useTargetActions(workspaceId: string, month: MonthKey) {
   const queryClient = useQueryClient();
   const reloadMonths = () => queryClient.invalidateQueries({ queryKey: monthsKey(workspaceId) });
   const failed = () => {
-    notifications.show({ color: "red", message: t("budgetScreen.actionFailed") });
+    notify({ color: "danger", message: t("budgetScreen.actionFailed") });
     void reloadMonths();
   };
 

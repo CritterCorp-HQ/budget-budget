@@ -1,0 +1,7 @@
+.row {
+  padding-block: 6px;
+  border-bottom: 1px solid var(--mantine-color-gray-4);
+}
+.row:hover {
+  background: var(--mantine-color-gray-1);
+}

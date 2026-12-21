@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { StatusIcon } from "../status-icon.tsx";
 import { describeUserAgent } from "../user-agent.ts";
+import styles from "./settings.module.css";
 
 const sessionsKey = ["account-sessions"] as const;
 
@@ -56,7 +58,7 @@ export function SessionsCard() {
         {sessions.isPending ? (
           <Loader size="sm" />
         ) : sessions.isError ? (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {t("account.sessions.failed")}
           </Alert>
         ) : (
@@ -65,8 +67,8 @@ export function SessionsCard() {
               const device = describeUserAgent(session.userAgent);
               return (
                 <Paper key={session.id} withBorder p="sm" radius="sm">
-                  <Group justify="space-between" wrap="nowrap" align="flex-start">
-                    <Stack gap={2}>
+                  <Group justify="space-between" align="flex-start">
+                    <Stack className={styles.rowDetails} gap={2}>
                       <Group gap="xs">
                         <Text fw={600}>
                           {device
@@ -77,7 +79,13 @@ export function SessionsCard() {
                             : t("account.sessions.unknownDevice")}
                         </Text>
                         {session.current && (
-                          <Badge color="teal" variant="light">
+                          <Badge
+                            className={styles.badge}
+                            size="sm"
+                            leftSection={<StatusIcon status="success" />}
+                            color="success"
+                            variant="light"
+                          >
                             {t("account.sessions.thisDevice")}
                           </Badge>
                         )}
@@ -97,8 +105,8 @@ export function SessionsCard() {
                     </Stack>
                     {!session.current && (
                       <Button
-                        variant="light"
-                        color="red"
+                        className={styles.rowAction}
+                        variant="subtle"
                         size="xs"
                         loading={revoke.isPending && revoke.variables === session.id}
                         onClick={() => revoke.mutate(session.id)}
@@ -114,12 +122,12 @@ export function SessionsCard() {
         )}
 
         {error && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {error.message}
           </Alert>
         )}
         {revokeOthers.isSuccess && (
-          <Alert color="teal" icon={<IconCheck size={16} />}>
+          <Alert color="success" icon={<IconCheck size={16} />}>
             {t("account.sessions.revoked", { count: revokeOthers.data })}
           </Alert>
         )}
@@ -127,7 +135,7 @@ export function SessionsCard() {
           <Group>
             {others > 0 ? (
               <Button
-                variant="default"
+                variant="subtle"
                 loading={revokeOthers.isPending}
                 onClick={() => revokeOthers.mutate()}
               >

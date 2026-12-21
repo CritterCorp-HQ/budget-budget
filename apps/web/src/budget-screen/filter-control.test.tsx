@@ -3,12 +3,17 @@ import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { providerProps } from "../theme.ts";
 import { FilterControl } from "./filter-control.tsx";
 
 afterEach(cleanup);
 
 const wrap = (node: React.ReactNode) =>
-  render(<MantineProvider env="test">{node}</MantineProvider>);
+  render(
+    <MantineProvider {...providerProps} env="test">
+      {node}
+    </MantineProvider>,
+  );
 
 describe("FilterControl", () => {
   it("offers every filter and reports the chosen one", async () => {
@@ -28,7 +33,7 @@ describe("FilterControl", () => {
     );
     expect(screen.queryByText("3 Kategorien")).toBeNull();
     rerender(
-      <MantineProvider env="test">
+      <MantineProvider {...providerProps} env="test">
         <FilterControl value="overspent" onChange={vi.fn()} mobile={false} matches={3} />
       </MantineProvider>,
     );

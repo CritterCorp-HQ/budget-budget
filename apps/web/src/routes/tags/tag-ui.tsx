@@ -13,11 +13,11 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { IconPlus, IconTag } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type KeyboardEvent, type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { notify } from "../../notify.tsx";
 import { tagsQuery, useSetTransactionTags } from "../accounts/queries.ts";
 import { useWorkspaceId } from "../workspaces.tsx";
 import { useTagMutations } from "./queries.ts";
@@ -137,7 +137,7 @@ export function TagField({
       const tag = await create.mutateAsync({ name: request.slice(CREATE_PREFIX.length) });
       onChange([...values.filter((v) => v !== request), tag.id]);
     } catch {
-      notifications.show({ color: "red", message: t("tags.createFailed") });
+      notify({ color: "danger", message: t("tags.createFailed") });
     }
   };
 
@@ -261,13 +261,7 @@ export function RowTags({
           )}
           {editable && (
             <Tooltip label={t("tags.edit")}>
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                size="xs"
-                aria-label={t("tags.edit")}
-                onClick={toggle}
-              >
+              <ActionIcon variant="subtle" size="xs" aria-label={t("tags.edit")} onClick={toggle}>
                 <IconPlus size={13} />
               </ActionIcon>
             </Tooltip>

@@ -11,8 +11,11 @@ import {
   Anchor,
   Button,
   ColorInput,
+  ColorPicker,
+  ColorSwatch,
   Group,
   Modal,
+  Popover,
   Skeleton,
   Stack,
   Text,
@@ -20,15 +23,16 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type Tag, tagsQuery } from "../accounts/queries.ts";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { useTagMutations } from "./queries.ts";
 import { TagBadge } from "./tag-ui.tsx";
+import styles from "./tags.module.css";
 
 export function TagsPage() {
   const { t } = useTranslation();
@@ -43,7 +47,7 @@ export function TagsPage() {
 
   return (
     <Stack gap="lg" maw={800}>
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
+      <Group justify="space-between" align="flex-start">
         <Stack gap={4}>
           <Title order={2}>{t("tags.title")}</Title>
           <Text size="sm" c="dimmed">
@@ -60,7 +64,9 @@ export function TagsPage() {
       {tags.isPending ? (
         <Skeleton height={64} />
       ) : tags.isError ? (
-        <Alert color="red">{t("tags.loadFailed")}</Alert>
+        <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+          {t("tags.loadFailed")}
+        </Alert>
       ) : rows.length === 0 ? (
         <Text c="dimmed">{t("tags.empty")}</Text>
       ) : (
@@ -91,11 +97,11 @@ export function TagsPage() {
               {t("tags.deleteImpact", { count: deleting.count })}
             </Text>
             <Group justify="flex-end">
-              <Button variant="default" onClick={() => setDeleting(null)}>
+              <Button variant="subtle" onClick={() => setDeleting(null)}>
                 {t("tags.cancel")}
               </Button>
               <Button
-                color="red"
+                color="danger"
                 loading={mutations.remove.isPending}
                 onClick={async () => {
                   try {
@@ -116,14 +122,12 @@ export function TagsPage() {
   );
 }
 
-/** The colour picker shared by the list and the dialog: the 12 theme colours as swatches, free hex. */
+/** New tag colour: the 12 theme colours as swatches, free hex. */
 function TagColorInput(props: {
   value: string;
   onChange: (value: string) => void;
-  onChangeEnd?: (value: string) => void;
-  onBlur?: () => void;
-  label?: string | undefined;
-  "aria-label"?: string | undefined;
+  label: string;
+  error?: string | null;
 }) {
   return (
     <ColorInput
@@ -154,9 +158,6 @@ function TagRow({
   const [name, setName] = useState(tag.name);
   const [color, setColor] = useState(tag.color);
   const [error, setError] = useState<string | null>(null);
-  // The colour last sent, so that picking a swatch and then leaving the field saves only once.
-  const sentColor = useRef(tag.color);
-
   const save = (changes: { name?: string; color?: string }, revert: () => void) => {
     setError(null);
     update.mutate(
@@ -185,10 +186,8 @@ function TagRow({
   const saveColor = (value: string) => {
     const next = normalizeTagColor(value);
     if (!next) return setColor(tag.color);
-    if (next === sentColor.current) return;
-    sentColor.current = next;
+    if (next === tag.color) return;
     save({ color: next }, () => {
-      sentColor.current = tag.color;
       setColor(tag.color);
     });
   };
@@ -220,16 +219,26 @@ function TagRow({
   }
   return (
     <Stack gap={2}>
-      <Group wrap="nowrap" gap="xs" align="flex-start">
-        <TagColorInput
-          aria-label={t("tags.color")}
-          value={color}
-          onChange={setColor}
-          onChangeEnd={saveColor}
-          onBlur={() => saveColor(color)}
-        />
+      <Group className={styles.row} gap="xs" align="flex-start">
+        <Popover position="bottom-start" trapFocus returnFocus>
+          <Popover.Target>
+            <ActionIcon variant="subtle" size={36} aria-label={`${t("tags.color")}: ${tag.name}`}>
+              <ColorSwatch color={color} size={20} />
+            </ActionIcon>
+          </Popover.Target>
+          <Popover.Dropdown>
+            <ColorPicker
+              format="hex"
+              value={color}
+              onChange={setColor}
+              onChangeEnd={saveColor}
+              swatches={[...TAG_COLORS]}
+              swatchesPerRow={6}
+            />
+          </Popover.Dropdown>
+        </Popover>
         <TextInput
-          style={{ flex: 1, minWidth: 0 }}
+          variant="quiet"
           aria-label={t("tags.name")}
           maxLength={TAG_NAME_MAX_LENGTH}
           value={name}
@@ -249,7 +258,6 @@ function TagRow({
           <Tooltip label={t("tags.delete")}>
             <ActionIcon
               variant="subtle"
-              color="red"
               aria-label={`${t("tags.delete")}: ${tag.name}`}
               onClick={onDelete}
             >
@@ -269,13 +277,14 @@ function NewTagDialog({ workspaceId, onClose }: { workspaceId: string; onClose: 
   const [name, setName] = useState("");
   const [color, setColor] = useState(() => randomTagColor());
   const [error, setError] = useState<string | null>(null);
-  const valid = name.trim() !== "" && normalizeTagColor(color) !== null;
+  const [colorError, setColorError] = useState<string | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const hex = normalizeTagColor(color);
-    if (!valid || !hex) return;
-    setError(null);
+    setError(name.trim() ? null : t("tags.nameRequired"));
+    setColorError(hex ? null : t("tags.colorInvalid"));
+    if (!name.trim() || !hex) return;
     try {
       await create.mutateAsync({ name: name.trim(), color: hex });
       onClose();
@@ -298,14 +307,25 @@ function NewTagDialog({ workspaceId, onClose }: { workspaceId: string; onClose: 
             maxLength={TAG_NAME_MAX_LENGTH}
             value={name}
             error={error}
-            onChange={(e) => setName(e.currentTarget.value)}
+            onChange={(e) => {
+              setName(e.currentTarget.value);
+              setError(null);
+            }}
           />
-          <TagColorInput label={t("tags.color")} value={color} onChange={setColor} />
+          <TagColorInput
+            label={t("tags.color")}
+            error={colorError}
+            value={color}
+            onChange={(value) => {
+              setColor(value);
+              setColorError(null);
+            }}
+          />
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="subtle" onClick={onClose}>
               {t("tags.cancel")}
             </Button>
-            <Button type="submit" disabled={!valid} loading={create.isPending}>
+            <Button type="submit" loading={create.isPending}>
               {t("tags.add")}
             </Button>
           </Group>

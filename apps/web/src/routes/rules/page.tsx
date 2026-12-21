@@ -6,6 +6,7 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import {
   ActionIcon,
   Alert,
+  Box,
   Button,
   Card,
   Group,
@@ -16,7 +17,14 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconPencil, IconPlayerPlay, IconPlus, IconTrash } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconPencil,
+  IconPlayerPlay,
+  IconPlus,
+  IconTrash,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,6 +36,7 @@ import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { ApplyPanel } from "./apply-panel.tsx";
 import { type RuleRow, rulesQuery, useRuleMutations } from "./queries.ts";
 import { RuleDialog } from "./rule-dialog.tsx";
+import styles from "./rules.module.css";
 
 export function RulesPage() {
   const { t } = useTranslation();
@@ -47,7 +56,7 @@ export function RulesPage() {
 
   return (
     <Stack gap="lg" maw={900}>
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
+      <Group justify="space-between" align="flex-start">
         <Stack gap={4}>
           <Title order={2}>{t("payeeRules.title")}</Title>
           <Text size="sm" c="dimmed">
@@ -55,10 +64,10 @@ export function RulesPage() {
           </Text>
         </Stack>
         {canEdit && (
-          <Group gap="xs" wrap="nowrap">
+          <Group gap="xs">
             {rows.length > 0 && (
               <Button
-                variant="default"
+                variant="subtle"
                 leftSection={<IconPlayerPlay size={16} />}
                 onClick={() => setApplying("all")}
               >
@@ -75,7 +84,9 @@ export function RulesPage() {
       {rules.isPending ? (
         <Skeleton height={64} />
       ) : rules.isError ? (
-        <Alert color="red">{t("payeeRules.loadFailed")}</Alert>
+        <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+          {t("payeeRules.loadFailed")}
+        </Alert>
       ) : rows.length === 0 ? (
         <Text c="dimmed">{t("payeeRules.empty")}</Text>
       ) : (
@@ -125,11 +136,11 @@ export function RulesPage() {
         <Stack>
           <Text size="sm">{t("payeeRules.deleteBody")}</Text>
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setDeleting(null)}>
+            <Button variant="subtle" onClick={() => setDeleting(null)}>
               {t("payeeRules.cancel")}
             </Button>
             <Button
-              color="red"
+              color="danger"
               loading={mutations.remove.isPending}
               onClick={async () => {
                 if (!deleting) return;
@@ -224,7 +235,7 @@ function SortableRules({
       onDragEnd={onDragEnd}
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <Stack gap="xs" role="list">
+        <Stack gap={0} role="list">
           {rows.map((rule, index) => (
             <SortableRule key={rule.id} rule={rule} canEdit={canEdit}>
               {(handle) => (
@@ -240,7 +251,6 @@ function SortableRules({
                     <Group gap={2} wrap="nowrap">
                       <ActionIcon
                         variant="subtle"
-                        color="gray"
                         aria-label={t("payeeRules.applyNow")}
                         title={t("payeeRules.applyNow")}
                         onClick={() => onApply(rule)}
@@ -249,7 +259,6 @@ function SortableRules({
                       </ActionIcon>
                       <ActionIcon
                         variant="subtle"
-                        color="gray"
                         aria-label={t("payeeRules.edit")}
                         onClick={() => onEdit(rule)}
                       >
@@ -257,7 +266,6 @@ function SortableRules({
                       </ActionIcon>
                       <ActionIcon
                         variant="subtle"
-                        color="red"
                         aria-label={t("payeeRules.delete")}
                         onClick={() => onDelete(rule)}
                       >
@@ -287,9 +295,8 @@ function SortableRule({
   const { t } = useTranslation();
   const sortable = useSortableItem(rule.id, "rule", !canEdit);
   return (
-    <Card
-      withBorder
-      padding="xs"
+    <Box
+      className={styles.row}
       role="listitem"
       ref={sortable.ref}
       style={sortable.style}
@@ -302,7 +309,7 @@ function SortableRule({
           ) : null,
         )}
       </Group>
-    </Card>
+    </Box>
   );
 }
 
@@ -381,9 +388,17 @@ function TryRules({
               {t("payeeRules.test")}
             </Button>
           </Group>
-          {test.isError && <Alert color="red">{t("payeeRules.failed")}</Alert>}
+          {test.isError && (
+            <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+              {t("payeeRules.failed")}
+            </Alert>
+          )}
           {result && applied && (
-            <Alert color={applied.length > 0 ? "teal" : "gray"} aria-live="polite">
+            <Alert
+              icon={applied.length ? <IconCheck size={18} /> : undefined}
+              color={applied.length > 0 ? "success" : "gray"}
+              aria-live="polite"
+            >
               {applied.length === 0 ? (
                 <Text size="sm">{t("payeeRules.testNone")}</Text>
               ) : (

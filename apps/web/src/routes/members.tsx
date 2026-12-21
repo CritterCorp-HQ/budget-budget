@@ -21,6 +21,8 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
+import { StatusIcon } from "../status-icon.tsx";
+import styles from "./settings.module.css";
 import { useCurrentWorkspace, useWorkspaceId } from "./workspaces.tsx";
 
 type Role = "owner" | "editor" | "viewer";
@@ -84,12 +86,12 @@ export function MembersPage() {
     <Stack gap="lg">
       <Title order={3}>{t("members.title")}</Title>
       {error && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {error.message}
         </Alert>
       )}
-      <Table.ScrollContainer minWidth={480}>
-        <Table verticalSpacing="sm">
+      <Table.ScrollContainer minWidth={0} type="native">
+        <Table verticalSpacing="xs" className={styles.stackTable}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t("members.name")}</Table.Th>
@@ -112,8 +114,8 @@ export function MembersPage() {
                       </Text>
                     )}
                   </Table.Td>
-                  <Table.Td>{member.email}</Table.Td>
-                  <Table.Td>
+                  <Table.Td data-label={t("members.email")}>{member.email}</Table.Td>
+                  <Table.Td data-label={t("members.role")}>
                     {isOwner ? (
                       <Select
                         w={160}
@@ -129,12 +131,12 @@ export function MembersPage() {
                       t(`roles.${member.role}`)
                     )}
                   </Table.Td>
-                  <Table.Td ta="right">
+                  <Table.Td ta="right" className={styles.cellActions}>
                     {(isOwner || isMe) && (
                       <Tooltip label={isMe ? t("members.leave") : t("members.remove")}>
                         <ActionIcon
                           variant="subtle"
-                          color="red"
+                          color="danger"
                           aria-label={isMe ? t("members.leave") : t("members.remove")}
                           loading={
                             removeMember.isPending && removeMember.variables === member.userId
@@ -238,14 +240,15 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
           </Group>
         </form>
         {create.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {create.error.message}
           </Alert>
         )}
 
         {create.data && (
           <Alert
-            color="teal"
+            icon={<StatusIcon size={18} status="success" />}
+            color="success"
             title={t("members.linkReady", { role: t(`roles.${create.data.role}`) })}
           >
             <Group wrap="nowrap" gap="xs">
@@ -259,7 +262,7 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
               <CopyButton value={create.data.url}>
                 {({ copied, copy }) => (
                   <Button
-                    variant="default"
+                    variant="subtle"
                     onClick={copy}
                     leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
                   >
@@ -290,7 +293,7 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
                 <Button
                   size="compact-sm"
                   variant="subtle"
-                  color="red"
+                  color="danger"
                   loading={revoke.isPending && revoke.variables === invitation.id}
                   onClick={() => revoke.mutate(invitation.id)}
                 >

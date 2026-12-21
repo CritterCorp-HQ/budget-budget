@@ -11,10 +11,12 @@ import {
   wholeMonthsBetween,
 } from "@budget-budget/core";
 import { Alert, Button, Paper, SimpleGrid, Skeleton, Stack, Text, Title } from "@mantine/core";
+import { IconAlertTriangle, IconCircleCheckFilled } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../../i18n/format.ts";
+import styles from "../accounts.module.css";
 import type { Account } from "../queries.ts";
 import { projectionInput } from "./model.ts";
 import { Planner } from "./planner.tsx";
@@ -49,7 +51,12 @@ export function LoanSections({
     [input, scenario],
   );
 
-  if (query.isError) return <Alert color="red">{t("loan.loadFailed")}</Alert>;
+  if (query.isError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+        {t("loan.loadFailed")}
+      </Alert>
+    );
   if (!view) return <Skeleton height={160} />;
 
   const debt = Math.max(0, -view.balance);
@@ -74,11 +81,14 @@ export function LoanSections({
             <Text size="xs" c="dimmed">
               {t("loan.header.debt")}
             </Text>
-            <Title order={2} {...(paidOff && { c: "teal" })}>
-              {money(debt, currency)}
-            </Title>
+            <Title order={2}>{money(debt, currency)}</Title>
           </div>
-          {paidOff && <Text c="teal">{t("loan.header.paidOff")}</Text>}
+          {paidOff && (
+            <Text className={styles.status} bg="success.6">
+              <IconCircleCheckFilled size={16} />
+              {t("loan.header.paidOff")}
+            </Text>
+          )}
           {current && !paidOff && (
             <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md">
               <Figure
@@ -125,7 +135,11 @@ export function LoanSections({
         </Paper>
       )}
 
-      {!view.closed && terms && !input && <Alert color="orange">{t("loan.noPayment")}</Alert>}
+      {!view.closed && terms && !input && (
+        <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
+          {t("loan.noPayment")}
+        </Alert>
+      )}
 
       {input && current && !paidOff && (
         <>

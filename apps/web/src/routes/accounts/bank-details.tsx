@@ -9,7 +9,7 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import { IconBuildingBank, IconCheck, IconCopy } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBuildingBank, IconCheck, IconCopy } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -54,7 +54,7 @@ function Field({ label, value }: { label: string; value: string }) {
             <Tooltip label={copied ? t("bankDetails.copied") : t("bankDetails.copy")}>
               <ActionIcon
                 variant="subtle"
-                color={copied ? "teal" : "gray"}
+                color={copied ? "success" : "gray"}
                 size="sm"
                 onClick={copy}
                 aria-label={t("bankDetails.copy")}
@@ -125,7 +125,6 @@ export function BankDetails({
         <Tooltip label={t("approval.imported")} disabled={opened}>
           <ActionIcon
             variant="subtle"
-            color="gray"
             size="xs"
             mr={4}
             style={{ verticalAlign: "middle" }}
@@ -146,7 +145,8 @@ export function BankDetails({
         </Text>
         {query.isPending && <Loader size="sm" />}
         {query.isError && (
-          <Text size="sm" c="red">
+          <Text size="sm">
+            <IconAlertTriangle size={15} color="var(--mantine-color-danger-6)" />{" "}
             {t("bankDetails.failed")}
           </Text>
         )}

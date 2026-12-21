@@ -5,6 +5,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../query-client.ts";
+import { providerProps } from "../theme.ts";
 import { ChangePassword, ScanStep } from "./account.tsx";
 import { SignInForm } from "./auth.tsx";
 
@@ -63,7 +64,7 @@ afterEach(() => {
 
 function renderSignIn(onSignedIn = vi.fn(async () => {})) {
   render(
-    <MantineProvider env="test">
+    <MantineProvider {...providerProps} env="test">
       <QueryClientProvider client={queryClient}>
         <SignInForm submitLabel="Anmelden" onSignedIn={onSignedIn} />
       </QueryClientProvider>
@@ -159,7 +160,7 @@ describe("two-factor setup", () => {
     const user = userEvent.setup();
     const onConfirmed = vi.fn();
     render(
-      <MantineProvider env="test">
+      <MantineProvider {...providerProps} env="test">
         <QueryClientProvider client={queryClient}>
           <ScanStep uri={uri} onConfirmed={onConfirmed} onCancel={() => {}} />
         </QueryClientProvider>
@@ -180,7 +181,7 @@ describe("two-factor setup", () => {
 describe("ChangePassword", () => {
   const renderForm = () =>
     render(
-      <MantineProvider env="test">
+      <MantineProvider {...providerProps} env="test">
         <QueryClientProvider client={queryClient}>
           <ChangePassword />
         </QueryClientProvider>
@@ -223,10 +224,10 @@ describe("ChangePassword", () => {
     renderForm();
     await fill(user, "etwas anderes");
 
+    const submit = screen.getByRole("button", { name: "Passwort ändern" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(false);
+    await user.click(submit);
     expect(screen.getByText("Die beiden neuen Passwörter stimmen nicht überein.")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Passwort ändern" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
     expect(calls).toEqual([]);
   });
 

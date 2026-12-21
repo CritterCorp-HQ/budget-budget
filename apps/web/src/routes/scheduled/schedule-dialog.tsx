@@ -9,9 +9,11 @@ import {
   NumberInput,
   SegmentedControl,
   Select,
+  SimpleGrid,
   Stack,
   TextInput,
 } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,6 +39,7 @@ import {
 } from "./frequency.ts";
 import { useFrequencyLabel } from "./labels.ts";
 import { type ScheduleRow, useScheduledMutations } from "./queries.ts";
+import styles from "./schedule-dialog.module.css";
 
 /** Mounted fresh per use (keyed by the caller), so the state starts clean. */
 export function ScheduleDialog({
@@ -262,7 +265,7 @@ export function ScheduleDialog({
               />
             </Group>
           )}
-          <Group align="flex-end" grow>
+          <SimpleGrid cols={{ base: 1, xs: 2 }} verticalSpacing="xs" className={styles.direction}>
             <SegmentedControl
               aria-label={t("scheduled.direction")}
               data={[
@@ -280,7 +283,7 @@ export function ScheduleDialog({
               error={errors.amount}
               onValueChange={setAmount}
             />
-          </Group>
+          </SimpleGrid>
           <Select
             label={t("scheduled.transferTo")}
             description={t("scheduled.transferHint")}
@@ -341,9 +344,13 @@ export function ScheduleDialog({
             maxLength={1000}
             onChange={(e) => setMemo(e.currentTarget.value)}
           />
-          {failed && <Alert color="red">{t("scheduled.saveFailed")}</Alert>}
+          {failed && (
+            <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+              {t("scheduled.saveFailed")}
+            </Alert>
+          )}
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="subtle" onClick={onClose}>
               {t("transactions.cancel")}
             </Button>
             <Button type="submit" loading={pending}>

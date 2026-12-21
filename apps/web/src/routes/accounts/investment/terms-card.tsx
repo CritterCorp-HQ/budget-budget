@@ -1,5 +1,6 @@
 /** The stored investment terms ("Anlagedaten") at a glance, with "Bearbeiten". */
 import { Alert, Button, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../../i18n/format.ts";
 import { rateDisplayText } from "../loan/percent.ts";
@@ -48,7 +49,7 @@ export function TermsCard({
         <Group justify="space-between">
           <Title order={4}>{t("investment.terms.title")}</Title>
           {canEdit && (
-            <Button size="xs" variant="light" onClick={onEdit}>
+            <Button size="xs" variant="subtle" onClick={onEdit}>
               {t("investment.terms.edit")}
             </Button>
           )}
@@ -87,7 +88,9 @@ export function TermsCard({
           />
         </SimpleGrid>
         {terms?.savingsMode === "schedules" && !schedulesAvailable(view.schedules) && (
-          <Alert color="orange">{t("investment.terms.schedulesGone")}</Alert>
+          <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
+            {t("investment.terms.schedulesGone")}
+          </Alert>
         )}
       </Stack>
     </Paper>

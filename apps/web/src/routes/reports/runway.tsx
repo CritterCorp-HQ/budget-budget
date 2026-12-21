@@ -2,10 +2,12 @@
 
 import { LineChart } from "@mantine/charts";
 import { Alert, Group, MultiSelect, Paper, Skeleton, Stack, Table, Text } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCurrency } from "../../budget-settings.ts";
+import theme from "../../theme.module.css";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
@@ -39,9 +41,10 @@ export function RunwayTab() {
   return (
     <Stack gap="lg">
       <Text size="sm">{t("reports.runway.explanation")}</Text>
-      <Group align="flex-end" gap="md">
+      <Group align="flex-end" gap="sm">
         <RangeControls value={selection} onChange={setSelection} presets={PRESETS} />
         <MultiSelect
+          variant="quiet"
           label={t("reports.accounts")}
           placeholder={t("reports.runway.accountsPlaceholder")}
           data={accountOptions}
@@ -53,25 +56,29 @@ export function RunwayTab() {
         />
       </Group>
       {query.isError ? (
-        <Alert color="red">{t("reports.loadFailed")}</Alert>
+        <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+          {t("reports.loadFailed")}
+        </Alert>
       ) : !report ? (
         <Skeleton height={320} />
       ) : (
         <>
-          <Group gap="xl">
+          <Group gap="sm">
             <Stat label={t("reports.runway.today")} value={days(report.current.days)} />
             <Stat
               label={t("reports.runway.available")}
               value={money(report.current.available, currency)}
-              color={report.current.available < 0 ? "red" : undefined}
+              negative={report.current.available < 0}
             />
             <Stat
               label={t("reports.runway.averageSpending")}
               value={money(report.current.averageSpending, currency)}
             />
           </Group>
-          <Paper withBorder p="md">
+          <Paper withBorder p="sm">
             <LineChart
+              textColor="var(--cc-ink)"
+              gridColor="var(--mantine-color-gray-3)"
               h={320}
               dataKey="month"
               data={report.points.map((point) => ({
@@ -89,20 +96,24 @@ export function RunwayTab() {
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t("reports.monthEnd")}</Table.Th>
-                  <Table.Th ta="right">{t("reports.runway.available")}</Table.Th>
-                  <Table.Th ta="right">{t("reports.runway.averageSpending")}</Table.Th>
-                  <Table.Th ta="right">{t("reports.runway.runway")}</Table.Th>
+                  <Table.Th className={theme.numeric}>{t("reports.runway.available")}</Table.Th>
+                  <Table.Th className={theme.numeric}>
+                    {t("reports.runway.averageSpending")}
+                  </Table.Th>
+                  <Table.Th className={theme.numeric}>{t("reports.runway.runway")}</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
                 {[...report.points].reverse().map((point) => (
                   <Table.Tr key={point.month}>
                     <Table.Td>{monthShort(point.month)}</Table.Td>
-                    <Table.Td ta="right" c={point.available < 0 ? "red" : "inherit"}>
+                    <Table.Td className={theme.numeric} fw={point.available < 0 ? 700 : undefined}>
                       {money(point.available, currency)}
                     </Table.Td>
-                    <Table.Td ta="right">{money(point.averageSpending, currency)}</Table.Td>
-                    <Table.Td ta="right" fw={600}>
+                    <Table.Td className={theme.numeric}>
+                      {money(point.averageSpending, currency)}
+                    </Table.Td>
+                    <Table.Td className={theme.numeric} fw={600}>
                       {days(point.days)}
                     </Table.Td>
                   </Table.Tr>

@@ -75,7 +75,7 @@ export function CredentialsForm({
           onChange={(e) => setPassword(e.currentTarget.value)}
         />
         {submit.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {submit.error.message}
           </Alert>
         )}
@@ -93,7 +93,9 @@ export function SetupPage() {
   const router = useRouter();
   return (
     <Stack gap="md">
-      <Title order={2}>{t("auth.setupTitle")}</Title>
+      <Title ta="center" order={2}>
+        {t("auth.setupTitle")}
+      </Title>
       <Text c="dimmed">{t("auth.setupIntro")}</Text>
       <CredentialsForm
         withName
@@ -152,7 +154,9 @@ export function TwoFactorStep({
       }}
     >
       <Stack gap="sm">
-        <Title order={3}>{t("auth.twoFactorTitle")}</Title>
+        <Title ta="center" order={3}>
+          {t("auth.twoFactorTitle")}
+        </Title>
         <Text c="dimmed" size="sm">
           {backup ? t("auth.backupIntro") : t("auth.twoFactorIntro")}
         </Text>
@@ -190,7 +194,7 @@ export function TwoFactorStep({
           onChange={(e) => setTrustDevice(e.currentTarget.checked)}
         />
         {verify.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {verify.error.message}
           </Alert>
         )}
@@ -257,7 +261,9 @@ export function LoginPage({ redirect }: { redirect: string | undefined }) {
   const router = useRouter();
   return (
     <Stack gap="md">
-      <Title order={2}>{t("auth.loginTitle")}</Title>
+      <Title ta="center" order={2}>
+        {t("auth.loginTitle")}
+      </Title>
       <SignInForm
         submitLabel={t("auth.loginSubmit")}
         onSignedIn={async () => {

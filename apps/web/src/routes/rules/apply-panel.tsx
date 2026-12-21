@@ -10,10 +10,12 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
+import theme from "../../theme.module.css";
 import { type ApplyScope, applyPreviewQuery, useApplyRules } from "./queries.ts";
 
 /**
@@ -68,13 +70,15 @@ export function ApplyPanel({
         }}
       />
       {done ? (
-        <Alert color="teal" aria-live="polite">
+        <Alert icon={<IconCheck size={18} />} color="success" aria-live="polite">
           {t("applyRules.done", { count: done.changed })}
         </Alert>
       ) : preview.isPending ? (
         <Loader size="sm" />
       ) : preview.isError || !data ? (
-        <Alert color="red">{t("applyRules.failed")}</Alert>
+        <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+          {t("applyRules.failed")}
+        </Alert>
       ) : (
         <Stack gap="xs" aria-live="polite">
           <Text size="sm">
@@ -88,7 +92,7 @@ export function ApplyPanel({
                     <Table.Tr key={row.id}>
                       <Table.Td>{calendarDate(row.date)}</Table.Td>
                       <Table.Td>{row.accountName}</Table.Td>
-                      <Table.Td ta="right">{money(row.amount, currency)}</Table.Td>
+                      <Table.Td className={theme.numeric}>{money(row.amount, currency)}</Table.Td>
                       <Table.Td>
                         {change(
                           row.before.payeeName,
@@ -119,9 +123,13 @@ export function ApplyPanel({
       <Text size="xs" c="dimmed">
         {t("applyRules.note")}
       </Text>
-      {apply.isError && <Alert color="red">{t("applyRules.failed")}</Alert>}
+      {apply.isError && (
+        <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+          {t("applyRules.failed")}
+        </Alert>
+      )}
       <Group justify="flex-end">
-        <Button variant="default" onClick={onClose}>
+        <Button variant="subtle" onClick={onClose}>
           {t(done ? "applyRules.close" : "applyRules.skip")}
         </Button>
         {!done && (

@@ -1,0 +1,110 @@
+.register {
+  overflow-x: auto;
+}
+
+.register table {
+  min-width: 0;
+}
+
+.register th,
+.register td {
+  padding-inline: 6px;
+}
+
+.register tr:focus-visible {
+  outline: var(--house-rule);
+  outline-offset: -2px;
+}
+
+/* A row to review: the marker on the left says it, the tint stays out of the way. */
+.review {
+  box-shadow: inset 3px 0 var(--mantine-color-warning-6);
+  background: color-mix(in srgb, var(--mantine-color-warning-0) 45%, transparent);
+}
+
+/* Row actions stay quiet until the row is hovered or focused. */
+.register tbody tr:not(:hover, :focus-within) [data-row-actions] {
+  opacity: 0.45;
+}
+
+/* The phone register: a divided list, the payee gets the width. */
+.list {
+  border-top: 1px solid var(--mantine-color-gray-4);
+}
+
+.item {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--mantine-color-gray-4);
+}
+
+.item:focus-visible {
+  outline: var(--house-rule);
+  outline-offset: -2px;
+}
+
+.meta {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 4px;
+  color: var(--cc-ink);
+}
+
+.status svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 36em) {
+  .filters > * {
+    flex-basis: 100%;
+  }
+
+  .fields > * {
+    /* Flex basis is set by the field. Force one field per row. */
+    min-inline-size: 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+.category button[type="button"]:last-child {
+  flex-shrink: 0;
+}
+
+.lines {
+  container-type: inline-size;
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 130px auto;
+  gap: var(--mantine-spacing-xs);
+}
+
+.line + .line {
+  margin-top: 6px;
+  border-top: 1px solid var(--mantine-color-gray-4);
+  padding-top: 6px;
+}
+
+@container (max-width: 32rem) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .line > :first-child {
+    grid-column: 1 / -1;
+  }
+}

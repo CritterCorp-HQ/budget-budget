@@ -1,0 +1,83 @@
+@media (max-width: 40em) {
+  .fields {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* With the sidebar the content is narrow well above the phone breakpoint, so steppers stack early. */
+@media (max-width: 80em) {
+  .steps {
+    flex-direction: column;
+    gap: var(--mantine-spacing-xs);
+    align-items: flex-start;
+  }
+  .separator {
+    display: none;
+  }
+}
+
+.rowDetails {
+  flex: 1 1 18rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rowAction {
+  flex-shrink: 0;
+}
+
+/* Badges keep their text at every width; they wrap with the row instead of being clipped. */
+.badge {
+  flex-shrink: 0;
+  max-width: none;
+}
+
+.badge > span {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* A data table that turns into stacked rows on phones: every cell shows its data-label. */
+@media (max-width: 40em) {
+  .stackTable thead {
+    display: none;
+  }
+
+  .stackTable tbody,
+  .stackTable tr,
+  .stackTable td {
+    display: block;
+  }
+
+  .stackTable tr {
+    padding: var(--mantine-spacing-xs) 0;
+    border-bottom: 1px solid var(--mantine-color-default-border);
+  }
+
+  .stackTable td {
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .stackTable td[data-label] {
+    display: flex;
+    gap: var(--mantine-spacing-sm);
+    align-items: baseline;
+  }
+
+  .stackTable td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 6.5rem;
+    color: var(--mantine-color-dimmed);
+    font-size: var(--mantine-font-size-sm);
+  }
+
+  .stackTable td:empty {
+    display: none;
+  }
+
+  .stackTable .cellActions {
+    text-align: left;
+  }
+}

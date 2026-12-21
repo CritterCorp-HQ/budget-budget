@@ -1,6 +1,12 @@
 /** Shared by the register and the "Wiederkehrend" page: actions on one scheduled transaction. */
 import { ActionIcon, Alert, Button, Group, Modal, Stack, Text, Tooltip } from "@mantine/core";
-import { IconCheck, IconPencil, IconPlayerSkipForward, IconTrash } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconPencil,
+  IconPlayerSkipForward,
+  IconTrash,
+} from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type ScheduleRow, useScheduledMutations } from "./queries.ts";
@@ -42,11 +48,10 @@ export function useScheduleControls(
 
   const buttons = (schedule: ScheduleRow, canEdit: boolean): ReactNode =>
     canEdit && (
-      <Group gap={2} wrap="nowrap">
+      <Group gap={0} wrap="nowrap" data-row-actions>
         <Tooltip label={t("scheduled.enterNow")}>
           <ActionIcon
             variant="subtle"
-            color="teal"
             aria-label={t("scheduled.enterNow")}
             loading={mutations.enterNow.isPending && mutations.enterNow.variables === schedule.id}
             onClick={() => attempt(mutations.enterNow.mutateAsync(schedule.id))}
@@ -57,7 +62,6 @@ export function useScheduleControls(
         <Tooltip label={t("scheduled.skip")}>
           <ActionIcon
             variant="subtle"
-            color="gray"
             aria-label={t("scheduled.skip")}
             loading={mutations.skip.isPending && mutations.skip.variables === schedule.id}
             onClick={() => attempt(mutations.skip.mutateAsync(schedule.id))}
@@ -68,7 +72,6 @@ export function useScheduleControls(
         <Tooltip label={t("transactions.edit")}>
           <ActionIcon
             variant="subtle"
-            color="gray"
             aria-label={t("transactions.edit")}
             onClick={() => setEditing(schedule)}
           >
@@ -78,7 +81,6 @@ export function useScheduleControls(
         <Tooltip label={t("transactions.delete")}>
           <ActionIcon
             variant="subtle"
-            color="red"
             aria-label={t("transactions.delete")}
             onClick={() => setDeleting(schedule)}
           >
@@ -91,7 +93,12 @@ export function useScheduleControls(
   const dialogs = (
     <>
       {problem && (
-        <Alert color="red" withCloseButton onClose={() => setProblem(null)}>
+        <Alert
+          icon={<IconAlertTriangle size={18} />}
+          color="danger"
+          withCloseButton
+          onClose={() => setProblem(null)}
+        >
           {problem}
         </Alert>
       )}
@@ -113,11 +120,11 @@ export function useScheduleControls(
         <Stack>
           <Text size="sm">{t("scheduled.deleteBody")}</Text>
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setDeleting(null)}>
+            <Button variant="subtle" onClick={() => setDeleting(null)}>
               {t("transactions.cancel")}
             </Button>
             <Button
-              color="red"
+              color="danger"
               loading={mutations.remove.isPending}
               onClick={async () => {
                 if (!deleting) return;

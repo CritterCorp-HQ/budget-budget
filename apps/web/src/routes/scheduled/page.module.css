@@ -1,0 +1,17 @@
+.register {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.entry {
+  border-bottom: 1px solid var(--mantine-color-gray-4);
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+}
+.summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 3px;
+}

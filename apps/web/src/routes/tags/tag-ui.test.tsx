@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { providerProps } from "../../theme.ts";
 import { RowTags, TagBadge, type TagRef } from "./tag-ui.tsx";
 
 // The first render of Mantine components is slow on a busy machine.
@@ -49,7 +50,7 @@ function renderRow(props: Partial<Parameters<typeof RowTags>[0]> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MantineProvider env="test">
+      <MantineProvider {...providerProps} env="test">
         <RowTags
           transactionId="tx-1"
           tags={[]}
@@ -67,7 +68,7 @@ function renderRow(props: Partial<Parameters<typeof RowTags>[0]> = {}) {
 describe("TagBadge", () => {
   it("picks the text colour by contrast", () => {
     render(
-      <MantineProvider env="test">
+      <MantineProvider {...providerProps} env="test">
         <TagBadge tag={tag("hell", "#fab005")} />
         <TagBadge tag={tag("dunkel", "#4c6ef5")} />
       </MantineProvider>,

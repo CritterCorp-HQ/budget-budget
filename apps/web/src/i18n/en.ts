@@ -146,6 +146,7 @@ export const en: Translation = {
     form: {
       title: "Add account",
       name: "Name",
+      nameRequired: "Enter an account name.",
       namePlaceholder: "e.g. Checking",
       type: "Account type",
       onBudget: "On budget",
@@ -365,6 +366,7 @@ export const en: Translation = {
       failed: "That didn't work. Please try again.",
     },
     apiTokens: {
+      chooseBudget: "Select at least one budget.",
       title: "API tokens",
       intro:
         "A token lets scripts and AI assistants (MCP) reach your budgets without signing in with a password. A token only works for the budgets you choose and never grants more than you may do yourself.",
@@ -817,6 +819,7 @@ export const en: Translation = {
     createOwn: "Create my own",
     readOnly: "You can only view this budget.",
     move: {
+      choose: "Choose a category or Ready to Assign.",
       title: "Move money",
       away: "Away from here",
       here: "To here",
@@ -841,6 +844,7 @@ export const en: Translation = {
     stale: "The order changed in the meantime. The list was reloaded.",
   },
   targets: {
+    funded: "Target met",
     title: "Target for “{{name}}”",
     type: "Type of target",
     types: {
@@ -890,6 +894,7 @@ export const en: Translation = {
     edit: "Edit target",
     assignNeeded: "Assign what's needed ({{amount}})",
     assignAll: "Assign everything needed, ignoring available budget ({{amount}})",
+    assignShort: "Assign to targets ({{amount}})",
     assignAvailable: "Assign needed, within available budget ({{amount}})",
     assignMore: "More assign actions",
   },
@@ -906,6 +911,7 @@ export const en: Translation = {
     title: "Link “{{name}}” to a loan",
     body: "A linked category is a debt category: every transaction in it is a transfer to the chosen account, and every transfer to the account is in this category. Existing transactions of the category are converted into transfers to the account (a matching opposite booking in the loan account is linked, otherwise one is created).",
     account: "Loan account",
+    chooseDifferent: "Choose a different account.",
     accountPlaceholder: "Choose an account",
     noAccounts:
       "There is no free account that is kept off the budget. Create a loan account first (add account, turn off “Keep on budget”).",
@@ -1429,6 +1435,8 @@ export const en: Translation = {
     empty: "No tags yet.",
     loadFailed: "The tags could not be loaded.",
     saveFailed: "The tag could not be saved.",
+    nameRequired: "Enter a name.",
+    colorInvalid: "Choose a color or enter a hex code.",
     nameTaken: "A tag with this name already exists.",
     count_one: "{{count}} transaction",
     count_other: "{{count}} transactions",

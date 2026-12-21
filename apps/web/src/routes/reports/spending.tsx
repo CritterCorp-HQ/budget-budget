@@ -16,16 +16,20 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { categoriesQuery } from "../../budget-screen/data.ts";
 import { useCurrency } from "../../budget-settings.ts";
+import theme from "../../theme.module.css";
 import { accountsQuery } from "../accounts/queries.ts";
 import { useWorkspaceId } from "../workspaces.tsx";
 import { colorAt, NONE_COLOR, useChartFormat } from "./chart-format.ts";
+import { ChartLegend } from "./chart-legend.tsx";
 import { type SpendingReport, spendingQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
+import styles from "./reports.module.css";
 
 const PRESETS = [
   "default",
@@ -161,11 +165,12 @@ export function SpendingTab() {
 
   return (
     <Stack gap="lg">
-      <Group align="flex-end" gap="md">
+      <Group align="flex-end" gap="sm">
         <RangeControls value={selection} onChange={setSelection} presets={PRESETS} />
       </Group>
       <SimpleGrid cols={{ base: 1, md: 3 }}>
         <MultiSelect
+          variant="quiet"
           label={t("reports.accounts")}
           placeholder={t("reports.allOnBudget")}
           data={accountOptions}
@@ -175,6 +180,7 @@ export function SpendingTab() {
           searchable
         />
         <MultiSelect
+          variant="quiet"
           label={t("reports.groups")}
           placeholder={t("reports.all")}
           data={groupOptions}
@@ -184,6 +190,7 @@ export function SpendingTab() {
           searchable
         />
         <MultiSelect
+          variant="quiet"
           label={t("reports.categories")}
           placeholder={t("reports.all")}
           data={categoryOptions}
@@ -195,14 +202,16 @@ export function SpendingTab() {
       </SimpleGrid>
 
       {query.isError ? (
-        <Alert color="red">{t("reports.loadFailed")}</Alert>
+        <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+          {t("reports.loadFailed")}
+        </Alert>
       ) : !report ? (
         <Skeleton height={320} />
       ) : groups.length === 0 ? (
         <Text c="dimmed">{t("reports.empty")}</Text>
       ) : (
         <>
-          <Group gap="xl">
+          <Group gap="sm">
             <Stat label={t("reports.totalSpending")} value={money(report.total.total, currency)} />
             <Stat
               label={t("reports.averagePerMonth")}
@@ -211,7 +220,7 @@ export function SpendingTab() {
           </Group>
 
           <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
-            <Paper withBorder p="md">
+            <Paper withBorder p="sm">
               <Group justify="space-between" mb="sm" wrap="nowrap">
                 <Title order={5}>
                   {drilled
@@ -274,7 +283,7 @@ export function SpendingTab() {
                             </Text>
                           )}
                         </Group>
-                        <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+                        <Text size="sm" c="dimmed">
                           {money(slice.value, currency)}
                         </Text>
                       </Group>
@@ -283,50 +292,55 @@ export function SpendingTab() {
                 </Stack>
               )}
             </Paper>
-            <Paper withBorder p="md">
+            <Paper withBorder p="sm">
               <Title order={5} mb="sm">
                 {t("reports.perMonth")}
               </Title>
               <BarChart
+                textColor="var(--cc-ink)"
+                gridColor="var(--mantine-color-gray-3)"
                 h={300}
                 data={barData}
                 dataKey="month"
                 type="stacked"
                 series={barSeries}
-                withLegend
-                legendProps={{ verticalAlign: "bottom", height: 50 }}
                 valueFormatter={(value) => money(value, currency)}
                 yAxisProps={{ width: 80 }}
               />
+              <ChartLegend items={barSeries} />
             </Paper>
           </SimpleGrid>
 
           <Table.ScrollContainer minWidth={560}>
-            <Table verticalSpacing={6} highlightOnHover>
+            <Table className={styles.spending} verticalSpacing={6} highlightOnHover>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t("reports.category")}</Table.Th>
                   {report.months.map((month) => (
-                    <Table.Th key={month} ta="right" style={{ whiteSpace: "nowrap" }}>
+                    <Table.Th key={month} className={theme.numeric}>
                       {monthShort(month)}
                     </Table.Th>
                   ))}
-                  <Table.Th ta="right">{t("reports.total")}</Table.Th>
-                  <Table.Th ta="right">{t("reports.average")}</Table.Th>
-                  <Table.Th ta="right">{t("reports.share")}</Table.Th>
+                  <Table.Th className={theme.numeric}>{t("reports.total")}</Table.Th>
+                  <Table.Th className={theme.numeric}>{t("reports.average")}</Table.Th>
+                  <Table.Th className={theme.numeric}>{t("reports.share")}</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
                 {groups.flatMap((group) => [
-                  <Table.Tr key={group.key} fw={600} bg="var(--mantine-color-default-hover)">
-                    <Table.Td fw={600}>{group.name}</Table.Td>
+                  <Table.Tr key={group.key} fw={600} bg="var(--mantine-color-gray-1)">
+                    <Table.Td title={group.name} fw={600}>
+                      {group.name}
+                    </Table.Td>
                     <Cells row={group} months={report.months} currency={currency} bold />
                   </Table.Tr>,
                   ...(group.key === "none"
                     ? []
                     : group.categories.map((category) => (
                         <Table.Tr key={category.key}>
-                          <Table.Td pl="lg">{category.name}</Table.Td>
+                          <Table.Td pl="lg" title={category.name}>
+                            {category.name}
+                          </Table.Td>
                           <Cells row={category} months={report.months} currency={currency} />
                         </Table.Tr>
                       ))),
@@ -336,13 +350,19 @@ export function SpendingTab() {
                 <Table.Tr>
                   <Table.Th>{t("reports.total")}</Table.Th>
                   {report.total.perMonth.map((value, i) => (
-                    <Table.Th key={report.months[i]} ta="right">
+                    <Table.Th key={report.months[i]} className={theme.numeric}>
                       {money(value, currency)}
                     </Table.Th>
                   ))}
-                  <Table.Th ta="right">{money(report.total.total, currency)}</Table.Th>
-                  <Table.Th ta="right">{money(report.total.average, currency)}</Table.Th>
-                  <Table.Th ta="right">{report.total.total > 0 ? percent(10000) : ""}</Table.Th>
+                  <Table.Th className={theme.numeric}>
+                    {money(report.total.total, currency)}
+                  </Table.Th>
+                  <Table.Th className={theme.numeric}>
+                    {money(report.total.average, currency)}
+                  </Table.Th>
+                  <Table.Th className={theme.numeric}>
+                    {report.total.total > 0 ? percent(10000) : ""}
+                  </Table.Th>
                 </Table.Tr>
               </Table.Tfoot>
             </Table>
@@ -369,17 +389,17 @@ function Cells({
   return (
     <>
       {row.perMonth.map((value, i) => (
-        <Table.Td key={months[i]} ta="right" fw={weight} style={{ whiteSpace: "nowrap" }}>
+        <Table.Td key={months[i]} className={theme.numeric} fw={weight}>
           {value === 0 ? "–" : money(value, currency)}
         </Table.Td>
       ))}
-      <Table.Td ta="right" fw={weight} style={{ whiteSpace: "nowrap" }}>
+      <Table.Td className={theme.numeric} fw={weight}>
         {money(row.total, currency)}
       </Table.Td>
-      <Table.Td ta="right" fw={weight} style={{ whiteSpace: "nowrap" }}>
+      <Table.Td className={theme.numeric} fw={weight}>
         {money(row.average, currency)}
       </Table.Td>
-      <Table.Td ta="right" fw={weight}>
+      <Table.Td className={theme.numeric} fw={weight}>
         {percent(row.shareBp)}
       </Table.Td>
     </>
@@ -389,18 +409,18 @@ function Cells({
 export function Stat({
   label,
   value,
-  color,
+  negative,
 }: {
   label: string;
   value: string;
-  color?: string | undefined;
+  negative?: boolean;
 }) {
   return (
     <div>
       <Text size="xs" c="dimmed">
         {label}
       </Text>
-      <Text size="xl" fw={600} c={color ?? "inherit"}>
+      <Text size="xl" fw={negative ? 700 : 600}>
         {value}
       </Text>
     </div>

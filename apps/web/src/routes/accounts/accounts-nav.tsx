@@ -20,6 +20,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DragHandle, useDragAccessibility, useDragSensors, useSortableItem } from "../../dnd.tsx";
 import { useFormat } from "../../i18n/format.ts";
+import classes from "../../theme.module.css";
 import { AccountDialog } from "./account-dialog.tsx";
 import { type Account, accountsQuery, toReviewCountQuery, useReorderAccounts } from "./queries.ts";
 
@@ -50,7 +51,7 @@ export function AccountsNav({
   const section = (onBudget: boolean) =>
     accounts.data?.accounts.filter((a) => a.onBudget === onBudget) ?? [];
   const balance = (amount: number) => (
-    <Text size="sm" c={amount < 0 ? "red" : "dimmed"}>
+    <Text size="sm" fw={amount < 0 ? 700 : 500} className={classes.numeric}>
       {money(amount, currency)}
     </Text>
   );
@@ -79,6 +80,8 @@ export function AccountsNav({
                   {...props}
                 />
               )}
+              px={6}
+              py={7}
               active={accountId === account.id}
               label={
                 <Group gap={6} wrap="nowrap">
@@ -92,13 +95,13 @@ export function AccountsNav({
                   </Text>
                   {account.bank && account.bank.difference !== 0 && (
                     <Tooltip label={t("approval.differenceTooltip")}>
-                      <Text span c="yellow.7" lh={1}>
+                      <Text span bg="warning.6" lh={1}>
                         <IconAlertTriangle size={14} aria-label={t("approval.differenceTooltip")} />
                       </Text>
                     </Tooltip>
                   )}
                   {account.closedAt && (
-                    <Badge size="xs" variant="light" color="gray">
+                    <Badge size="xs" variant="compact" color="gray">
                       {t("accounts.closed")}
                     </Badge>
                   )}
@@ -130,7 +133,7 @@ export function AccountsNav({
           leftSection={<IconWallet size={18} stroke={1.5} />}
           rightSection={
             review.data && review.data.count > 0 ? (
-              <Badge color="yellow" variant="filled" size="sm" title={t("transactions.toReview")}>
+              <Badge color="warning" variant="filled" size="sm" title={t("transactions.toReview")}>
                 {review.data.count}
               </Badge>
             ) : undefined
@@ -141,15 +144,16 @@ export function AccountsNav({
       <Collapse expanded={alwaysOpen || onAccounts}>
         <Stack
           gap="sm"
-          ml="md"
+          ml={2}
           mt={4}
-          pl="xs"
+          pl={2}
           style={{ borderLeft: "1px solid var(--mantine-color-default-border)" }}
         >
           {accounts.isPending ? (
             <Skeleton height={80} />
           ) : accounts.isError ? (
-            <Text size="sm" c="red">
+            <Text size="sm">
+              <IconAlertTriangle size={14} color="var(--mantine-color-danger-6)" />{" "}
               {t("accounts.loadFailed")}
             </Text>
           ) : accounts.data.accounts.length === 0 ? (
@@ -166,19 +170,14 @@ export function AccountsNav({
             {canEdit && (
               <Button
                 size="xs"
-                variant="light"
+                variant="subtle"
                 leftSection={<IconPlus size={14} />}
                 onClick={() => setAdding(true)}
               >
                 {t("accounts.add")}
               </Button>
             )}
-            <Button
-              size="xs"
-              variant="subtle"
-              color="gray"
-              onClick={() => setShowClosed((v) => !v)}
-            >
+            <Button size="xs" variant="subtle" onClick={() => setShowClosed((v) => !v)}>
               {showClosed ? t("accounts.hideClosed") : t("accounts.showClosed")}
             </Button>
           </Group>

@@ -1,4 +1,5 @@
 import { Alert, Button, Group, Modal, Select, Stack, Switch, TextInput } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,11 +44,16 @@ export function AccountDialog({
   const [balance, setBalance] = useState("");
   const [date, setDate] = useState(todayIso());
   const [error, setError] = useState<string | null>(null);
+  const [missingName, setMissingName] = useState(false);
   const [balanceError, setBalanceError] = useState<string | null>(null);
   const pending = mutations.create.isPending || mutations.update.isPending;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!name.trim()) {
+      setMissingName(true);
+      return;
+    }
     setError(null);
     setBalanceError(null);
     try {
@@ -113,11 +119,16 @@ export function AccountDialog({
           <TextInput
             label={t("accounts.form.name")}
             placeholder={t("accounts.form.namePlaceholder")}
-            required
+            withAsterisk
+            aria-required
+            error={missingName && t("accounts.form.nameRequired")}
             data-autofocus
             maxLength={100}
             value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
+            onChange={(e) => {
+              setName(e.currentTarget.value);
+              setMissingName(false);
+            }}
           />
           <Select
             label={t("accounts.form.type")}
@@ -165,12 +176,16 @@ export function AccountDialog({
               />
             </Group>
           )}
-          {error && <Alert color="red">{error}</Alert>}
+          {error && (
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+              {error}
+            </Alert>
+          )}
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="subtle" onClick={onClose}>
               {t("accounts.menu.cancel")}
             </Button>
-            <Button type="submit" loading={pending} disabled={name.trim() === ""}>
+            <Button type="submit" loading={pending}>
               {account ? t("accounts.menu.save") : t("accounts.form.submit")}
             </Button>
           </Group>

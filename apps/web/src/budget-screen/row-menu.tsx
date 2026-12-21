@@ -23,7 +23,6 @@ export function RowMenu({
         {/* Not a tab stop: Tab should flow through the assigned fields. */}
         <ActionIcon
           variant="subtle"
-          color="gray"
           tabIndex={-1}
           aria-label={t("categories.actions", { name: label })}
         >

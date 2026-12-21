@@ -9,9 +9,11 @@ import {
 } from "@budget-budget/core";
 import { CompositeChart } from "@mantine/charts";
 import { Alert, Group, Paper, SegmentedControl, Stack, Table, Text, Title } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../../i18n/format.ts";
+import theme from "../../../theme.module.css";
 import { defaultResolution } from "./model.ts";
 import { useStoredChoice } from "./stored-choice.ts";
 
@@ -97,12 +99,12 @@ export function ProjectionPanel({
           </Group>
         </Group>
         {current.neverEnds && (
-          <Alert color="orange">
+          <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
             {t("loan.projection.neverEnds", { years: MAX_PROJECTION_YEARS })}
           </Alert>
         )}
         {scenario?.neverEnds && !current.neverEnds && (
-          <Alert color="orange">
+          <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
             {t("loan.projection.scenarioNeverEnds", { years: MAX_PROJECTION_YEARS })}
           </Alert>
         )}
@@ -110,14 +112,14 @@ export function ProjectionPanel({
           <Text c="dimmed">{t("loan.projection.empty")}</Text>
         ) : view === "chart" ? (
           <CompositeChart
-            h={340}
+            h={{ base: 420, sm: 340 }}
             dataKey="period"
             data={data}
             withRightYAxis
             withDots={false}
             curveType="linear"
             withLegend
-            legendProps={{ verticalAlign: "bottom", height: 40 }}
+            legendProps={{ verticalAlign: "bottom" }}
             valueFormatter={(value) => money(value, currency)}
             yAxisProps={{ width: 84 }}
             rightYAxisProps={{ width: 92 }}
@@ -169,14 +171,18 @@ export function ProjectionPanel({
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t("loan.projection.period")}</Table.Th>
-                  <Table.Th ta="right">{t("loan.projection.payment")}</Table.Th>
-                  <Table.Th ta="right">{t("loan.projection.interest")}</Table.Th>
-                  <Table.Th ta="right">{t("loan.projection.principal")}</Table.Th>
-                  <Table.Th ta="right">{t("loan.projection.debt")}</Table.Th>
+                  <Table.Th className={theme.numeric}>{t("loan.projection.payment")}</Table.Th>
+                  <Table.Th className={theme.numeric}>{t("loan.projection.interest")}</Table.Th>
+                  <Table.Th className={theme.numeric}>{t("loan.projection.principal")}</Table.Th>
+                  <Table.Th className={theme.numeric}>{t("loan.projection.debt")}</Table.Th>
                   {scenario && (
                     <>
-                      <Table.Th ta="right">{t("loan.projection.scenarioInterest")}</Table.Th>
-                      <Table.Th ta="right">{t("loan.projection.scenarioDebt")}</Table.Th>
+                      <Table.Th className={theme.numeric}>
+                        {t("loan.projection.scenarioInterest")}
+                      </Table.Th>
+                      <Table.Th className={theme.numeric}>
+                        {t("loan.projection.scenarioDebt")}
+                      </Table.Th>
                     </>
                   )}
                 </Table.Tr>
@@ -185,18 +191,24 @@ export function ProjectionPanel({
                 {merged.map(({ key, current: c, scenario: s }) => (
                   <Table.Tr key={key}>
                     <Table.Td>{label(key)}</Table.Td>
-                    <Table.Td ta="right">{c ? money(c.payment, currency) : ""}</Table.Td>
-                    <Table.Td ta="right">{c ? money(c.interest, currency) : ""}</Table.Td>
-                    <Table.Td ta="right">{c ? money(c.principal, currency) : ""}</Table.Td>
-                    <Table.Td ta="right" fw={600}>
+                    <Table.Td className={theme.numeric}>
+                      {c ? money(c.payment, currency) : ""}
+                    </Table.Td>
+                    <Table.Td className={theme.numeric}>
+                      {c ? money(c.interest, currency) : ""}
+                    </Table.Td>
+                    <Table.Td className={theme.numeric}>
+                      {c ? money(c.principal, currency) : ""}
+                    </Table.Td>
+                    <Table.Td className={theme.numeric} fw={600}>
                       {c ? money(c.debt, currency) : ""}
                     </Table.Td>
                     {scenario && (
                       <>
-                        <Table.Td ta="right" c="grape">
+                        <Table.Td className={theme.numeric}>
                           {s ? money(s.interest, currency) : ""}
                         </Table.Td>
-                        <Table.Td ta="right" c="grape" fw={600}>
+                        <Table.Td className={theme.numeric} fw={600}>
                           {s ? money(s.debt, currency) : ""}
                         </Table.Td>
                       </>

@@ -4,13 +4,14 @@
  */
 import type { MonthKey } from "@budget-budget/core";
 import { Button, Menu, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { IconTarget, IconWand } from "@tabler/icons-react";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { notify } from "../notify.tsx";
+import shared from "../theme.module.css";
 import { type MonthData, monthKey, monthsKey } from "./data.ts";
 
 const budgetApi = api.workspaces[":workspaceId"];
@@ -71,7 +72,7 @@ export function useQuickAssign(workspaceId: string, month: MonthKey) {
         json: { source, period, ...(categoryIds && { categoryIds }) },
       });
       if (!res.ok) {
-        notifications.show({ color: "red", message: t("budgetScreen.actionFailed") });
+        notify({ color: "danger", message: t("budgetScreen.actionFailed") });
         void queryClient.invalidateQueries({ queryKey: monthsKey(workspaceId) });
         return;
       }
@@ -126,7 +127,7 @@ function AverageItems({
             disabled={noHistory || averages.months[period] === 0}
             rightSection={
               !noHistory && (
-                <Text size="xs" c="dimmed" ml="md" style={{ fontVariantNumeric: "tabular-nums" }}>
+                <Text size="xs" c="dimmed" ml="md" className={shared.numeric}>
                   {money(sum)}
                 </Text>
               )
@@ -194,7 +195,7 @@ export function QuickAssignMenu({
   return (
     <Menu position="bottom-end" withinPortal onOpen={quick.request}>
       <Menu.Target>
-        <Button variant="light" size="xs" leftSection={<IconWand size={14} />}>
+        <Button variant="subtle" size="xs" leftSection={<IconWand size={14} />}>
           {t("quickAssign.title")}
         </Button>
       </Menu.Target>

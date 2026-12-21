@@ -21,8 +21,8 @@ extend the data set instead, so the next run shows the same.
 
 Use Orca's built-in browser (the `orca-cli` skill, `references/browser.md`): open the URL with
 `orca tab create`, log in as `demo@example.com` (password `demo-demo-demo`, fill it with
-`--value-stdin`), then `orca screenshot` / `orca full-screenshot` and read the PNG. Check both
-color schemes and a phone width (`orca viewport --width 390 --height 844 --mobile`) when the
+`--value-stdin`), then `orca screenshot` / `orca full-screenshot` and read the PNG. Check light mode only, at desktop
+width and a phone width (`orca viewport --width 390 --height 844 --mobile`) when the
 change is visual. The UI is German first: review German texts.
 
 ## Feedback from the owner

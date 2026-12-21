@@ -7,7 +7,6 @@ import {
   Button,
   Card,
   Code,
-  Container,
   Group,
   Loader,
   SegmentedControl,
@@ -30,7 +29,9 @@ import { Trans, useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { StatusIcon } from "../status-icon.tsx";
 import { HealthchecksAllowlistCard } from "./healthchecks-allowlist.tsx";
+import { SettingsPage } from "./settings-page.tsx";
 import { fetchSystem, type SystemInfo, systemQueryKey } from "./system-query.ts";
 
 const CHANNELS: Channel[] = ["stable", "beta", "dev"];
@@ -87,49 +88,51 @@ export function SystemPage() {
   });
 
   return (
-    <Container size="sm" py="md">
-      <Stack gap="lg">
-        <Title order={2}>{t("system.title")}</Title>
+    <SettingsPage>
+      <Title order={2}>{t("system.title")}</Title>
 
-        <Card withBorder padding="lg">
-          <Group justify="space-between">
-            <div>
-              <Text size="sm" c="dimmed">
-                {t("system.runningVersion")}
-              </Text>
-              <Text fw={600} ff="monospace">
-                {system.data?.version ?? "…"}
-              </Text>
-            </div>
-            {updatingFrom && (
-              <Badge color="blue" variant="light" leftSection={<Loader size={10} color="blue" />}>
-                {system.isError ? t("system.restarting") : t("system.updating")}
-              </Badge>
-            )}
-          </Group>
-        </Card>
+      <Card withBorder padding="lg">
+        <Group justify="space-between">
+          <div>
+            <Text size="sm" c="dimmed">
+              {t("system.runningVersion")}
+            </Text>
+            <Text fw={600} ff="monospace">
+              {system.data?.version ?? "…"}
+            </Text>
+          </div>
+          {updatingFrom && (
+            <Badge
+              color="info"
+              variant="light"
+              leftSection={<Loader size={10} color="var(--cc-ink)" />}
+            >
+              {system.isError ? t("system.restarting") : t("system.updating")}
+            </Badge>
+          )}
+        </Group>
+      </Card>
 
-        {system.isError && !updatingFrom && (
-          <Alert color="red" icon={<IconAlertTriangle />} title={t("system.unreachable")}>
-            {String(system.error)}
-          </Alert>
-        )}
+      {system.isError && !updatingFrom && (
+        <Alert color="danger" icon={<IconAlertTriangle />} title={t("system.unreachable")}>
+          {String(system.error)}
+        </Alert>
+      )}
 
-        {system.data && (
-          <UpdatesCard
-            info={system.data.updater}
-            checking={check.isPending}
-            updating={update.isPending || updatingFrom !== null}
-            switchingTo={channel.isPending ? channel.variables : null}
-            onCheck={() => check.mutate()}
-            onUpdate={() => update.mutate()}
-            onChannel={(value) => channel.mutate(value)}
-          />
-        )}
+      {system.data && (
+        <UpdatesCard
+          info={system.data.updater}
+          checking={check.isPending}
+          updating={update.isPending || updatingFrom !== null}
+          switchingTo={channel.isPending ? channel.variables : null}
+          onCheck={() => check.mutate()}
+          onUpdate={() => update.mutate()}
+          onChannel={(value) => channel.mutate(value)}
+        />
+      )}
 
-        <HealthchecksAllowlistCard />
-      </Stack>
-    </Container>
+      <HealthchecksAllowlistCard />
+    </SettingsPage>
   );
 }
 
@@ -164,7 +167,7 @@ function UpdatesCard({
   if (info.kind === "unreachable") {
     return (
       <Alert
-        color="orange"
+        color="warning"
         icon={<IconAlertTriangle />}
         title={t("system.updates.updaterUnreachable")}
       />
@@ -213,7 +216,7 @@ function UpdatesCard({
         )}
 
         {status.available ? (
-          <Alert color="teal" icon={<IconRocket />} title={t("system.updates.availableTitle")}>
+          <Alert color="success" icon={<IconRocket />} title={t("system.updates.availableTitle")}>
             <Text size="sm">
               <Code>{status.current?.version}</Code> → <Code>{status.available.version}</Code>
             </Text>
@@ -241,7 +244,7 @@ function UpdatesCard({
 
         {blocked && (
           <Alert
-            color="red"
+            color="danger"
             icon={<IconAlertTriangle />}
             title={t("system.updates.migrations.blockedTitle")}
           >
@@ -258,7 +261,7 @@ function UpdatesCard({
 
         {rejected && (
           <Alert
-            color="red"
+            color="danger"
             icon={<IconShieldOff />}
             title={t("system.updates.verification.rejectedTitle")}
           >
@@ -273,7 +276,7 @@ function UpdatesCard({
 
         {verification?.enabled === false && (
           <Alert
-            color="orange"
+            color="warning"
             icon={<IconShieldOff />}
             title={t("system.updates.verification.offTitle")}
           >
@@ -282,14 +285,14 @@ function UpdatesCard({
         )}
 
         {status.lastError && status.state === "failed" && !rejected && (
-          <Alert color="red" icon={<IconAlertTriangle />} title={t("system.updates.errorTitle")}>
+          <Alert color="danger" icon={<IconAlertTriangle />} title={t("system.updates.errorTitle")}>
             {status.lastError}
           </Alert>
         )}
 
         <Group>
           <Button
-            variant="default"
+            variant="subtle"
             leftSection={<IconRefresh size={16} />}
             loading={checking || status.state === "checking"}
             disabled={busy}
@@ -414,7 +417,7 @@ function ChangesView({ changes, channel }: { changes: Changes; channel: Channel 
             <Group gap="xs" mb="xs">
               <Title order={5}>{release.name}</Title>
               {release.prerelease && (
-                <Badge size="sm" variant="light" color="grape">
+                <Badge size="sm" variant="light" color="gray">
                   {t("system.updates.changes.prerelease")}
                 </Badge>
               )}
@@ -522,20 +525,35 @@ function StateBadge({ status }: { status: UpdaterStatus }) {
   const { t } = useTranslation();
   switch (status.state) {
     case "checking":
-      return <Badge variant="light">{t("system.state.checking")}</Badge>;
+      return (
+        <Badge size="sm" leftSection={<StatusIcon status="info" />} color="info" variant="light">
+          {t("system.state.checking")}
+        </Badge>
+      );
     case "updating":
-      return <Badge variant="light">{t("system.state.updating")}</Badge>;
+      return (
+        <Badge size="sm" leftSection={<StatusIcon status="info" />} color="info" variant="light">
+          {t("system.state.updating")}
+        </Badge>
+      );
     case "failed":
       return (
-        <Badge color="red" variant="light">
+        <Badge
+          size="sm"
+          leftSection={<StatusIcon status="danger" />}
+          color="danger"
+          variant="light"
+        >
           {t("system.state.failed")}
         </Badge>
       );
     default:
       return status.available ? (
-        <Badge color="teal">{t("system.state.available")}</Badge>
+        <Badge size="sm" leftSection={<StatusIcon status="success" />} color="success">
+          {t("system.state.available")}
+        </Badge>
       ) : (
-        <Badge color="gray" variant="light">
+        <Badge size="sm" color="gray" variant="light">
           {t("system.state.current")}
         </Badge>
       );

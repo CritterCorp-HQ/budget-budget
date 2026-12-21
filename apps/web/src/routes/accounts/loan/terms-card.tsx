@@ -1,5 +1,6 @@
 /** The stored loan terms at a glance, with "Bearbeiten". */
 import { Alert, Button, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../../i18n/format.ts";
 import { schedulesAvailable } from "./model.ts";
@@ -40,7 +41,7 @@ export function TermsCard({
         <Group justify="space-between">
           <Title order={4}>{t("loan.terms.title")}</Title>
           {canEdit && (
-            <Button size="xs" variant="light" onClick={onEdit}>
+            <Button size="xs" variant="subtle" onClick={onEdit}>
               {t("loan.terms.edit")}
             </Button>
           )}
@@ -59,7 +60,9 @@ export function TermsCard({
           <Fact label={t("loan.terms.payment")} value={payment} />
         </SimpleGrid>
         {terms.paymentMode === "schedules" && !schedulesAvailable(view.schedules) && (
-          <Alert color="orange">{t("loan.terms.schedulesGone")}</Alert>
+          <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
+            {t("loan.terms.schedulesGone")}
+          </Alert>
         )}
       </Stack>
     </Paper>

@@ -210,7 +210,6 @@ export function Planner({
               <Result
                 label={t("loan.planner.saved")}
                 value={money(diff.interestSaved, currency)}
-                color={diff.interestSaved > 0 ? "teal" : undefined}
                 hint={
                   diff.monthsSaved !== null && diff.monthsSaved > 0
                     ? t("loan.planner.earlier", { term: termText(t, diff.monthsSaved) })
@@ -267,7 +266,7 @@ export function Planner({
                 )}
                 {comparison && (
                   <Stack gap="xs">
-                    <Text fw={600} c={comparison.difference >= 0 ? "teal" : "blue"}>
+                    <Text fw={600}>
                       {comparison.difference === 0
                         ? t("loan.planner.even")
                         : t(
@@ -303,7 +302,7 @@ export function Planner({
                       curveType="linear"
                       withDots={false}
                       withLegend
-                      legendProps={{ verticalAlign: "bottom", height: 40 }}
+                      legendProps={{ verticalAlign: "bottom" }}
                       valueFormatter={(value) => money(value, currency)}
                       yAxisProps={{ width: 84 }}
                     />
@@ -326,21 +325,17 @@ function Result({
   label,
   value,
   hint,
-  color,
 }: {
   label: string;
   value: string;
   hint?: string | undefined;
-  color?: string | undefined;
 }) {
   return (
     <div>
       <Text size="xs" c="dimmed">
         {label}
       </Text>
-      <Text fw={600} {...(color && { c: color })}>
-        {value}
-      </Text>
+      <Text fw={600}>{value}</Text>
       {hint && (
         <Text size="xs" c="dimmed">
           {hint}

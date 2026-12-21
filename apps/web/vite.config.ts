@@ -27,9 +27,9 @@ export default defineConfig({
         start_url: "/",
         scope: "/",
         display: "standalone",
-        // Mantine's green (the primary color, theme.ts) and a plain background for the splash.
-        theme_color: "#40c057",
-        background_color: "#ffffff",
+        // Match the light paper surface during startup.
+        theme_color: "#FEF6EA",
+        background_color: "#FEF6EA",
         icons: [
           { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "/icon-512.png", sizes: "512x512", type: "image/png" },

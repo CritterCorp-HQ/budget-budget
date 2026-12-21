@@ -27,11 +27,11 @@ export function OfflineStatus() {
       <Tooltip label={t("offline.status.signInHint")}>
         <Link
           to="/login"
-          style={{ textDecoration: "none", flexShrink: 0 }}
+          style={{ textDecoration: "none", maxWidth: "42vw" }}
           // The session is over: make the login page ask the server instead of trusting a recent answer.
           onClick={() => void client.invalidateQueries({ queryKey: meQuery.queryKey })}
         >
-          <Badge color="orange" style={{ cursor: "pointer" }}>
+          <Badge color="warning" style={{ cursor: "pointer" }}>
             {t("offline.status.signIn")}
           </Badge>
         </Link>
@@ -47,12 +47,12 @@ export function OfflineStatus() {
   ];
   // Where to look: the first entry that failed, else the first one waiting.
   const target = failed[0] ?? entries[0];
-  const color = failed.length > 0 ? "red" : online ? "blue" : "gray";
+  const color = failed.length > 0 ? "danger" : online ? "info" : "warning";
   const common = {
     color,
-    variant: "light",
+    variant: "compact",
     role: "status",
-    style: { flexShrink: 0 },
+    style: { maxWidth: "42vw" },
     ...(!online && { leftSection: <IconCloudOff size={12} /> }),
   } as const;
   const text = parts.join(" · ");
@@ -61,9 +61,9 @@ export function OfflineStatus() {
     <Link
       to="/workspaces/$workspaceId/accounts/$accountId"
       params={{ workspaceId: target.workspaceId, accountId: target.input.accountId }}
-      style={{ textDecoration: "none", flexShrink: 0 }}
+      style={{ textDecoration: "none", maxWidth: "42vw" }}
     >
-      <Badge {...common} style={{ cursor: "pointer", flexShrink: 0 }}>
+      <Badge {...common} style={{ cursor: "pointer", maxWidth: "42vw" }}>
         {text}
       </Badge>
     </Link>

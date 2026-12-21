@@ -1,10 +1,12 @@
 /** Scheduled transactions as the top lines of the register: the next occurrence, dimmed. */
 import { addDays, categoryLabel } from "@budget-budget/core";
-import { Box, Group, Paper, Table, Text } from "@mantine/core";
+import { Box, Group, Table, Text } from "@mantine/core";
 import { IconArrowsExchange, IconCalendarEvent, IconCalendarRepeat } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
+import theme from "../../theme.module.css";
+import styles from "../accounts/accounts.module.css";
 import { todayIso } from "../accounts/transaction-form.tsx";
 import { scheduleView, type useScheduleControls } from "./controls.tsx";
 import { useFrequencyLabel } from "./labels.ts";
@@ -87,39 +89,35 @@ export function ScheduledLine({
         <Table.Td style={cell} title={detail}>
           {detail}
         </Table.Td>
-        <Table.Td ta="right">{outflow}</Table.Td>
-        <Table.Td ta="right">{inflow}</Table.Td>
+        <Table.Td className={theme.numeric}>{outflow}</Table.Td>
+        <Table.Td className={theme.numeric}>{inflow}</Table.Td>
         <Table.Td>{controls.buttons(schedule, canEdit)}</Table.Td>
       </Table.Tr>
     );
   }
+  const meta = [calendarDate(schedule.nextDate), showAccount && view.accountName, category, detail]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <Paper withBorder p="sm" radius="sm" c="dimmed" data-scheduled>
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Box style={{ minWidth: 0 }}>
-          <Group gap={6} wrap="nowrap">
-            {icon}
-            <Text fw={500} truncate inherit>
-              {title || schedule.memo || "–"}
-            </Text>
-          </Group>
-          <Text size="xs">
-            {calendarDate(schedule.nextDate)}
-            {showAccount && ` · ${view.accountName}`}
+    <Box className={styles.item} c="dimmed" data-scheduled>
+      <Group justify="space-between" wrap="nowrap" gap="xs" align="baseline">
+        <Group gap={6} wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+          {icon}
+          <Text fw={500} truncate inherit>
+            {title || schedule.memo || "–"}
           </Text>
-          {category && <Text size="sm">{category}</Text>}
-          <Text size="xs" truncate title={detail}>
-            {detail}
-          </Text>
-        </Box>
-        <Group gap={4} wrap="nowrap">
-          <Text fw={500} inherit>
-            {outflow ? `−${outflow}` : inflow}
-          </Text>
-          {controls.buttons(schedule, canEdit)}
         </Group>
+        <Text fw={500} inherit className={theme.numeric}>
+          {outflow ? `−${outflow}` : inflow}
+        </Text>
       </Group>
-    </Paper>
+      <Group justify="space-between" wrap="nowrap" gap="xs">
+        <Text size="xs" className={styles.meta} title={meta}>
+          {meta}
+        </Text>
+        {controls.buttons(schedule, canEdit)}
+      </Group>
+    </Box>
   );
 }
 

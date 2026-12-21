@@ -3,6 +3,7 @@ import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { providerProps } from "../theme.ts";
 import { type Averages, type QuickAssign, QuickAssignMenu } from "./quick-assign.tsx";
 
 afterEach(cleanup);
@@ -19,7 +20,11 @@ const quick = (data: Averages | undefined) =>
   ({ averages: data, request: vi.fn(), assignAverage: vi.fn() }) as unknown as QuickAssign;
 
 const wrap = (node: React.ReactNode) =>
-  render(<MantineProvider env="test">{node}</MantineProvider>);
+  render(
+    <MantineProvider {...providerProps} env="test">
+      {node}
+    </MantineProvider>,
+  );
 
 describe("QuickAssignMenu", () => {
   it("shows the sum per option over the scope and assigns the chosen one", async () => {

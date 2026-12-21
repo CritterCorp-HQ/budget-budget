@@ -1,5 +1,6 @@
 import { Group, ScrollArea, SegmentedControl, Select, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
+import css from "./budget.module.css";
 import { CATEGORY_FILTERS, type CategoryFilter } from "./filter.ts";
 
 /**
@@ -31,7 +32,8 @@ export function FilterControl({
           allowDeselect={false}
           onChange={(next) => next && onChange(next as CategoryFilter)}
           comboboxProps={{ withinPortal: true }}
-          style={{ flex: 1 }}
+          variant="quiet"
+          className={css.name}
         />
       ) : (
         <ScrollArea type="never">
@@ -45,7 +47,7 @@ export function FilterControl({
         </ScrollArea>
       )}
       {value !== "all" && (
-        <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }} aria-live="polite">
+        <Text size="xs" c="dimmed" aria-live="polite">
           {t("budgetScreen.filter.matches", { count: matches })}
         </Text>
       )}

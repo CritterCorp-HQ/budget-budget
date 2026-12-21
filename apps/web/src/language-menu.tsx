@@ -8,7 +8,7 @@ export function LanguageMenu() {
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
-        <ActionIcon variant="subtle" color="gray" aria-label={t("common.language")}>
+        <ActionIcon variant="subtle" aria-label={t("common.language")}>
           <IconLanguage size={20} stroke={1.5} />
         </ActionIcon>
       </Menu.Target>

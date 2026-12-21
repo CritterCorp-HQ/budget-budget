@@ -3,13 +3,18 @@ import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { providerProps } from "../theme.ts";
 import { AssignDialog } from "./assign-dialog.tsx";
 import { NameInput } from "./dialogs.tsx";
 
 afterEach(cleanup);
 
 const wrap = (node: React.ReactNode) =>
-  render(<MantineProvider env="test">{node}</MantineProvider>);
+  render(
+    <MantineProvider {...providerProps} env="test">
+      {node}
+    </MantineProvider>,
+  );
 
 describe("NameInput", () => {
   it("saves on Enter and jumps to the next name", async () => {

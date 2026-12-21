@@ -55,11 +55,11 @@ export function WorkspaceNav({
       style={{ borderRadius: "var(--mantine-radius-sm)" }}
     />
   );
-  const icon = (Icon: typeof IconSettings) => <Icon size={18} stroke={1.5} />;
+  const icon = (Icon: typeof IconSettings) => <Icon size={18} stroke={1.8} />;
 
   return (
-    <Stack gap="xs" p="xs" component="nav" aria-label={name}>
-      <Title order={4} px="sm" mb={4} lineClamp={2}>
+    <Stack gap={3} p="xs" component="nav" aria-label={name}>
+      <Title order={4} px="sm" mb="xs" lineClamp={2}>
         {name}
       </Title>
       {link(
