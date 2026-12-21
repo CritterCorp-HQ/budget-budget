@@ -80,6 +80,7 @@ export function SessionsCard() {
                         </Text>
                         {session.current && (
                           <Badge
+                            className={styles.badge}
                             size="sm"
                             leftSection={<StatusIcon status="success" />}
                             color="success"

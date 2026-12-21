@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
+import styles from "./settings.module.css";
 import { SettingsPage } from "./settings-page.tsx";
 import { StatusIcon } from "./settings-status.tsx";
 
@@ -125,8 +126,8 @@ export function UsersPage() {
           {t("users.loadFailed")}
         </Alert>
       ) : (
-        <Table.ScrollContainer minWidth={720}>
-          <Table verticalSpacing="xs">
+        <Table.ScrollContainer minWidth={0} type="native">
+          <Table verticalSpacing="xs" className={styles.stackTable}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>{t("users.name")}</Table.Th>
@@ -153,7 +154,7 @@ export function UsersPage() {
                           </Text>
                         )}
                         {isOwner && (
-                          <Badge variant="light" color="gray" size="sm">
+                          <Badge className={styles.badge} variant="light" color="gray" size="sm">
                             {t("users.instanceOwner")}
                           </Badge>
                         )}
@@ -162,8 +163,9 @@ export function UsersPage() {
                         {user.email}
                       </Text>
                     </Table.Td>
-                    <Table.Td>
+                    <Table.Td data-label={t("users.twoFactor")}>
                       <Badge
+                        className={styles.badge}
                         size="sm"
                         leftSection={
                           <StatusIcon status={user.twoFactorEnabled ? "success" : "gray"} />
@@ -174,11 +176,11 @@ export function UsersPage() {
                         {user.twoFactorEnabled ? t("users.twoFactorOn") : t("users.twoFactorOff")}
                       </Badge>
                     </Table.Td>
-                    <Table.Td>{date(user.createdAt)}</Table.Td>
-                    <Table.Td>
+                    <Table.Td data-label={t("users.created")}>{date(user.createdAt)}</Table.Td>
+                    <Table.Td data-label={t("users.lastActive")}>
                       {user.lastActiveAt ? dateTime(user.lastActiveAt) : t("users.never")}
                     </Table.Td>
-                    <Table.Td>
+                    <Table.Td data-label={t("users.workspaces")}>
                       {user.workspaces.length === 0 ? (
                         <Text size="sm" c="dimmed">
                           {t("users.noWorkspaces")}
@@ -196,8 +198,9 @@ export function UsersPage() {
                         </Stack>
                       )}
                     </Table.Td>
-                    <Table.Td>
+                    <Table.Td data-label={t("users.status")}>
                       <Badge
+                        className={styles.badge}
                         size="sm"
                         leftSection={<StatusIcon status={user.disabledAt ? "danger" : "success"} />}
                         color={user.disabledAt ? "danger" : "success"}
@@ -206,7 +209,7 @@ export function UsersPage() {
                         {user.disabledAt ? t("users.disabled") : t("users.active")}
                       </Badge>
                     </Table.Td>
-                    <Table.Td>
+                    <Table.Td className={styles.cellActions}>
                       {!isOwner && (
                         <Group gap="xs" justify="flex-end" wrap="nowrap">
                           {user.disabledAt ? (

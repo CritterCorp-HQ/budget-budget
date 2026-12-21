@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
+import styles from "./settings.module.css";
 import { StatusIcon } from "./settings-status.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "./workspaces.tsx";
 
@@ -89,8 +90,8 @@ export function MembersPage() {
           {error.message}
         </Alert>
       )}
-      <Table.ScrollContainer minWidth={480}>
-        <Table verticalSpacing="xs">
+      <Table.ScrollContainer minWidth={0} type="native">
+        <Table verticalSpacing="xs" className={styles.stackTable}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t("members.name")}</Table.Th>
@@ -113,8 +114,8 @@ export function MembersPage() {
                       </Text>
                     )}
                   </Table.Td>
-                  <Table.Td>{member.email}</Table.Td>
-                  <Table.Td>
+                  <Table.Td data-label={t("members.email")}>{member.email}</Table.Td>
+                  <Table.Td data-label={t("members.role")}>
                     {isOwner ? (
                       <Select
                         w={160}
@@ -130,7 +131,7 @@ export function MembersPage() {
                       t(`roles.${member.role}`)
                     )}
                   </Table.Td>
-                  <Table.Td ta="right">
+                  <Table.Td ta="right" className={styles.cellActions}>
                     {(isOwner || isMe) && (
                       <Tooltip label={isMe ? t("members.leave") : t("members.remove")}>
                         <ActionIcon
