@@ -4,9 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { StatusIcon } from "../status-icon.tsx";
 import { describeUserAgent } from "../user-agent.ts";
 import styles from "./settings.module.css";
-import { StatusIcon } from "./settings-status.tsx";
 
 const sessionsKey = ["account-sessions"] as const;
 

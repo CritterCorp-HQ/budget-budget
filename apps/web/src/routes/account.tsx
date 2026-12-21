@@ -32,10 +32,10 @@ import {
   meQuery,
   regenerateBackupCodes,
 } from "../session.ts";
+import { StatusIcon } from "../status-icon.tsx";
 import { SessionsCard } from "./account-sessions.tsx";
 import { ApiTokensCard } from "./account-tokens.tsx";
 import { SettingsPage } from "./settings-page.tsx";
-import { StatusIcon } from "./settings-status.tsx";
 
 /** Backup codes below this count get a hint to generate new ones. */
 const LOW_BACKUP_CODES = 3;

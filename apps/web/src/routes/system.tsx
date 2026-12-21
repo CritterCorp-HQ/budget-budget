@@ -29,9 +29,9 @@ import { Trans, useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { StatusIcon } from "../status-icon.tsx";
 import { HealthchecksAllowlistCard } from "./healthchecks-allowlist.tsx";
 import { SettingsPage } from "./settings-page.tsx";
-import { StatusIcon } from "./settings-status.tsx";
 import { fetchSystem, type SystemInfo, systemQueryKey } from "./system-query.ts";
 
 const CHANNELS: Channel[] = ["stable", "beta", "dev"];

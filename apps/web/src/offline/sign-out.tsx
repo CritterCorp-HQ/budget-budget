@@ -2,7 +2,7 @@
 import { Alert, Button, Group, Modal } from "@mantine/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StatusIcon } from "../routes/settings-status.tsx";
+import { StatusIcon } from "../status-icon.tsx";
 import { useQueue, useUserId } from "./hooks.ts";
 import { entriesOf } from "./queue.ts";
 

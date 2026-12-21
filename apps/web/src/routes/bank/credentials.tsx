@@ -22,8 +22,8 @@ import { type FormEvent, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
+import { StatusIcon } from "../../status-icon.tsx";
 import styles from "../settings.module.css";
-import { StatusIcon } from "../settings-status.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { bankCredentialsQuery, useBankCredentials } from "./queries.ts";
 

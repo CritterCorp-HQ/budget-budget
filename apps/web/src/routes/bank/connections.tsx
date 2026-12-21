@@ -31,8 +31,8 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { useFormat } from "../../i18n/format.ts";
 import { notify } from "../../notify.tsx";
+import { StatusIcon } from "../../status-icon.tsx";
 import { accountsQuery } from "../accounts/queries.ts";
-import { StatusIcon } from "../settings-status.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import {
   ImportHistory,

@@ -5,7 +5,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api.ts";
 import { notify } from "../../notify.tsx";
-import { StatusIcon } from "../settings-status.tsx";
+import { StatusIcon } from "../../status-icon.tsx";
 
 export function syncErrorText(error: string, t: TFunction) {
   // A run can contain several account-prefixed errors.

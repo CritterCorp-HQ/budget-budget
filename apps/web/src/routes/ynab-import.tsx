@@ -31,9 +31,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { StatusIcon } from "../status-icon.tsx";
 import theme from "../theme.module.css";
 import styles from "./settings.module.css";
-import { StatusIcon } from "./settings-status.tsx";
 
 type BudgetList = InferResponseType<typeof api.ynab.budgets.$post, 200>["budgets"];
 type ImportResult = InferResponseType<typeof api.ynab.import.$post, 200>;

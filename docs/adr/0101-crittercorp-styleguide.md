@@ -19,8 +19,8 @@ interaction and the [cast icons](../../apps/web/public/icons.md).
 
 - Use `color="danger"` for failures and destructive confirmations, `warning` for attention,
   `success` for completion and `info` for information. Pair status fills with ink icons and
-  words. Use `notify` from notify.tsx (defaults to info). For inline errors use ink text
-  beside a danger icon. Avoid coloured text such as `c="red"` on paper due to contrast.
+  words. Use `notify` from notify.tsx (defaults to info) and `StatusIcon` from
+  status-icon.tsx. For inline errors use ink text beside a danger icon. Avoid coloured text such as `c="red"` on paper due to contrast.
 - An action that only opens a confirmation stays quiet (subtle button or subtle ActionIcon
   with an accessible name). The danger fill belongs to the confirming button in the dialog
   and to destructive actions that act at once. No filled danger buttons repeated per row.
