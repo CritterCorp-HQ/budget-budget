@@ -10,6 +10,7 @@ import { useCurrency } from "../../budget-settings.ts";
 import theme from "../../theme.module.css";
 import { useWorkspaceId } from "../workspaces.tsx";
 import { useChartFormat } from "./chart-format.ts";
+import { ChartLegend } from "./chart-legend.tsx";
 import { netWorthQuery } from "./queries.ts";
 import { initialSelection, RangeControls, type Selection } from "./range-controls.tsx";
 import { Stat } from "./spending.tsx";
@@ -64,10 +65,15 @@ export function NetWorthTab() {
                 { name: "net", label: t("reports.net"), color: "blue.6" },
               ]}
               curveType="linear"
-              withLegend
-              legendProps={{ verticalAlign: "bottom", height: 40 }}
               valueFormatter={(value) => money(value, currency)}
               yAxisProps={{ width: 90 }}
+            />
+            <ChartLegend
+              items={[
+                { label: t("reports.assets"), color: "teal.6" },
+                { label: t("reports.debts"), color: "red.6" },
+                { label: t("reports.net"), color: "blue.6" },
+              ]}
             />
           </Paper>
           <Table.ScrollContainer minWidth={480}>

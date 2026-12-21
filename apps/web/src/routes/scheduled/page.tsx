@@ -25,7 +25,7 @@ export function ScheduledPage() {
   const canEdit = budget?.role !== "viewer";
   const query = useQuery(scheduledQuery(workspaceId));
   const controls = useScheduleControls(workspaceId, currency);
-  const phone = useMediaQuery("(max-width: 48em)");
+  const phone = useMediaQuery("(max-width: 75em)");
   const rows = query.data?.scheduledTransactions ?? [];
 
   const entries = rows.map((schedule) => {
