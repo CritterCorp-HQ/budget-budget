@@ -3,6 +3,10 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* With the sidebar the content is narrow well above the phone breakpoint, so steppers stack early. */
+@media (max-width: 80em) {
   .steps {
     flex-direction: column;
     gap: var(--mantine-spacing-xs);
