@@ -408,7 +408,7 @@ export function ScanStep({
             {t("account.twoFactor.scanHelp")}
           </Text>
           {/* Always dark on white, whatever the color scheme: scanners need the contrast. */}
-          <Paper bg="white" p="sm" w="fit-content" withBorder>
+          <Paper bg="#ffffff" p="sm" w="fit-content" withBorder>
             <QRCodeSVG
               value={uri}
               size={176}
