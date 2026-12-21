@@ -20,7 +20,7 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useRef, useState } from "react";
@@ -29,6 +29,7 @@ import { ApiError, type Tag, tagsQuery } from "../accounts/queries.ts";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { useTagMutations } from "./queries.ts";
 import { TagBadge } from "./tag-ui.tsx";
+import styles from "./tags.module.css";
 
 export function TagsPage() {
   const { t } = useTranslation();
@@ -43,7 +44,7 @@ export function TagsPage() {
 
   return (
     <Stack gap="lg" maw={800}>
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
+      <Group justify="space-between" align="flex-start">
         <Stack gap={4}>
           <Title order={2}>{t("tags.title")}</Title>
           <Text size="sm" c="dimmed">
@@ -60,7 +61,9 @@ export function TagsPage() {
       {tags.isPending ? (
         <Skeleton height={64} />
       ) : tags.isError ? (
-        <Alert color="danger">{t("tags.loadFailed")}</Alert>
+        <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+          {t("tags.loadFailed")}
+        </Alert>
       ) : rows.length === 0 ? (
         <Text c="dimmed">{t("tags.empty")}</Text>
       ) : (
@@ -91,7 +94,7 @@ export function TagsPage() {
               {t("tags.deleteImpact", { count: deleting.count })}
             </Text>
             <Group justify="flex-end">
-              <Button variant="default" onClick={() => setDeleting(null)}>
+              <Button variant="subtle" onClick={() => setDeleting(null)}>
                 {t("tags.cancel")}
               </Button>
               <Button
@@ -127,6 +130,7 @@ function TagColorInput(props: {
 }) {
   return (
     <ColorInput
+      variant={props.label ? "default" : "quiet"}
       format="hex"
       withEyeDropper={false}
       swatches={[...TAG_COLORS]}
@@ -220,7 +224,7 @@ function TagRow({
   }
   return (
     <Stack gap={2}>
-      <Group wrap="nowrap" gap="xs" align="flex-start">
+      <Group className={styles.row} gap="xs" align="flex-start">
         <TagColorInput
           aria-label={t("tags.color")}
           value={color}
@@ -229,7 +233,7 @@ function TagRow({
           onBlur={() => saveColor(color)}
         />
         <TextInput
-          style={{ flex: 1, minWidth: 0 }}
+          variant="quiet"
           aria-label={t("tags.name")}
           maxLength={TAG_NAME_MAX_LENGTH}
           value={name}
@@ -249,7 +253,6 @@ function TagRow({
           <Tooltip label={t("tags.delete")}>
             <ActionIcon
               variant="subtle"
-              color="danger"
               aria-label={`${t("tags.delete")}: ${tag.name}`}
               onClick={onDelete}
             >
@@ -302,7 +305,7 @@ function NewTagDialog({ workspaceId, onClose }: { workspaceId: string; onClose: 
           />
           <TagColorInput label={t("tags.color")} value={color} onChange={setColor} />
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="subtle" onClick={onClose}>
               {t("tags.cancel")}
             </Button>
             <Button type="submit" disabled={!valid} loading={create.isPending}>

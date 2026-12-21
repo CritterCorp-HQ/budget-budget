@@ -1,3 +1,5 @@
+import { IconAlertTriangle } from "@tabler/icons-react";
+import theme from "../../theme.module.css";
 /** `/workspaces/$workspaceId/scheduled`: all scheduled (recurring and future-dated) transactions. */
 
 import { categoryLabel } from "@budget-budget/core";
@@ -26,7 +28,7 @@ export function ScheduledPage() {
 
   return (
     <Stack gap="lg" maw={1100}>
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
+      <Group justify="space-between" align="flex-start">
         <Stack gap={4}>
           <Title order={2}>{t("scheduled.title")}</Title>
           <Text size="sm" c="dimmed">
@@ -43,7 +45,9 @@ export function ScheduledPage() {
       {query.isPending ? (
         <Skeleton height={64} />
       ) : query.isError ? (
-        <Alert color="danger">{t("scheduled.loadFailed")}</Alert>
+        <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+          {t("scheduled.loadFailed")}
+        </Alert>
       ) : rows.length === 0 ? (
         <Text c="dimmed">{t("scheduled.empty")}</Text>
       ) : (
@@ -56,7 +60,7 @@ export function ScheduledPage() {
                 <Table.Th>{t("transactions.payee")}</Table.Th>
                 <Table.Th>{t("transactions.category")}</Table.Th>
                 <Table.Th>{t("transactions.repeat")}</Table.Th>
-                <Table.Th ta="right">{t("scheduled.amount")}</Table.Th>
+                <Table.Th className={theme.numeric}>{t("scheduled.amount")}</Table.Th>
                 <Table.Th w={130} />
               </Table.Tr>
             </Table.Thead>
@@ -108,7 +112,7 @@ export function ScheduledPage() {
                         </Text>
                       )}
                     </Table.Td>
-                    <Table.Td ta="right" {...(schedule.amount >= 0 && { c: "teal" })}>
+                    <Table.Td className={theme.numeric} fw={schedule.amount < 0 ? 700 : undefined}>
                       {money(schedule.amount, currency)}
                     </Table.Td>
                     <Table.Td>{controls.buttons(schedule, canEdit)}</Table.Td>

@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { currentMonth } from "../../budget-screen/data.ts";
 import { useFormat } from "../../i18n/format.ts";
 import type { Range } from "./queries.ts";
+import styles from "./reports.module.css";
 
 export type Selection = { preset: ReportPreset | "custom"; range: Range };
 
@@ -68,10 +69,10 @@ export function RangeControls({
   };
 
   return (
-    <Group gap="sm" align="flex-end">
+    <Group className={styles.range} gap="xs" align="flex-end">
       <Select
+        variant="quiet"
         label={t("reports.range")}
-        w={190}
         allowDeselect={false}
         value={value.preset}
         onChange={setPreset}
@@ -81,8 +82,8 @@ export function RangeControls({
         ]}
       />
       <Select
+        variant="quiet"
         label={t("reports.from")}
-        w={170}
         searchable
         allowDeselect={false}
         value={value.range.from}
@@ -90,8 +91,8 @@ export function RangeControls({
         data={options}
       />
       <Select
+        variant="quiet"
         label={t("reports.to")}
-        w={170}
         searchable
         allowDeselect={false}
         value={value.range.to}

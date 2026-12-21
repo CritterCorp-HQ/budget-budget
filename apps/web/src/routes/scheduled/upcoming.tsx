@@ -5,6 +5,7 @@ import { IconArrowsExchange, IconCalendarEvent, IconCalendarRepeat } from "@tabl
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
+import theme from "../../theme.module.css";
 import { todayIso } from "../accounts/transaction-form.tsx";
 import { scheduleView, type useScheduleControls } from "./controls.tsx";
 import { useFrequencyLabel } from "./labels.ts";
@@ -87,8 +88,8 @@ export function ScheduledLine({
         <Table.Td style={cell} title={detail}>
           {detail}
         </Table.Td>
-        <Table.Td ta="right">{outflow}</Table.Td>
-        <Table.Td ta="right">{inflow}</Table.Td>
+        <Table.Td className={theme.numeric}>{outflow}</Table.Td>
+        <Table.Td className={theme.numeric}>{inflow}</Table.Td>
         <Table.Td>{controls.buttons(schedule, canEdit)}</Table.Td>
       </Table.Tr>
     );

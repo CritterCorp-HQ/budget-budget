@@ -12,6 +12,7 @@ import {
   Stack,
   TextInput,
 } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -341,9 +342,13 @@ export function ScheduleDialog({
             maxLength={1000}
             onChange={(e) => setMemo(e.currentTarget.value)}
           />
-          {failed && <Alert color="danger">{t("scheduled.saveFailed")}</Alert>}
+          {failed && (
+            <Alert icon={<IconAlertTriangle size={18} />} color="danger">
+              {t("scheduled.saveFailed")}
+            </Alert>
+          )}
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="subtle" onClick={onClose}>
               {t("transactions.cancel")}
             </Button>
             <Button type="submit" loading={pending}>

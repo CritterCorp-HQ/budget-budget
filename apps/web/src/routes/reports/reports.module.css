@@ -1,0 +1,22 @@
+.range {
+  display: grid;
+  grid-template-columns: 190px repeat(2, 175px);
+  max-width: 100%;
+}
+@media (max-width: 40em) {
+  .range {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .range > :first-child {
+    grid-column: 1 / -1;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+  .tabs button {
+    padding-inline: 6px;
+    font-size: var(--mantine-font-size-xs);
+  }
+}
