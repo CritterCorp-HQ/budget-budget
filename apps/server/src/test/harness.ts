@@ -7,7 +7,7 @@ import { isIP } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { createApp } from "../app.ts";
+import { type AppDeps, createApp } from "../app.ts";
 import { type AuthOptions, createAuth } from "../auth/auth.ts";
 import { type Database, drizzleOptions } from "../db/client.ts";
 import { migrationsFolder } from "../db/migrate.ts";
@@ -139,6 +139,7 @@ export function createTestApp(
     proxies,
     breachCheck,
     log,
+    deps,
   }: {
     updater?: UpdaterClient | undefined;
     version?: string;
@@ -165,6 +166,8 @@ export function createTestApp(
     breachCheck?: AuthOptions["breachCheck"];
     /** Receives the warnings about rejected cross-origin requests. */
     log?: CsrfLog;
+    /** Further dependencies of the app's own areas (e.g. a background job runner). */
+    deps?: Partial<AppDeps>;
   } = {},
 ) {
   const auth = createAuth({
@@ -191,6 +194,7 @@ export function createTestApp(
     today,
     proxies: proxies && trustedProxies(proxies),
     log,
+    ...deps,
   });
   return { app, secrets, client: (options?: ClientOptions) => new TestClient(app, options) };
 }

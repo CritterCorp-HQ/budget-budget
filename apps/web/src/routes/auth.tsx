@@ -1,4 +1,4 @@
-import { MIN_PASSWORD_LENGTH } from "@budget-budget/core";
+import { MAX_USER_NAME_LENGTH, MIN_PASSWORD_LENGTH } from "@budget-budget/core";
 import {
   Alert,
   Anchor,
@@ -53,6 +53,7 @@ export function CredentialsForm({
             label={t("auth.name")}
             autoComplete="name"
             required
+            maxLength={MAX_USER_NAME_LENGTH}
             value={name}
             onChange={(e) => setName(e.currentTarget.value)}
           />

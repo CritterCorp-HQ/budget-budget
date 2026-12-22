@@ -61,6 +61,9 @@ wait_for "bank sync scheduler started (pg-boss)" "grep -q 'bank sync scheduler s
 setup_token=$(sed -n 's/^First-run setup token: //p' "$work/server.log" | tail -1)
 [ -n "$setup_token" ]
 
+setup_token=$(sed -n 's/^First-run setup token: //p' "$work/server.log" | tail -1)
+[ -n "$setup_token" ]
+
 # A fresh installation is open for exactly one sign-up: the owner's.
 curl -fsS "$base/api/setup" | jq -e '.needed == true' > /dev/null
 [ "$(status_of "$base/api/admin/system")" = 401 ]

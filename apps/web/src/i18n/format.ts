@@ -32,6 +32,7 @@ export function useFormat() {
     });
     // Calendar dates ("2026-03-01") have no time zone: format them as UTC so they never shift.
     const calendarDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+    const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
     return {
       locale,
       /** A calendar date such as a transaction's `"2026-03-01"`. */
@@ -51,6 +52,15 @@ export function useFormat() {
       month: (key: MonthKey) => month.format(new Date(`${key}-01T00:00:00Z`)),
       /** "Nov. 26" for chart axes and table headers. */
       monthShort: (key: MonthKey) => monthShort.format(new Date(`${key}-01T00:00:00Z`)),
+      /** "vor 5 Minuten", "in 2 Stunden": distance to now in the largest fitting unit. */
+      relative: (value: Date | string, now = Date.now()) => {
+        const seconds = (new Date(value).getTime() - now) / 1000;
+        const abs = Math.abs(seconds);
+        if (abs < 45) return relative.format(0, "second");
+        if (abs < 45 * 60) return relative.format(Math.round(seconds / 60), "minute");
+        if (abs < 22 * 3600) return relative.format(Math.round(seconds / 3600), "hour");
+        return relative.format(Math.round(seconds / 86400), "day");
+      },
     };
   }, [locale]);
 }

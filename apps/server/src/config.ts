@@ -41,6 +41,11 @@ const schema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
+  /** Disable scheduled jobs and handle explicit requests in-process in the demo. */
+  BACKGROUND_JOBS: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
   /** Directory with the built web app. Served by the API process in production. */
   WEB_DIST: z.string().optional(),
 });

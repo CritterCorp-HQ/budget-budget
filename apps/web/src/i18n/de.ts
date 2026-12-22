@@ -314,6 +314,7 @@ export const de = {
       passwordTooShort: "Das Passwort ist zu kurz (mindestens 12 Zeichen).",
       passwordCompromised:
         "Dieses Passwort taucht in bekannten Datenlecks auf. Bitte wähle ein anderes.",
+      invalidName: "Bitte gib einen Namen mit höchstens 100 Zeichen und ohne Steuerzeichen ein.",
       invalidSetupToken: "Das Einrichtungstoken ist ungültig.",
       signupClosed: "Die Registrierung ist geschlossen. Du brauchst eine Einladung.",
       generic: "Das hat nicht geklappt. Bitte versuche es noch einmal.",
@@ -1282,7 +1283,7 @@ export const de = {
     failed: "Das hat nicht geklappt.",
     invitations: "Einladungen",
     invitationsIntro:
-      "Eine Einladung ist ein Link, der einmal benutzt werden kann und {{days}} Tage gültig ist. Mit ihm kann sich auch jemand ohne Konto registrieren.",
+      "Eine Einladung ist ein Link, der einmal benutzt werden kann und {{days}} Tage gültig ist. Mit ihm kann sich auch jemand ohne Konto registrieren. Er verfällt, sobald die Person, die ihn erstellt hat, nicht mehr Besitzer dieses Arbeitsbereichs ist.",
     inviteRole: "Rolle",
     inviteEmail: "E-Mail (optional)",
     inviteEmailHint:
@@ -1294,6 +1295,7 @@ export const de = {
     pending: "Offene Einladungen",
     noPending: "Keine offenen Einladungen.",
     validUntil: "gültig bis {{date}}",
+    invitedBy: "von {{name}}",
     revoke: "Widerrufen",
     anyEmail: "beliebige E-Mail",
   },
