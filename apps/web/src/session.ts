@@ -102,6 +102,8 @@ export function authErrorMessage(
       return t("auth.errors.passwordTooShort");
     case "PASSWORD_COMPROMISED":
       return t("auth.errors.passwordCompromised");
+    case "INVALID_NAME":
+      return t("auth.errors.invalidName");
     case "INVALID_SETUP_TOKEN":
       return t("auth.errors.invalidSetupToken");
     case "SIGNUP_CLOSED":

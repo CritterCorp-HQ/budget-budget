@@ -9,7 +9,7 @@
  *   a transaction with the invitation claim; calling `/api/auth/sign-up/email` directly is rejected.
  */
 import { timingSafeEqual } from "node:crypto";
-import { MIN_PASSWORD_LENGTH } from "@budget-budget/core";
+import { MIN_PASSWORD_LENGTH, normalizeUserName } from "@budget-budget/core";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -63,12 +63,34 @@ export const SIGNUP_CLOSED = "SIGNUP_CLOSED";
 export const PASSWORD_COMPROMISED = "PASSWORD_COMPROMISED";
 export const SIGN_IN_LOCKED = "SIGN_IN_LOCKED";
 export const ACCOUNT_DISABLED = "ACCOUNT_DISABLED";
+export const INVALID_NAME = "INVALID_NAME";
 
 const signInEmail = (ctx: { path: string; body?: unknown }) => {
   if (ctx.path !== "/sign-in/email") return undefined;
   const email = (ctx.body as Record<string, unknown> | undefined)?.email;
   return typeof email === "string" && email.trim() !== "" ? email : undefined;
 };
+
+/**
+ * better-auth's own endpoints that set the profile (the invitation sign-up goes through
+ * `/sign-up/email` too): the name is checked like everywhere else, and an image is refused, since
+ * nothing shows one. Returns the body with the normalized name.
+ */
+const PROFILE_PATHS = new Set(["/sign-up/email", "/update-user"]);
+
+function checkedProfile(body: unknown): Record<string, unknown> | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  const fields = body as Record<string, unknown>;
+  if (fields.image !== undefined) {
+    throw new APIError("BAD_REQUEST", { code: "IMAGE_NOT_ALLOWED", message: "No image." });
+  }
+  if (fields.name === undefined) return undefined;
+  const name = typeof fields.name === "string" ? normalizeUserName(fields.name) : null;
+  if (name === null) {
+    throw new APIError("BAD_REQUEST", { code: INVALID_NAME, message: "Invalid name." });
+  }
+  return { ...fields, name };
+}
 
 /** Endpoints that set a new password, and the body field that carries it. */
 const NEW_PASSWORD_FIELD: Record<string, string> = {
@@ -152,6 +174,7 @@ function buildAuth(
         if (ctx.path === "/list-sessions") {
           throw new APIError("NOT_FOUND", { message: "Not found" });
         }
+        const profile = PROFILE_PATHS.has(ctx.path) ? checkedProfile(ctx.body) : undefined;
         // better-auth's own endpoints (change password, two-factor settings, get-session, ...)
         // read sessions themselves. Make them see what `requireSession` sees: no session of a
         // disabled account and none past the maximum age (ADR 0024). Only for real requests;
@@ -180,14 +203,19 @@ function buildAuth(
         }
         const field = NEW_PASSWORD_FIELD[ctx.path];
         const password = field && (ctx.body as Record<string, unknown> | undefined)?.[field];
-        if (!breachCheck || typeof password !== "string") return;
-        if (password.length < MIN_PASSWORD_LENGTH) return; // better-auth rejects it with its own error
-        if (await isBreachedPassword(password, breachCheck.fetch, breachCheck.onError)) {
+        if (
+          breachCheck &&
+          typeof password === "string" &&
+          // A shorter one better-auth rejects with its own error.
+          password.length >= MIN_PASSWORD_LENGTH &&
+          (await isBreachedPassword(password, breachCheck.fetch, breachCheck.onError))
+        ) {
           throw new APIError("BAD_REQUEST", {
             code: PASSWORD_COMPROMISED,
             message: "This password appears in known data breaches. Choose a different one.",
           });
         }
+        if (profile) return { context: { body: profile } };
       }),
       after: createAuthMiddleware(async (ctx) => {
         const email = signInEmail(ctx);

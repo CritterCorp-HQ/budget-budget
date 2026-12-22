@@ -1,4 +1,4 @@
-import { MAX_DISPLAY_NAME_LENGTH, MIN_PASSWORD_LENGTH } from "@budget-budget/core";
+import { MAX_USER_NAME_LENGTH, MIN_PASSWORD_LENGTH } from "@budget-budget/core";
 import {
   Alert,
   Badge,
@@ -211,7 +211,7 @@ function DisplayName({ current }: { current: string }) {
             pattern=".*\S.*"
             error={save.error?.message}
             required
-            maxLength={MAX_DISPLAY_NAME_LENGTH}
+            maxLength={MAX_USER_NAME_LENGTH}
             value={name}
             onChange={(e) => {
               save.reset();

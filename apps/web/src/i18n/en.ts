@@ -311,6 +311,7 @@ export const en: Translation = {
       passwordTooShort: "The password is too short (at least 12 characters).",
       passwordCompromised:
         "This password appears in known data breaches. Please choose a different one.",
+      invalidName: "Please enter a name of at most 100 characters, without control characters.",
       invalidSetupToken: "Invalid setup token.",
       signupClosed: "Sign-up is closed. You need an invitation.",
       generic: "That didn't work. Please try again.",
@@ -1275,7 +1276,7 @@ export const en: Translation = {
     failed: "That didn't work.",
     invitations: "Invitations",
     invitationsIntro:
-      "An invitation is a link that can be used once and is valid for {{days}} days. It also lets someone without an account sign up.",
+      "An invitation is a link that can be used once and is valid for {{days}} days. It also lets someone without an account sign up. It stops working when the person who created it is no longer an owner of this workspace.",
     inviteRole: "Role",
     inviteEmail: "Email (optional)",
     inviteEmailHint:
@@ -1287,6 +1288,7 @@ export const en: Translation = {
     pending: "Open invitations",
     noPending: "No open invitations.",
     validUntil: "valid until {{date}}",
+    invitedBy: "by {{name}}",
     revoke: "Revoke",
     anyEmail: "any email",
   },

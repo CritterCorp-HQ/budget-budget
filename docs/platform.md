@@ -108,3 +108,9 @@ entered. Anyone with the link can see that address and register it if unused. Ne
 ownership nor display names are verified. Share links privately. Opening a link lets a new person
 sign up (it is the only way to create an account after the first) or lets a logged-in user join.
 Already being a member keeps the higher role.
+
+An invitation is only as good as its creator: it works only while the person who created it is an
+enabled owner of the workspace. Removing a member, a member leaving, or demoting an owner deletes
+the open invitations they created in that workspace in the same transaction, and accepting
+(or opening) an invitation re-checks the creator, so one created in a race fails too. Other
+owners' invitations stay. The invitation list shows who created each one.

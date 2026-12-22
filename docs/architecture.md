@@ -128,6 +128,11 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   `/account`, which signs out their other sessions. The display name (`users.name`, 1–100
   characters after trimming, not unique) is changed there too (`PATCH /api/account/profile`);
   the email address and sign-in are not affected.
+- **Profile fields** (`auth/auth.ts`): better-auth's own `/sign-up/email` (first account and
+  invitations) and `/update-user` accept a name only as `normalizeUserName` (`packages/core`)
+  allows it (trimmed, at most 100 characters, no control characters or bidi overrides;
+  `400 INVALID_NAME`), and no `image`, since nothing shows one. An app that adds avatars sets them
+  through its own route.
 - **Sessions and user management** ([ADR 0024](adr/0024-sessions-and-user-management.md)):
   users list and end their own sessions (`/api/account/sessions`, ids are opaque, tokens never
   leave the server); sessions idle out after 7 days and die at the latest 30 days after sign-in.
@@ -164,6 +169,15 @@ Done in M1 ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   (the bank's redirect to `/api/bank/callback` is a cross-site GET; it needs the secret `state`).
   Anything new that must accept cross-origin or non-JSON requests (an upload, a webhook) needs an
   explicit, reasoned exception in that middleware.
+- **Request bodies and response headers** (`createApp` in `app.ts`): every body under `/api/*` is
+  bounded before anything parses it (1 MiB; 64 KiB for the public `/api/auth/*` and
+  `/api/invitations/*`), answered with `413 payload_too_large`. A route that needs more (an
+  upload) registers its own larger limit before the general one. Every response, API and static
+  web app, carries `secureHeaders`: a CSP with `default-src 'self'` and `frame-ancestors 'none'`,
+  `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin` and a Permissions-Policy
+  denying camera, microphone and geolocation; an app that needs one of them, or external images,
+  widens exactly that entry. `/api/health` tells anonymous callers only the status; the version
+  is on the owner's System page.
 - **Every `/api/*` route needs a session**, except `/api/health`, `/api/auth/*`, `/api/setup` (is
   first-run setup pending?) and the public half of the invitation flow
   (`/api/invitations/:token`, `…/sign-up`). `/api/admin/*` additionally needs the **instance

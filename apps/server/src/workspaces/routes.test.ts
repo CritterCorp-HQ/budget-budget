@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { categories } from "../db/schema.ts";
+import { categories, workspaceMembers } from "../db/schema.ts";
 import { createTestApp, createTestDatabase, type TestClient } from "../test/harness.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -267,6 +267,74 @@ describe("invitations", () => {
     expect((await owner.delete(`/workspaces/${budget.id}/invitations/${created.id}`)).status).toBe(
       404,
     );
+  });
+
+  describe("of someone who may no longer invite", () => {
+    const open = async (c: TestClient, workspaceId: string) =>
+      (await json<unknown[]>(await c.get(`/workspaces/${workspaceId}/invitations`))).length;
+    const inviteAs = async (c: TestClient, workspaceId: string) =>
+      (await json<{ url: string }>(await c.post(`/workspaces/${workspaceId}/invitations`, {}))).url
+        .split("/")
+        .pop();
+
+    it("stop working when their creator is removed", async () => {
+      const { owner, budget, join, userId } = await world();
+      const second = await join("owner", "second@example.com");
+      const token = await inviteAs(second, budget.id);
+      const keep = await inviteAs(owner, budget.id);
+      expect(await open(owner, budget.id)).toBe(2);
+
+      await owner.delete(`/workspaces/${budget.id}/members/${await userId(second)}`);
+      expect(await open(owner, budget.id)).toBe(1);
+      expect((await owner.get(`/invitations/${token}`)).status).toBe(404);
+      expect((await owner.get(`/invitations/${keep}`)).status).toBe(200);
+    });
+
+    it("stop working when their creator is demoted", async () => {
+      const { owner, budget, join, userId } = await world();
+      const second = await join("owner", "second@example.com");
+      const token = await inviteAs(second, budget.id);
+      await owner.patch(`/workspaces/${budget.id}/members/${await userId(second)}`, {
+        role: "editor",
+      });
+      expect(await open(owner, budget.id)).toBe(0);
+      expect((await owner.get(`/invitations/${token}`)).status).toBe(404);
+    });
+
+    it("stop working when their creator leaves on their own", async () => {
+      const { owner, budget, join, userId } = await world();
+      const second = await join("owner", "second@example.com");
+      await inviteAs(second, budget.id);
+      await second.delete(`/workspaces/${budget.id}/members/${await userId(second)}`);
+      expect(await open(owner, budget.id)).toBe(0);
+    });
+
+    it("are refused on acceptance even if one was left behind", async () => {
+      const { owner, budget, join, userId, client } = await world();
+      const second = await join("owner", "second@example.com");
+      const token = await inviteAs(second, budget.id);
+      // Simulates a race: the membership vanishes without the invitations being revoked.
+      await database.db
+        .delete(workspaceMembers)
+        .where(eq(workspaceMembers.userId, await userId(second)));
+      expect((await owner.get(`/invitations/${token}`)).status).toBe(404);
+      const guest = client();
+      const res = await guest.post(`/invitations/${token}/sign-up`, {
+        name: "Gerd",
+        email: "gerd@example.com",
+        password: "correct horse battery",
+      });
+      expect(res.status).toBe(404);
+    });
+
+    it("show who created them", async () => {
+      const { owner, budget } = await world();
+      await inviteAs(owner, budget.id);
+      const [listed] = await json<{ createdByName: string }[]>(
+        await owner.get(`/workspaces/${budget.id}/invitations`),
+      );
+      expect(listed?.createdByName).toBe("Olga");
+    });
   });
 
   it("restricted to an email only work for that address, case-insensitively", async () => {

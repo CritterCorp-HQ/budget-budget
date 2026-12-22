@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { knownDevices, users } from "../db/schema.ts";
-import { createTestApp, createTestDatabase } from "../test/harness.ts";
+import { createTestApp, createTestDatabase, TEST_SETUP_TOKEN } from "../test/harness.ts";
 import { clearSignInAttempts } from "./sign-in-lockout.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -244,6 +244,63 @@ describe("sign-up after the first user", () => {
     expect((await guest.post(`/invitations/${token}/accept`)).status).toBe(404);
     const mine = await json<{ id: string; role: string }[]>(await guest.get("/workspaces"));
     expect(mine.find((b) => b.id === second.id)?.role).toBe("editor");
+  });
+});
+
+describe("profile fields on better-auth's own endpoints", () => {
+  const names = async () =>
+    (await database.db.select({ name: users.name }).from(users)).map((u) => u.name);
+
+  it("normalizes the name on the first sign-up and refuses bad names and an image", async () => {
+    const client = setup();
+    for (const body of [
+      { name: "x".repeat(101) },
+      { name: "Olga\u202E" },
+      { name: "  " },
+      { name: "Olga", image: "javascript:alert(1)" },
+    ]) {
+      const res = await client().post("/auth/sign-up/email", {
+        setupToken: TEST_SETUP_TOKEN,
+        email: "owner@example.com",
+        password: "correct horse battery",
+        ...body,
+      });
+      expect(res.status).toBe(400);
+    }
+    expect(await names()).toEqual([]);
+    await client().signUp("owner@example.com", "  Olga \n Owner ");
+    expect(await names()).toEqual(["Olga Owner"]);
+  });
+
+  it("checks the name of an invited sign-up the same way", async () => {
+    const client = setup();
+    const owner = client();
+    await owner.signUp("owner@example.com");
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const invite = await json<{ url: string }>(
+      await owner.post(`/workspaces/${workspace.id}/invitations`, { role: "viewer" }),
+    );
+    const token = invite.url.split("/").pop();
+    const res = await client().post(`/invitations/${token}/sign-up`, {
+      name: "Gerd\u0007",
+      email: "gerd@example.com",
+      password: "correct horse battery",
+    });
+    expect(res.status).toBe(400);
+    expect(await json(res)).toMatchObject({ error: "INVALID_NAME" });
+    expect((await client().get(`/invitations/${token}`)).status).toBe(200);
+  });
+
+  it("limits /update-user to a valid name", async () => {
+    const client = setup();
+    const owner = client();
+    await owner.signUp("owner@example.com", "Olga");
+    for (const body of [{ name: "x".repeat(101) }, { image: "https://evil.example/x.png" }]) {
+      expect((await owner.post("/auth/update-user", body)).status).toBe(400);
+    }
+    expect(await names()).toEqual(["Olga"]);
+    expect((await owner.post("/auth/update-user", { name: " Olga  O. " })).status).toBe(200);
+    expect(await names()).toEqual(["Olga O."]);
   });
 });
 

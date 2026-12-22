@@ -1,4 +1,4 @@
-import { MAX_DISPLAY_NAME_LENGTH, SINGLE_PERSON_MODE } from "@budget-budget/core";
+import { MAX_USER_NAME_LENGTH, SINGLE_PERSON_MODE } from "@budget-budget/core";
 import { CHANNELS, type UpdaterStatus } from "@budget-budget/updater";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { APIError } from "better-auth/api";
@@ -74,7 +74,7 @@ export interface AppDeps {
 }
 
 const signUpViaInvitation = z.object({
-  name: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(MAX_USER_NAME_LENGTH),
   email: z.email(),
   password: z.string().min(8).max(128),
 });
@@ -241,7 +241,7 @@ export function createApi({
       .patch(
         "/account/profile",
         requireSession,
-        jsonBody(z.object({ name: z.string().trim().min(1).max(MAX_DISPLAY_NAME_LENGTH) })),
+        jsonBody(z.object({ name: z.string().trim().min(1).max(MAX_USER_NAME_LENGTH) })),
         async (c) => {
           const { name } = c.req.valid("json");
           await db
@@ -292,7 +292,9 @@ export function createApi({
 }
 
 export function createApp(deps: AppDeps) {
-  // Check smaller limits first. Hono reads chunked bodies up to the first limit.
+  // Every request body is bounded before anything parses it, better-auth's included. Check
+  // smaller limits first: Hono reads chunked bodies up to the first limit. A route that needs
+  // more (an upload) registers its own, larger `limit` before the general one.
   const limit = (maxSize: number) =>
     bodyLimit({ maxSize, onError: (c) => c.json({ error: "payload_too_large" }, 413) });
   const publicLimit = limit(64 * 1024);
@@ -304,6 +306,7 @@ export function createApp(deps: AppDeps) {
         strictTransportSecurity: false,
         xFrameOptions: "DENY",
         referrerPolicy: "same-origin",
+        // An app that needs one of these (a barcode scanner: camera) allows it with `["self"]`.
         permissionsPolicy: { camera: [], microphone: [], geolocation: [] },
         contentSecurityPolicy: {
           defaultSrc: ["'self'"],
