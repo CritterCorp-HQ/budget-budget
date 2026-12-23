@@ -324,6 +324,7 @@ async function seedBudget(
       savingsMode: "fixed",
       savingsAmount: 30_000,
       savingsDay: 2,
+      savingsGrowth: 3_000_000,
       targetKind: "amount",
       targetAmount: account.investment?.targetAmount,
     });

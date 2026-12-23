@@ -37,6 +37,8 @@ const terms = (overrides: Record<string, unknown> = {}) =>
     savingsMode: "fixed",
     savingsAmount: 10_000,
     savingsDay: 5,
+    savingsGrowth: 0,
+    savingsGrowthMonth: 1,
     targetKind: "default",
     targetAmount: null,
     targetDate: null,
@@ -63,6 +65,24 @@ describe("monthlySavings", () => {
     day: 20,
     otherCount: 0,
   };
+  it("adds the yearly increase in both modes", () => {
+    const grown = { savingsGrowth: 3_000_000, savingsGrowthMonth: 4 };
+    const growth = { rate: 3_000_000, month: 4 };
+    expect(monthlySavings(view({ terms: terms(grown) }))).toEqual({
+      amount: 10_000,
+      day: 5,
+      growth,
+    });
+    expect(
+      monthlySavings(
+        view({
+          terms: terms({ ...grown, savingsMode: "schedules", savingsAmount: null }),
+          schedules,
+        }),
+      ),
+    ).toEqual({ amount: 25_000, day: 20, growth });
+  });
+
   it("uses the fixed amount, the schedules or nothing", () => {
     expect(monthlySavings(view({ terms: terms() }))).toEqual({ amount: 10_000, day: 5 });
     expect(monthlySavings(view({ schedules }))).toEqual({ amount: 25_000, day: 20 });

@@ -4,10 +4,12 @@ import {
   aggregateInvestment,
   applyInvestmentScenario,
   compareInvestmentScenario,
+  grownAmount,
   historicalReturn,
   type InvestmentProjectionInput,
   periodFactor,
   projectInvestment,
+  raisesBetween,
   returnFor,
 } from "./investment.ts";
 
@@ -180,5 +182,58 @@ describe("aggregateInvestment", () => {
     const years = aggregateInvestment(projection.steps, "year", base);
     expect(years[0]?.key).toBe("2026");
     expect(years[0]?.contribution).toBe(200_000);
+  });
+});
+
+describe("yearly increase of the savings", () => {
+  const saving: InvestmentProjectionInput = {
+    ...base,
+    rate: 0,
+    savings: { amount: 10_000, day: 1, growth: { rate: 3_000_000, month: 1 } },
+  };
+  const paid = (input: InvestmentProjectionInput, date: string) =>
+    projectInvestment(input).steps.find((s) => s.date === date)?.contribution;
+
+  it("raises the amount once a year and rounds half up each time", () => {
+    expect(grownAmount(10_000, 3_000_000, 2)).toBe(10_609);
+    // 50 × 1.01 = 50.5 → 51, then 51.51 → 52.
+    expect(grownAmount(50, 1_000_000, 1)).toBe(51);
+    expect(grownAmount(50, 1_000_000, 2)).toBe(52);
+    expect(grownAmount(10_000, 0, 5)).toBe(10_000);
+  });
+
+  it("counts the chosen months after the month the amount is current in", () => {
+    expect(raisesBetween("2026-10-12", "2026-12-31", 1)).toBe(0);
+    expect(raisesBetween("2026-10-12", "2027-01-01", 1)).toBe(1);
+    expect(raisesBetween("2026-10-12", "2028-01-01", 1)).toBe(2);
+    // The current month is already included in today's amount.
+    expect(raisesBetween("2027-04-02", "2027-04-30", 4)).toBe(0);
+    expect(raisesBetween("2027-04-02", "2028-04-01", 4)).toBe(1);
+  });
+
+  it("applies from the savings date of the chosen month", () => {
+    expect(paid(saving, "2026-12-01")).toBe(10_000);
+    expect(paid(saving, "2027-01-01")).toBe(10_300);
+    expect(paid(saving, "2028-01-01")).toBe(10_609);
+  });
+
+  it("raises a simulated new amount from the month it starts", () => {
+    const scenario = applyInvestmentScenario(saving, {
+      savings: { amount: 20_000, from: "2027-06-01" },
+    });
+    expect(paid(scenario, "2027-05-01")).toBe(10_300);
+    expect(paid(scenario, "2027-06-01")).toBe(20_000);
+    expect(paid(scenario, "2028-01-01")).toBe(20_600);
+  });
+
+  it("can be replaced or switched off in the simulator", () => {
+    expect(paid(applyInvestmentScenario(saving, { growth: 10_000_000 }), "2027-01-01")).toBe(
+      11_000,
+    );
+    expect(paid(applyInvestmentScenario(saving, { growth: 0 }), "2027-01-01")).toBe(10_000);
+    const without = { ...saving, savings: { amount: 10_000, day: 1 } };
+    expect(paid(applyInvestmentScenario(without, { growth: 5_000_000 }), "2027-01-01")).toBe(
+      10_500,
+    );
   });
 });

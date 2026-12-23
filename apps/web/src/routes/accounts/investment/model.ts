@@ -20,13 +20,18 @@ export const schedulesAvailable = (schedules: InvestmentView["schedules"]) =>
  */
 export function monthlySavings(view: InvestmentView): Savings {
   const terms = view.terms;
+  // The yearly increase applies to both modes, in the projection only.
+  const growth =
+    terms && terms.savingsGrowth > 0
+      ? { growth: { rate: terms.savingsGrowth, month: terms.savingsGrowthMonth } }
+      : {};
   if (terms?.savingsMode === "fixed") {
-    return { amount: terms.savingsAmount ?? 0, day: terms.savingsDay };
+    return { amount: terms.savingsAmount ?? 0, day: terms.savingsDay, ...growth };
   }
   if (schedulesAvailable(view.schedules) && view.schedules.day !== null) {
-    return { amount: view.schedules.total, day: view.schedules.day };
+    return { amount: view.schedules.total, day: view.schedules.day, ...growth };
   }
-  return { amount: 0, day: terms?.savingsDay ?? 1 };
+  return { amount: 0, day: terms?.savingsDay ?? 1, ...growth };
 }
 
 export type RateSource = "expected" | "historical";
@@ -137,3 +142,9 @@ export function chartPoints(input: {
   }
   return [...points.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
+
+/** The name of the month 1-12 in the UI language. */
+export const monthName = (month: number, locale: string) =>
+  new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
+    new Date(Date.UTC(2000, month - 1, 1)),
+  );

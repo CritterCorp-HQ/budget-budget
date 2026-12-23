@@ -18,6 +18,8 @@ export interface InvestmentTermsInput {
   savingsMode: SavingsMode;
   savingsAmount?: number | null | undefined;
   savingsDay: number;
+  savingsGrowth?: number | undefined;
+  savingsGrowthMonth?: number | undefined;
   targetKind: TargetKind;
   targetAmount?: number | null | undefined;
   targetDate?: string | null | undefined;

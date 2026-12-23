@@ -45,6 +45,17 @@ Modes of `savingsMode`, switchable at any time:
 2. `fixed`: a monthly amount (0 allowed) on a day (default the 1st). Switching from 1 to 2 prefills
    the amount last computed.
 
+### Yearly increase ("Dynamik")
+
+An optional rate per year (0 to 100 %, default none) and the month it applies in (default
+January), for both modes. From the savings date of that month on, the monthly amount is raised by
+the rate, compounded year by year and rounded half up to the cent after each raise. Today's amount
+already includes the current month, so the first raise is in the next such month.
+
+It only changes the projection and the simulator: schedules are not edited, and a fixed amount
+stays as entered until it is changed. The terms store `savingsGrowth` (millionths of a percent) and
+`savingsGrowthMonth`; a `PUT` without them keeps what is stored.
+
 ## Plan target
 
 Stored per account (`targetKind`), changeable at any time: `default` (rolling, the next 5 years),
@@ -86,8 +97,9 @@ payments (a withdrawal never takes more than there is).
 ## Simulator
 
 Combinable inputs: a new monthly savings rate from a date (default the next savings date), a
-one-off payment (negative = withdrawal) on a date (default today) and a different return from
-today. Output: with an end date or the default horizon the value and gain at the end and the
+one-off payment (negative = withdrawal) on a date (default today), a different return from today
+and a different yearly increase (0 switches it off). A new savings rate is current in the month it
+starts and is raised from then on. Output: with an end date or the default horizon the value and gain at the end and the
 difference to the plan; with a target amount the date it is reached and the time saved or lost.
 The scenario is drawn dashed in the chart and shown next to the plan in the table. Nothing is
 saved or applied.
@@ -99,5 +111,4 @@ from an investment or savings account (the expected return, else the historical 
 
 ## Out of scope
 
-Taxes (everything is gross), individual securities and prices, savings rate growth (BB-31),
-inflation (BB-32), volatility (BB-33), withdrawal plans (BB-34).
+Taxes (everything is gross), individual securities and prices, inflation (BB-32), volatility (BB-33), withdrawal plans (BB-34).

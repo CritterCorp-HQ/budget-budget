@@ -1142,12 +1142,12 @@ export const de = {
       empty: "Noch keine Prognose.",
       neverReached:
         "Das Ziel von {{amount}} wird so nicht erreicht (die Prognose endet nach {{years}} Jahren). Mehr Sparrate oder Rendite helfen.",
-      note: "Brutto, ohne Steuern. Rendite und Sparrate werden unverändert fortgeschrieben.",
+      note: "Brutto, ohne Steuern. Rendite und Sparrate (mit ihrer Dynamik) werden fortgeschrieben.",
     },
     simulator: {
       title: "Simulator",
       intro:
-        "Was ändern eine andere Sparrate, eine Einmalzahlung oder eine andere Rendite? Alles ist kombinierbar.",
+        "Was ändern eine andere Sparrate, Dynamik oder Rendite oder eine Einmalzahlung? Alles ist kombinierbar.",
       newSavings: "Neue Sparrate pro Monat",
       nowSaving: "Aktuell: {{amount}}",
       savingsFrom: "Ab",
@@ -1156,8 +1156,10 @@ export const de = {
       oneOffDate: "Datum der Einmalzahlung",
       rate: "Andere Rendite",
       rateHint: "Rendite pro Jahr ab heute, aktuell {{rate}} %",
+      growth: "Andere Dynamik",
+      growthHint: "Pro Jahr, aktuell {{rate}} %",
       empty:
-        "Gib eine Sparrate, eine Einmalzahlung oder eine Rendite ein, um ein Szenario zu sehen.",
+        "Gib eine Sparrate, eine Einmalzahlung, eine Rendite oder eine Dynamik ein, um ein Szenario zu sehen.",
       endValue: "Wert am {{date}}",
       differenceValue: "Unterschied zum Plan",
       endGain: "Gewinn bis dahin",
@@ -1179,6 +1181,7 @@ export const de = {
       savings: "Sparrate",
       fromSchedules: "Aus Daueraufträgen: {{amount}} im Monat, am {{day}}.",
       fixedSavings: "{{amount}} im Monat, am {{day}}.",
+      growth: "Dynamik: +{{rate}} % pro Jahr, jeweils ab {{month}}",
       target: "Planziel",
       targetDefault: "Die nächsten 5 Jahre",
       targetAmount: "Bis {{amount}} erreicht sind",
@@ -1223,6 +1226,10 @@ export const de = {
       fixedHint: "Auch 0 ist möglich: das Guthaben wächst nur durch die Rendite.",
       savingsAmount: "Sparrate pro Monat",
       savingsDay: "Spartag",
+      growth: "Dynamik pro Jahr",
+      growthHint: "Um so viel steigt die Sparrate jährlich. Leer: gar nicht.",
+      growthMonth: "Erhöhung im",
+      growthMonthHint: "Ab dem Spartag dieses Monats.",
       target: "Planziel",
       targetHint: "Bis wann die Prognose läuft. Das Ziel bleibt, bis du es änderst.",
       targets: {

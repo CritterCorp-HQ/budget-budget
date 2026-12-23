@@ -44,6 +44,7 @@ export function Simulator({
   const [oneOffText, setOneOffText] = useState("");
   const [oneOffDate, setOneOffDate] = useState(input.today);
   const [rateText, setRateText] = useState("");
+  const [growthText, setGrowthText] = useState("");
 
   const parsed = useMemo(() => {
     const amount = (text: string, allow: { negative: boolean; zero: boolean }) => {
@@ -69,12 +70,22 @@ export function Simulator({
         rateError = true;
       }
     }
+    let growth: number | undefined;
+    let growthError = false;
+    if (growthText.trim() !== "") {
+      try {
+        growth = parsePercentInput(growthText, locale);
+      } catch {
+        growthError = true;
+      }
+    }
     const savingsDateOk = isDate(savingsFrom);
     const oneOffDateOk = isDate(oneOffDate);
     const scenario: InvestmentScenario | undefined =
       (savings.value !== undefined && savingsDateOk) ||
       (oneOff.value !== undefined && oneOff.value !== 0 && oneOffDateOk) ||
-      rate !== undefined
+      rate !== undefined ||
+      growth !== undefined
         ? {
             ...(savings.value !== undefined &&
               savingsDateOk && { savings: { amount: savings.value, from: savingsFrom } }),
@@ -82,6 +93,7 @@ export function Simulator({
               oneOff.value !== 0 &&
               oneOffDateOk && { oneOff: { date: oneOffDate, amount: oneOff.value } }),
             ...(rate !== undefined && { rate }),
+            ...(growth !== undefined && { growth }),
           }
         : undefined;
     return {
@@ -89,10 +101,21 @@ export function Simulator({
       savingsError: savings.error,
       oneOffError: oneOff.error,
       rateError,
+      growthError,
       savingsDateOk,
       oneOffDateOk,
     };
-  }, [savingsText, savingsFrom, oneOffText, oneOffDate, rateText, parseMoney, currency, locale]);
+  }, [
+    savingsText,
+    savingsFrom,
+    oneOffText,
+    oneOffDate,
+    rateText,
+    growthText,
+    parseMoney,
+    currency,
+    locale,
+  ]);
 
   const scenarioKey = JSON.stringify(parsed.scenario ?? null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reported when its content changes
@@ -149,18 +172,30 @@ export function Simulator({
             onChange={(e) => setOneOffDate(e.currentTarget.value)}
           />
         </SimpleGrid>
-        <TextInput
-          label={t("investment.simulator.rate")}
-          description={t("investment.simulator.rateHint", {
-            rate: input.rate === null ? "–" : rateInputText(input.rate, locale),
-          })}
-          inputMode="decimal"
-          maw={260}
-          rightSection={<Text size="sm">%</Text>}
-          error={parsed.rateError ? t("investment.dialog.rateInvalid") : undefined}
-          value={rateText}
-          onChange={(e) => setRateText(e.currentTarget.value)}
-        />
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md">
+          <TextInput
+            label={t("investment.simulator.rate")}
+            description={t("investment.simulator.rateHint", {
+              rate: input.rate === null ? "–" : rateInputText(input.rate, locale),
+            })}
+            inputMode="decimal"
+            rightSection={<Text size="sm">%</Text>}
+            error={parsed.rateError ? t("investment.dialog.rateInvalid") : undefined}
+            value={rateText}
+            onChange={(e) => setRateText(e.currentTarget.value)}
+          />
+          <TextInput
+            label={t("investment.simulator.growth")}
+            description={t("investment.simulator.growthHint", {
+              rate: rateInputText(input.savings.growth?.rate ?? 0, locale),
+            })}
+            inputMode="decimal"
+            rightSection={<Text size="sm">%</Text>}
+            error={parsed.growthError ? t("investment.dialog.rateInvalid") : undefined}
+            value={growthText}
+            onChange={(e) => setGrowthText(e.currentTarget.value)}
+          />
+        </SimpleGrid>
 
         {scenarioProjection && diff ? (
           <Stack gap="xs">

@@ -197,6 +197,13 @@
       "when": 1797520129174,
       "tag": "0027_known_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798062798653,
+      "tag": "0028_savings_growth",
+      "breakpoints": true
     }
   ]
 }

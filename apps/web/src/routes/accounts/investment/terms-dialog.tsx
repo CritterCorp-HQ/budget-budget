@@ -28,7 +28,7 @@ import { AmountInput } from "../../../amount-input.tsx";
 import { useFormat } from "../../../i18n/format.ts";
 import { parsePercentInput, rateInputText } from "../loan/percent.ts";
 import { plain } from "../plain-amount.ts";
-import { monthlySavings, schedulesAvailable } from "./model.ts";
+import { monthlySavings, monthName, schedulesAvailable } from "./model.ts";
 import { InvestmentApiError, type InvestmentView, useSaveInvestmentTerms } from "./queries.ts";
 
 export function InvestmentTermsDialog({
@@ -65,6 +65,10 @@ export function InvestmentTermsDialog({
     terms?.savingsAmount != null ? plain(terms.savingsAmount, currency) : "0",
   );
   const [savingsDay, setSavingsDay] = useState<number | string>(terms?.savingsDay ?? 1);
+  const [growth, setGrowth] = useState(
+    terms?.savingsGrowth ? rateInputText(terms.savingsGrowth, locale) : "",
+  );
+  const [growthMonth, setGrowthMonth] = useState(terms?.savingsGrowthMonth ?? 1);
   const [kind, setKind] = useState<TargetKind>(terms?.targetKind ?? "default");
   const [targetAmount, setTargetAmount] = useState(
     terms?.targetAmount ? plain(terms.targetAmount, currency) : "",
@@ -73,6 +77,7 @@ export function InvestmentTermsDialog({
   const [errors, setErrors] = useState<{
     rate?: string;
     amount?: string;
+    growth?: string;
     target?: string;
     form?: string;
   }>({});
@@ -107,6 +112,14 @@ export function InvestmentTermsDialog({
         next.amount = t("investment.dialog.amountInvalid");
       }
     }
+    let savingsGrowth = 0;
+    if (growth.trim() !== "") {
+      try {
+        savingsGrowth = parsePercentInput(growth, locale);
+      } catch {
+        next.growth = t("investment.dialog.rateInvalid");
+      }
+    }
     let planAmount: number | null = null;
     if (kind === "amount") {
       try {
@@ -120,7 +133,7 @@ export function InvestmentTermsDialog({
       next.target = t("investment.dialog.dateInvalid");
     }
     setErrors(next);
-    if (next.rate || next.amount || next.target) return;
+    if (next.rate || next.amount || next.growth || next.target) return;
     try {
       await save.mutateAsync({
         expectedReturn,
@@ -130,6 +143,8 @@ export function InvestmentTermsDialog({
         savingsMode: mode,
         savingsAmount,
         savingsDay: Number(savingsDay) || 1,
+        savingsGrowth,
+        savingsGrowthMonth: growthMonth,
         targetKind: kind,
         targetAmount: planAmount,
         targetDate: kind === "date" ? targetDate : null,
@@ -241,6 +256,30 @@ export function InvestmentTermsDialog({
               />
             </Group>
           )}
+
+          <Group align="flex-start" grow>
+            <TextInput
+              label={t("investment.dialog.growth")}
+              description={t("investment.dialog.growthHint")}
+              inputMode="decimal"
+              autoComplete="off"
+              rightSection={<Text size="sm">%</Text>}
+              error={errors.growth}
+              value={growth}
+              onChange={(e) => setGrowth(e.currentTarget.value)}
+            />
+            <Select
+              label={t("investment.dialog.growthMonth")}
+              description={t("investment.dialog.growthMonthHint")}
+              allowDeselect={false}
+              data={Array.from({ length: 12 }, (_, i) => ({
+                value: String(i + 1),
+                label: monthName(i + 1, locale),
+              }))}
+              value={String(growthMonth)}
+              onChange={(value) => value && setGrowthMonth(Number(value))}
+            />
+          </Group>
 
           <Radio.Group
             label={t("investment.dialog.target")}
