@@ -1,11 +1,13 @@
 /** What the investment screen derives from the server's view; the maths itself is in core. */
 import {
+  addDays,
   dateIn,
   type InvestmentProjectionInput,
   type InvestmentRow,
   type PlanTarget,
   type PriceModel,
   priceRatio,
+  projectInvestment,
   type Resolution,
   type Savings,
   scaleByRatio,
@@ -107,12 +109,16 @@ export function realHistory(view: InvestmentView): InvestmentView["months"] | nu
 
 export function projectionInput(view: InvestmentView): InvestmentProjectionInput | null {
   const used = usedReturn(view);
-  if (!used) return null;
+  return used ? savingPhase(view, used.rate) : null;
+}
+
+/** The saving phase at `rate`; null: no return. */
+function savingPhase(view: InvestmentView, rate: number | null): InvestmentProjectionInput {
   return {
     today: view.today,
     balance: view.balance,
     contributed: view.contributed,
-    rate: used.rate,
+    rate,
     booking: {
       frequency: view.terms?.bookingFrequency ?? "monthly",
       day: view.terms?.bookingDay ?? 1,
@@ -121,6 +127,26 @@ export function projectionInput(view: InvestmentView): InvestmentProjectionInput
     savings: monthlySavings(view),
     target: planTarget(view.terms),
     inflation: inflationOf(view),
+  };
+}
+
+/**
+ * The value and the acquisition costs the withdrawals start with on `start`: saving goes on until
+ * the day before (docs/adr/0104-withdrawal-plan-and-taxes.md).
+ */
+export function withdrawalStart(
+  view: InvestmentView,
+  start: string,
+): { value: number; basis: number } {
+  const last = addDays(start, -1);
+  if (last <= view.today) return { value: view.balance, basis: view.contributed };
+  const projection = projectInvestment({
+    ...savingPhase(view, usedReturn(view)?.rate ?? null),
+    target: { kind: "date", date: last },
+  });
+  return {
+    value: projection.endValue,
+    basis: view.contributed + projection.addedContribution,
   };
 }
 

@@ -27,6 +27,8 @@ export interface InvestmentTermsInput {
   targetReal?: boolean | undefined;
 }
 
+export type WithdrawalPlanInput = NonNullable<InvestmentView["withdrawalPlan"]>;
+
 export class InvestmentApiError extends Error {
   readonly code: string | undefined;
   constructor(status: number, code?: string) {
@@ -65,6 +67,22 @@ export function useRetryInflation(workspaceId: string, accountId: string) {
       });
       if (!res.ok) throw new InvestmentApiError(res.status);
     },
+    onSettled: () => client.invalidateQueries({ queryKey: investmentKey(workspaceId, accountId) }),
+  });
+}
+
+export function useSaveWithdrawalPlan(workspaceId: string, accountId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (plan: WithdrawalPlanInput) => {
+      const res = await investmentApi["withdrawal-plan"].$put({
+        param: { workspaceId, accountId },
+        json: plan,
+      });
+      if (!res.ok) throw new InvestmentApiError(res.status);
+      return res.json();
+    },
+    onSuccess: (view) => client.setQueryData(investmentKey(workspaceId, accountId), view),
     onSettled: () => client.invalidateQueries({ queryKey: investmentKey(workspaceId, accountId) }),
   });
 }

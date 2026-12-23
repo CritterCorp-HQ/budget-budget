@@ -225,6 +225,13 @@
       "when": 1798065614359,
       "tag": "0031_expected_volatility",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798066275743,
+      "tag": "0032_withdrawal_plans",
+      "breakpoints": true
     }
   ]
 }

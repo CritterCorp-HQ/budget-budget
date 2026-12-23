@@ -9,6 +9,7 @@ import {
   realHistory,
   usedReturn,
   usedVolatility,
+  withdrawalStart,
 } from "./model.ts";
 import type { InvestmentView } from "./queries.ts";
 
@@ -38,6 +39,7 @@ const view = (overrides: Partial<InvestmentView> = {}): InvestmentView => ({
   realReturn: null,
   accruedFrom: "2026-10-01",
   terms: null,
+  withdrawalPlan: null,
   schedules: { monthly: [], total: 0, day: null, otherCount: 0 },
   ...overrides,
 });
@@ -222,5 +224,21 @@ describe("realHistory", () => {
   it("is left out without a current index", () => {
     expect(realHistory(view())).toBeNull();
     expect(realHistory(view({ inflation: { ...inflation, status: "outdated" } }))).toBeNull();
+  });
+});
+
+describe("withdrawalStart", () => {
+  it("starts from the balance right away", () => {
+    expect(withdrawalStart(view(), "2026-10-13")).toEqual({
+      value: 1_100_000,
+      basis: 1_000_000,
+    });
+  });
+
+  it("saves on until the withdrawals begin", () => {
+    const saving = view({ terms: terms({ savingsMode: "fixed", savingsAmount: 10_000 }) });
+    const later = withdrawalStart(saving, "2027-10-12");
+    expect(later.basis).toBe(1_000_000 + 12 * 10_000);
+    expect(later.value).toBeGreaterThan(1_100_000 + 12 * 10_000);
   });
 });

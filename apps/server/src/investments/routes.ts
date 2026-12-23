@@ -8,14 +8,17 @@
 import {
   BOOKING_FREQUENCIES,
   bookingDateOnOrBefore,
+  CHURCH_TAX_RATES,
   historicalReturn,
   historicalVolatility,
   INVESTMENT_ACCOUNT_TYPES,
   impliedInflation,
   MAX_RATE,
+  MAX_WITHDRAWAL_YEARS,
   realReturn,
   SAVINGS_MODES,
   TARGET_KINDS,
+  TAX_KINDS,
 } from "@budget-budget/core";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -30,6 +33,7 @@ import {
   investmentReturnBookings,
   investmentTerms,
   transactions,
+  withdrawalPlans,
 } from "../db/schema.ts";
 import type { InflationRunner } from "../inflation/runner.ts";
 import { loadRegion } from "../inflation/store.ts";
@@ -76,6 +80,28 @@ const putTerms = z
     { message: "targetAmount belongs to the target 'amount' and targetDate to 'date'" },
   );
 
+const putWithdrawal = z
+  .object({
+    mode: z.enum(["amount", "duration"]),
+    /** Per month after tax, minor units. */
+    amount: minorUnits.positive().nullish(),
+    years: z.number().int().min(1).max(MAX_WITHDRAWAL_YEARS).nullish(),
+    startDate: calendarDate.nullable(),
+    /** Null: the account's used return. */
+    returnRate: z.number().int().min(0).max(MAX_RATE).nullable(),
+    indexed: z.boolean(),
+    taxKind: z.enum(TAX_KINDS),
+    churchTax: z.literal(CHURCH_TAX_RATES),
+    allowance: minorUnits.min(0),
+    baseRate: z.number().int().min(0).max(MAX_RATE),
+  })
+  .refine(
+    (p) =>
+      (p.mode === "amount") === (p.amount !== null && p.amount !== undefined) &&
+      (p.mode === "duration") === (p.years !== null && p.years !== undefined),
+    { message: "amount belongs to the mode 'amount' and years to 'duration'" },
+  );
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function investmentRoutes({
@@ -120,6 +146,19 @@ export function investmentRoutes({
     accrualStart: row.accrualStart,
   });
 
+  const planView = (row: typeof withdrawalPlans.$inferSelect) => ({
+    mode: row.mode,
+    amount: row.amount,
+    years: row.years,
+    startDate: row.startDate,
+    returnRate: row.returnRate,
+    indexed: row.indexed,
+    taxKind: row.taxKind,
+    churchTax: row.churchTax as (typeof CHURCH_TAX_RATES)[number],
+    allowance: row.allowance,
+    baseRate: row.baseRate,
+  });
+
   /**
    * Every change of the balance is a contribution (a transfer or the starting balance) or a gain
    * (everything else), ADR 0031.
@@ -139,6 +178,11 @@ export function investmentRoutes({
       .select({ id: bankAccounts.id })
       .from(bankAccounts)
       .where(eq(bankAccounts.accountId, account.id));
+
+    const [plan] = await db
+      .select()
+      .from(withdrawalPlans)
+      .where(eq(withdrawalPlans.accountId, account.id));
 
     // Per month and day: the change of the balance and the part that is contribution.
     const rows = await db
@@ -252,6 +296,7 @@ export function investmentRoutes({
       /** Where the return not booked yet starts counting. */
       accruedFrom,
       terms: terms ? view(terms) : null,
+      withdrawalPlan: plan ? planView(plan) : null,
       schedules: await incomingSchedules(db, workspaceId, account.id),
     };
   }
@@ -343,6 +388,25 @@ export function investmentRoutes({
               .where(eq(investmentTerms.accountId, account.id));
           }
         });
+        return c.json(await investmentView(workspaceId, account));
+      },
+    )
+    .put(
+      "/:workspaceId/accounts/:accountId/investment/withdrawal-plan",
+      requireWorkspaceRole("editor"),
+      jsonBody(putWithdrawal),
+      async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const account = await ownAccount(workspaceId, c.req.param("accountId"));
+        if (!account) return c.json(notFound, 404);
+        if (!isInvestment(account.type))
+          return c.json({ error: "not_an_investment" as const }, 400);
+        const input = c.req.valid("json");
+        const values = { ...input, amount: input.amount ?? null, years: input.years ?? null };
+        await db
+          .insert(withdrawalPlans)
+          .values({ accountId: account.id, ...values })
+          .onConflictDoUpdate({ target: withdrawalPlans.accountId, set: values });
         return c.json(await investmentView(workspaceId, account));
       },
     );

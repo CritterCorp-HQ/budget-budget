@@ -42,6 +42,7 @@ import { Simulator } from "./simulator.tsx";
 import { useTargetLabel } from "./target-label.ts";
 import { TermsCard } from "./terms-card.tsx";
 import { InvestmentTermsDialog } from "./terms-dialog.tsx";
+import { WithdrawalPanel } from "./withdrawal-panel.tsx";
 
 export function InvestmentSections({
   workspaceId,
@@ -303,6 +304,19 @@ export function InvestmentSections({
             currency={currency}
           />
         </>
+      )}
+
+      {!view.closed && (
+        <WithdrawalPanel
+          key={account.id}
+          workspaceId={workspaceId}
+          accountId={account.id}
+          accountType={account.type}
+          view={view}
+          currency={currency}
+          real={real}
+          canEdit={canEdit}
+        />
       )}
 
       <TermsCard

@@ -524,6 +524,55 @@ export const investmentTerms = pgTable(
   ],
 );
 
+export const withdrawalMode = pgEnum("withdrawal_mode", ["amount", "duration"]);
+export const withdrawalTaxKind = pgEnum("withdrawal_tax_kind", [
+  "equity",
+  "mixed",
+  "fund",
+  "interest",
+]);
+
+/** The saved inputs of an account's withdrawal plan (ADR 0104), 1:1 to the account. */
+export const withdrawalPlans = pgTable(
+  "withdrawal_plans",
+  {
+    accountId: uuid()
+      .primaryKey()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    mode: withdrawalMode().notNull(),
+    /** Mode `amount`: what should arrive per month after tax, minor units. */
+    amount: money(),
+    /** Mode `duration`: how long the money should last. */
+    years: integer(),
+    /** The first withdrawal. Null or passed: next month. */
+    startDate: date(),
+    /** Return during the withdrawals, millionths of a percent. Null: the account's used return. */
+    returnRate: bigint({ mode: "number" }),
+    /** The amount is in today's money and grows with the expected inflation. */
+    indexed: boolean().notNull(),
+    taxKind: withdrawalTaxKind().notNull(),
+    /** Percent of the income tax: 0, 8 or 9. */
+    churchTax: integer().notNull(),
+    /** The free part of the saver's allowance per year, minor units. */
+    allowance: money().notNull(),
+    /** Basiszins of the Vorabpauschale, millionths of a percent, 0 = none. */
+    baseRate: bigint({ mode: "number" }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("withdrawal_plans_church_tax", sql`${t.churchTax} in (0, 8, 9)`),
+    check(
+      "withdrawal_plans_values",
+      sql`${t.allowance} >= 0 and ${t.baseRate} between 0 and 100000000 and (${t.returnRate} is null or ${t.returnRate} between 0 and 100000000)`,
+    ),
+    check(
+      "withdrawal_plans_mode",
+      sql`(${t.mode} = 'amount' and ${t.amount} > 0 and ${t.years} is null) or (${t.mode} = 'duration' and ${t.years} between 1 and 60 and ${t.amount} is null)`,
+    ),
+  ],
+);
+
 // --- Categories & monthly assignments ---------------------------------------
 
 export const categoryGroups = pgTable("category_groups", {
