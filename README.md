@@ -51,6 +51,12 @@ More in [docs/development.md](docs/development.md).
 Everything lives in [`docs/`](docs/README.md): vision and requirements, architecture, domain model,
 integrations, operations, and architecture decision records.
 
+## Data sources
+
+The inflation comparison of investment accounts uses consumer price indexes of the
+[International Monetary Fund](https://data.imf.org/en/datasets/IMF.STA:CPI), fetched by your
+server ([details](docs/integrations/imf.md), can be turned off).
+
 ## License
 
 [GNU Affero General Public License v3.0 or later](LICENSE): use, change and run it, also

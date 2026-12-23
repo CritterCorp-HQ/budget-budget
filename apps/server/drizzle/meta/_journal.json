@@ -211,6 +211,13 @@
       "when": 1798063250421,
       "tag": "0029_expected_inflation",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798063984334,
+      "tag": "0030_price_indexes",
+      "breakpoints": true
     }
   ]
 }

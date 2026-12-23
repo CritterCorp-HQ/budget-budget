@@ -5,8 +5,10 @@ import {
   type InvestmentRow,
   type PlanTarget,
   type PriceModel,
+  priceRatio,
   type Resolution,
   type Savings,
+  scaleByRatio,
   targetAmountOn,
   wholeMonthsBetween,
 } from "@budget-budget/core";
@@ -63,7 +65,35 @@ export function planTarget(terms: InvestmentTerms | null): PlanTarget {
 /** The input of the projection, or null without a return to project with. */
 export const inflationOf = (view: InvestmentView): PriceModel => ({
   rate: view.expectedInflation,
+  index: view.inflation.index,
 });
+
+/**
+ * The history in today's purchasing power, from the start of the index on: the value of each
+ * month's end and the contributions up to then. Null without a current index.
+ */
+export function realHistory(view: InvestmentView): InvestmentView["months"] | null {
+  const { dataStart, status } = view.inflation;
+  if (status !== "ok" || !dataStart) return null;
+  const prices = inflationOf(view);
+  const toToday = (amount: number, date: string) =>
+    scaleByRatio(amount, priceRatio(prices, date, view.today));
+  const flows = view.contributions.map((f) => ({
+    date: f.date,
+    amount: toToday(f.amount, f.date),
+  }));
+  const currentMonth = view.today.slice(0, 7);
+  return view.months
+    .filter((m) => m.month >= dataStart)
+    .map((m) => {
+      const end = m.month === currentMonth ? view.today : periodEnd(m.month);
+      return {
+        month: m.month,
+        contributed: flows.reduce((sum, f) => (f.date <= end ? sum + f.amount : sum), 0),
+        balance: toToday(m.balance, end),
+      };
+    });
+}
 
 export function projectionInput(view: InvestmentView): InvestmentProjectionInput | null {
   const used = usedReturn(view);
@@ -145,7 +175,7 @@ export function chartPoints(input: {
   resolution: Resolution;
   plan: readonly InvestmentRow[];
   scenario?: readonly InvestmentRow[] | undefined;
-  /** Leave out the history and start the projection at today's values (purchasing power view). */
+  /** Without a history: start the projection at today's values (purchasing power view). */
   startAt?: { contributed: number; balance: number } | undefined;
   /** The target amount on a date, for a target line that rises or falls. */
   targetOn?: ((date: string) => number) | undefined;

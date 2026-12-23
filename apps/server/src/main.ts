@@ -11,6 +11,12 @@ import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
 import { users } from "./db/schema.ts";
+import {
+  disabledInflationRunner,
+  inProcessInflationRunner,
+  pgBossInflationRunner,
+} from "./inflation/runner.ts";
+import { createBackgroundJobs } from "./jobs.ts";
 import { trustedProxies } from "./lib/client-ip.ts";
 import { localToday } from "./lib/clock.ts";
 import { appOrigin } from "./lib/csrf.ts";
@@ -86,6 +92,27 @@ try {
   });
 }
 
+// Price indexes for the inflation comparison (ADR 0102): weekly, and when a region is chosen.
+const jobs = createBackgroundJobs(config, log);
+const fetchDeps = { db, fetch: globalThis.fetch, today: localToday };
+const inflation = config.INFLATION_DATA_FETCH
+  ? await jobs.register(
+      "inflation",
+      (boss) => pgBossInflationRunner(boss, fetchDeps, { log }),
+      (scheduled, onStop) => {
+        const runner = inProcessInflationRunner(fetchDeps, { log });
+        onStop(runner.stop);
+        if (scheduled) {
+          void runner.refreshDue(false);
+          const timer = setInterval(() => void runner.refreshDue(true), 7 * 24 * 60 * 60 * 1000);
+          timer.unref();
+          onStop(() => clearInterval(timer));
+        }
+        return runner;
+      },
+    )
+  : disabledInflationRunner;
+
 const app = createApp({
   db,
   auth,
@@ -98,6 +125,7 @@ const app = createApp({
   importer,
   proxies: trustedProxies(config.TRUSTED_PROXIES),
   log,
+  inflation,
 });
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   log.info(
@@ -109,6 +137,7 @@ const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
 async function shutdown(signal: string) {
   log.info({ signal }, "shutting down");
   server.close();
+  await jobs.stop();
   if (schedulerRunning) await scheduler.stop();
   await close();
   process.exit(0);

@@ -25,6 +25,7 @@ import { inflationOf, monthReached, planTarget, projectionInput, usedReturn } fr
 import { MONEY_VIEWS } from "./money-view.ts";
 import { ProjectionPanel } from "./projection-panel.tsx";
 import { investmentQuery } from "./queries.ts";
+import { RealReturn } from "./real-return.tsx";
 import { Simulator } from "./simulator.tsx";
 import { useTargetLabel } from "./target-label.ts";
 import { TermsCard } from "./terms-card.tsx";
@@ -143,7 +144,15 @@ export function InvestmentSections({
               value={money(gain, currency)}
               {...(gainPercent && { hint: gainPercent })}
             />
-            {returnLabel(t("investment.header.historical"), view.historicalReturn, "historical")}
+            <div>
+              {returnLabel(t("investment.header.historical"), view.historicalReturn, "historical")}
+              <RealReturn
+                workspaceId={workspaceId}
+                accountId={account.id}
+                view={view}
+                canEdit={canEdit}
+              />
+            </div>
             {returnLabel(
               t("investment.header.expected"),
               terms?.expectedReturn ?? null,

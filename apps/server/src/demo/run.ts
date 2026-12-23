@@ -28,6 +28,7 @@ import { users } from "../db/schema.ts";
 import { localToday } from "../lib/clock.ts";
 import { SecretBox } from "../lib/secret-box.ts";
 import { DEMO_LOGIN, demoDataset } from "./dataset.ts";
+import { seedPriceIndex } from "./inflation.ts";
 import { InProcessClient, seedDemo } from "./seed.ts";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -242,6 +243,7 @@ async function prepareDatabase(config: DemoConfig, appUrl: string): Promise<stri
       today,
       log: say,
     });
+    await seedPriceIndex(db, today);
     say(
       `seeded ${summary.transactions} transactions in ${summary.workspaces} workspaces ` +
         `(${summary.toReview} to review) in ${Math.round((Date.now() - started) / 1000)} s`,
@@ -361,6 +363,7 @@ try {
     APP_SECRET: config.secret,
     APP_VERSION: "demo",
     PASSWORD_BREACH_CHECK: "false",
+    INFLATION_DATA_FETCH: "false",
     BACKGROUND_JOBS: "false",
     LOG_LEVEL: process.env.DEMO_LOG_LEVEL ?? "warn",
     UPDATER_URL: "",

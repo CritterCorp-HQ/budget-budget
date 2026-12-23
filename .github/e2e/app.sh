@@ -26,7 +26,7 @@ export APP_URL="$base" PORT="$port" DATABASE_URL
 unset SETUP_TOKEN
 export APP_SECRET=e2e-secret-e2e-secret-e2e-secret-e2e
 export UPDATER_URL="http://localhost:$updater_port"
-export LOG_LEVEL=info PASSWORD_BREACH_CHECK=false
+export LOG_LEVEL=info PASSWORD_BREACH_CHECK=false INFLATION_DATA_FETCH=false
 
 pids=""
 cleanup() {

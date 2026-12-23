@@ -49,6 +49,7 @@ describe("creating workspaces", () => {
       currency: "EUR",
       method: "zero_based_envelope",
       expectedInflation: 2_000_000,
+      inflationRegion: "DEU",
     });
 
     const rows = await database.db

@@ -6,6 +6,7 @@
 import type { MonthKey } from "@budget-budget/core";
 import { eq, sql } from "drizzle-orm";
 import { monthSummary } from "../budget-months/summary.ts";
+import { defaultRegion } from "../budget-settings/routes.ts";
 import type { Database } from "../db/client.ts";
 import {
   accounts,
@@ -99,7 +100,11 @@ export async function writeImport(
         .returning({ id: workspaces.id });
       if (!workspace) throw new Error("workspace insert returned no row");
       const workspaceId = workspace.id;
-      await tx.insert(budgetSettings).values({ workspaceId, currency: plan.budget.currency });
+      await tx.insert(budgetSettings).values({
+        workspaceId,
+        currency: plan.budget.currency,
+        inflationRegion: defaultRegion(plan.budget.currency),
+      });
       await tx.insert(workspaceMembers).values({ workspaceId, userId, role: "owner" });
       await tx.insert(categories).values({
         id: plan.budget.incomeCategoryId,

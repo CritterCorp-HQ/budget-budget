@@ -6,6 +6,7 @@ import {
   nextSavingsDate,
   planTarget,
   projectionInput,
+  realHistory,
   usedReturn,
 } from "./model.ts";
 import type { InvestmentView } from "./queries.ts";
@@ -24,6 +25,15 @@ const view = (overrides: Partial<InvestmentView> = {}): InvestmentView => ({
   historicalReturn: 4_000_000,
   contributions: [{ date: "2026-08-01", amount: 1_000_000 }],
   expectedInflation: 2_000_000,
+  inflation: {
+    region: null,
+    status: "none",
+    latestMonth: null,
+    index: [],
+    dataStart: null,
+    olderThanData: false,
+  },
+  realReturn: null,
   accruedFrom: "2026-10-01",
   terms: null,
   schedules: { monthly: [], total: 0, day: null, otherCount: 0 },
@@ -169,5 +179,31 @@ describe("chartPoints", () => {
     });
     expect(points[2]?.scenarioValue).toBe(1_100_000);
     expect(points[3]?.scenarioValue).toBe(rows[0]?.value);
+  });
+});
+
+describe("realHistory", () => {
+  const inflation = {
+    region: "DEU",
+    status: "ok" as const,
+    latestMonth: "2026-09",
+    index: [
+      { month: "2026-09", value: 100 },
+      { month: "2026-10", value: 100 },
+    ],
+    dataStart: "2026-09",
+    olderThanData: true,
+  };
+
+  it("converts from the start of the index on", () => {
+    expect(realHistory(view({ inflation, expectedInflation: 0 }))).toEqual([
+      { month: "2026-09", contributed: 1_000_000, balance: 1_080_000 },
+      { month: "2026-10", contributed: 1_000_000, balance: 1_100_000 },
+    ]);
+  });
+
+  it("is left out without a current index", () => {
+    expect(realHistory(view())).toBeNull();
+    expect(realHistory(view({ inflation: { ...inflation, status: "outdated" } }))).toBeNull();
   });
 });

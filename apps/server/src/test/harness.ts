@@ -45,7 +45,7 @@ export async function createTestDatabase() {
     /** Empties all data (keeps the schema). Cascades from users and workspaces reach everything. */
     async reset() {
       await client.exec(
-        "truncate table users, workspaces, verifications, sign_in_attempts, healthcheck_allowlist cascade",
+        "truncate table users, workspaces, verifications, sign_in_attempts, healthcheck_allowlist, price_overview, price_series cascade",
       );
     },
     close: () => client.close(),

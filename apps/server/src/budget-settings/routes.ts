@@ -1,18 +1,22 @@
 /**
  * `/api/workspaces/:workspaceId/budget-settings`: the budget side of a workspace, its main
- * currency, budgeting method and expected inflation (docs/domain/data-model.md#budget-settings).
+ * currency, budgeting method and inflation settings
+ * (docs/domain/data-model.md#budget-settings).
  *
  * Any member reads (API tokens too); only owners change the currency, and only while the budget
  * has no account yet, because every amount is stored in minor units of that currency. Owners and
- * editors change the expected inflation (`…/budget-settings/inflation`).
+ * editors change the expected inflation and the region (`…/budget-settings/inflation`).
  */
-import { MAX_RATE } from "@budget-budget/core";
+import { DEFAULT_INFLATION_REGION, INFLATION_AGGREGATES, MAX_RATE } from "@budget-budget/core";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv, WorkspaceEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { accounts, budgetSettings } from "../db/schema.ts";
+import type { InflationRunner } from "../inflation/runner.ts";
+import { availableCountries, loadRegion } from "../inflation/store.ts";
+import { localToday, type Today } from "../lib/clock.ts";
 import { jsonBody } from "../lib/validate.ts";
 
 const changeCurrency = z.object({
@@ -24,8 +28,14 @@ const changeCurrency = z.object({
 
 const changeInflation = z.object({
   /** Millionths of a percent per year: 2 % = 2000000. */
-  expectedInflation: z.number().int().min(0).max(MAX_RATE),
+  expectedInflation: z.number().int().min(0).max(MAX_RATE).optional(),
+  /** IMF code of the region past values are compared with; null turns the comparison off. */
+  region: z.string().max(8).nullable().optional(),
 });
+
+/** Budgets in euro start with Germany, others without a region. */
+export const defaultRegion = (currency: string) =>
+  currency === "EUR" ? DEFAULT_INFLATION_REGION : null;
 
 /** The budget settings of a workspace; every workspace has them from the moment it exists. */
 export async function loadBudgetSettings(db: Pick<Database, "select">, workspaceId: string) {
@@ -34,6 +44,7 @@ export async function loadBudgetSettings(db: Pick<Database, "select">, workspace
       currency: budgetSettings.currency,
       method: budgetSettings.method,
       expectedInflation: budgetSettings.expectedInflation,
+      inflationRegion: budgetSettings.inflationRegion,
     })
     .from(budgetSettings)
     .where(eq(budgetSettings.workspaceId, workspaceId));
@@ -44,10 +55,21 @@ export async function loadBudgetSettings(db: Pick<Database, "select">, workspace
 export function budgetSettingsRoutes({
   db,
   mw: { requireAccess, noToken, requireWorkspaceRole },
+  inflation,
+  today = localToday,
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
+  inflation: InflationRunner;
+  today?: Today | undefined;
 }) {
+  async function knownRegion(region: string) {
+    if ((INFLATION_AGGREGATES as readonly string[]).includes(region)) return true;
+    const countries = await availableCountries(db, today());
+    // Germany is the default, offered before the first overview has arrived.
+    return region === DEFAULT_INFLATION_REGION || countries.some((c) => c.code === region);
+  }
+
   return new Hono<SessionEnv & WorkspaceEnv>()
     .use("/:workspaceId/budget-settings", requireAccess)
     .use("/:workspaceId/budget-settings/*", requireAccess)
@@ -68,9 +90,12 @@ export function budgetSettingsRoutes({
           .where(eq(accounts.workspaceId, workspaceId))
           .limit(1);
         if (existing) return c.json({ error: "has_accounts" as const }, 409);
+        const settings = await loadBudgetSettings(db, workspaceId);
+        // A region still at its default follows the currency.
+        const untouched = settings.inflationRegion === defaultRegion(settings.currency);
         await db
           .update(budgetSettings)
-          .set({ currency })
+          .set({ currency, ...(untouched && { inflationRegion: defaultRegion(currency) }) })
           .where(eq(budgetSettings.workspaceId, workspaceId));
         return c.json(await loadBudgetSettings(db, workspaceId));
       },
@@ -82,11 +107,38 @@ export function budgetSettingsRoutes({
       jsonBody(changeInflation),
       async (c) => {
         const workspaceId = c.get("workspace").id;
-        await db
-          .update(budgetSettings)
-          .set(c.req.valid("json"))
-          .where(eq(budgetSettings.workspaceId, workspaceId));
+        const { expectedInflation, region } = c.req.valid("json");
+        const before = await loadBudgetSettings(db, workspaceId);
+        const changed = region !== undefined && region !== before.inflationRegion;
+        if (changed && region !== null && !(await knownRegion(region))) {
+          return c.json({ error: "unknown_region" as const }, 400);
+        }
+        if (expectedInflation !== undefined || changed) {
+          await db
+            .update(budgetSettings)
+            .set({
+              ...(expectedInflation !== undefined && { expectedInflation }),
+              ...(changed && { inflationRegion: region }),
+            })
+            .where(eq(budgetSettings.workspaceId, workspaceId));
+        }
+        // Fetched right away, without making the save wait for it.
+        if (changed && region && inflation.enabled) await inflation.requestRegion(region);
         return c.json(await loadBudgetSettings(db, workspaceId));
+      },
+    )
+    .post(
+      "/:workspaceId/budget-settings/inflation/retry",
+      noToken,
+      requireWorkspaceRole("editor"),
+      async (c) => {
+        const { inflationRegion } = await loadBudgetSettings(db, c.get("workspace").id);
+        const data = await loadRegion(db, inflationRegion, today(), inflation.enabled);
+        // Only while there is nothing stored: stored values are refreshed weekly.
+        if (inflationRegion && data.index.length === 0) {
+          await inflation.requestRegion(inflationRegion);
+        }
+        return c.body(null, 202);
       },
     );
 }

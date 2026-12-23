@@ -10,7 +10,9 @@ import {
   bookingDateOnOrBefore,
   historicalReturn,
   INVESTMENT_ACCOUNT_TYPES,
+  impliedInflation,
   MAX_RATE,
+  realReturn,
   SAVINGS_MODES,
   TARGET_KINDS,
 } from "@budget-budget/core";
@@ -22,6 +24,8 @@ import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import { loadBudgetSettings } from "../budget-settings/routes.ts";
 import type { Database } from "../db/client.ts";
 import { accounts, bankAccounts, investmentTerms, transactions } from "../db/schema.ts";
+import type { InflationRunner } from "../inflation/runner.ts";
+import { loadRegion } from "../inflation/store.ts";
 import { localToday, type Today } from "../lib/clock.ts";
 import { calendarDate, minorUnits } from "../lib/schemas.ts";
 import { jsonBody } from "../lib/validate.ts";
@@ -69,10 +73,12 @@ export function investmentRoutes({
   db,
   mw: { requireAccess, requireWorkspaceRole },
   today = localToday,
+  inflation,
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
   today?: Today | undefined;
+  inflation: InflationRunner;
 }) {
   const uuid = z.uuid();
   const notFound = { error: "not_found" as const };
@@ -175,6 +181,25 @@ export function investmentRoutes({
       terms?.autoBooking && terms.expectedReturn !== null
         ? accrualFrom(terms, await lastReturnDate(db, account.id))
         : regularly;
+    const settings = await loadBudgetSettings(db, workspaceId);
+    const prices = await loadRegion(db, settings.inflationRegion, now, inflation.enabled);
+    // Never asked for yet (e.g. the default region right after an update).
+    if (prices.status === "loading" && settings.inflationRegion) {
+      await inflation.requestRegion(settings.inflationRegion);
+    }
+    const nominal = historicalReturn(flows, balance, now);
+    // The index starts later than the account: no comparison over the whole history.
+    const firstMonth = months[0]?.month;
+    const dataStart = prices.index[0]?.month ?? null;
+    const olderThanData = Boolean(firstMonth && dataStart && firstMonth < dataStart);
+    const real =
+      prices.status === "ok" && !olderThanData && nominal !== null
+        ? realReturn(flows, balance, now, {
+            rate: settings.expectedInflation,
+            index: prices.index,
+          })
+        : null;
+
     return {
       today: now,
       closed: account.closedAt !== null,
@@ -188,9 +213,21 @@ export function investmentRoutes({
       /** Contributions (positive) and withdrawals (negative) by date, up to today. */
       contributions: flows,
       /** The budget's expected inflation, millionths of a percent per year. */
-      expectedInflation: (await loadBudgetSettings(db, workspaceId)).expectedInflation,
+      expectedInflation: settings.expectedInflation,
+      /** The price index of the budget's region, as far as there is one. */
+      inflation: {
+        region: settings.inflationRegion,
+        ...prices,
+        dataStart,
+        olderThanData,
+      },
+      /** The historical return above inflation and the inflation that fits both. */
+      realReturn:
+        real === null || nominal === null
+          ? null
+          : { rate: real, inflation: impliedInflation(nominal, real) },
       /** The money-weighted return (effective, per year), null with less than a year of history. */
-      historicalReturn: historicalReturn(flows, balance, now),
+      historicalReturn: nominal,
       /** Where the return not booked yet starts counting. */
       accruedFrom,
       terms: terms ? view(terms) : null,
