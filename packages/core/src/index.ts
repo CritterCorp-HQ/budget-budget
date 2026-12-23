@@ -4,6 +4,7 @@ export * from "./budget.ts";
 export * from "./category-icon.ts";
 export * from "./debt.ts";
 export * from "./formula.ts";
+export * from "./inflation.ts";
 export * from "./investment.ts";
 export * from "./loan.ts";
 export * from "./matching.ts";

@@ -1090,11 +1090,21 @@ export const en: Translation = {
       failed: "The loan terms could not be saved.",
     },
   },
+  inflation: {
+    title: "Inflation",
+    intro:
+      "Used by the purchasing power view of investment and savings accounts. It applies to the whole budget.",
+    expected: "Expected inflation per year",
+    invalid: "Enter a number from 0 to 100.",
+    failed: "The inflation could not be saved.",
+  },
   investment: {
+    targetInMoneyOf: "{{amount}} (in money of {{month}}), today {{today}}",
     loadFailed: "The investment data could not be loaded.",
     returnBooking: "Automatic return booking",
     closedNote: "The account is closed: no return bookings, no projection and no simulator.",
     header: {
+      inTodaysMoney: "in today's purchasing power",
       value: "Current value",
       contributed: "Contributions",
       gain: "Gain / loss",
@@ -1114,6 +1124,11 @@ export const en: Translation = {
       action: "Edit investment data",
     },
     projection: {
+      nominal: "Nominal",
+      real: "Today's money",
+      targetLine: "Target",
+      inflation: "Expected inflation: {{rate}} % per year.",
+      changeInflation: "Change",
       title: "Projection",
       chart: "Chart",
       table: "Table",
@@ -1193,6 +1208,8 @@ export const en: Translation = {
         "There are no matching monthly scheduled transactions any more: the projection runs without savings.",
     },
     dialog: {
+      targetReal: "In today's purchasing power",
+      targetRealHint: "The target grows with inflation from today on.",
       title: "Investment data",
       expectedReturn: "Expected return per year",
       expectedReturnHint:

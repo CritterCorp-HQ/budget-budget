@@ -4,8 +4,10 @@ import {
   type InvestmentProjectionInput,
   type InvestmentRow,
   type PlanTarget,
+  type PriceModel,
   type Resolution,
   type Savings,
+  targetAmountOn,
   wholeMonthsBetween,
 } from "@budget-budget/core";
 import type { InvestmentTerms, InvestmentView } from "./queries.ts";
@@ -46,7 +48,11 @@ export function usedReturn(view: InvestmentView): { rate: number; source: RateSo
 
 export function planTarget(terms: InvestmentTerms | null): PlanTarget {
   if (terms?.targetKind === "amount" && terms.targetAmount !== null) {
-    return { kind: "amount", amount: terms.targetAmount };
+    return {
+      kind: "amount",
+      amount: terms.targetAmount,
+      ...(terms.targetPriceBasis && { priceBasis: terms.targetPriceBasis }),
+    };
   }
   if (terms?.targetKind === "date" && terms.targetDate !== null) {
     return { kind: "date", date: terms.targetDate };
@@ -55,6 +61,10 @@ export function planTarget(terms: InvestmentTerms | null): PlanTarget {
 }
 
 /** The input of the projection, or null without a return to project with. */
+export const inflationOf = (view: InvestmentView): PriceModel => ({
+  rate: view.expectedInflation,
+});
+
 export function projectionInput(view: InvestmentView): InvestmentProjectionInput | null {
   const used = usedReturn(view);
   if (!used) return null;
@@ -70,6 +80,7 @@ export function projectionInput(view: InvestmentView): InvestmentProjectionInput
     accruedFrom: view.accruedFrom,
     savings: monthlySavings(view),
     target: planTarget(view.terms),
+    inflation: inflationOf(view),
   };
 }
 
@@ -85,9 +96,27 @@ export function defaultResolution(today: string, endDate: string): Resolution {
   return wholeMonthsBetween(today, endDate) <= 60 ? "month" : "year";
 }
 
-/** The month the balance first reached `amount`, or null. */
-export function monthReached(months: InvestmentView["months"], amount: number): string | null {
-  return months.find((m) => m.balance >= amount)?.month ?? null;
+/** The last day of "2026-10" or "2026". */
+export function periodEnd(key: string): string {
+  const [y = 0, m = 12] = key.split("-").map(Number);
+  return dateIn(y, m, 31);
+}
+
+/**
+ * The month the balance first reached the target, or null. A target in purchasing power only
+ * counts from its price basis on.
+ */
+export function monthReached(
+  months: InvestmentView["months"],
+  target: { amount: number; priceBasis?: string | undefined },
+  inflation: PriceModel,
+): string | null {
+  const from = target.priceBasis?.slice(0, 7) ?? "";
+  return (
+    months.find(
+      (m) => m.month >= from && m.balance >= targetAmountOn(target, periodEnd(m.month), inflation),
+    )?.month ?? null
+  );
 }
 
 export interface ChartPoint {
@@ -101,6 +130,8 @@ export interface ChartPoint {
   projGain?: number;
   /** The total value of the simulator's scenario. */
   scenarioValue?: number;
+  /** The target amount of that day, when it is not the same all along. */
+  target?: number;
 }
 
 /**
@@ -114,8 +145,13 @@ export function chartPoints(input: {
   resolution: Resolution;
   plan: readonly InvestmentRow[];
   scenario?: readonly InvestmentRow[] | undefined;
+  /** Leave out the history and start the projection at today's values (purchasing power view). */
+  startAt?: { contributed: number; balance: number } | undefined;
+  /** The target amount on a date, for a target line that rises or falls. */
+  targetOn?: ((date: string) => number) | undefined;
 }): ChartPoint[] {
-  const { months, today, resolution, plan, scenario } = input;
+  const { today, resolution, plan, scenario, startAt, targetOn } = input;
+  const months = startAt ? [] : input.months;
   const currentKey = resolution === "month" ? today.slice(0, 7) : today.slice(0, 4);
   const points = new Map<string, ChartPoint>();
   for (const m of months) {
@@ -123,6 +159,13 @@ export function chartPoints(input: {
     if (key > currentKey) continue;
     // Later months of a year overwrite earlier ones: the value at the end of the year.
     points.set(key, { key, contributed: m.contributed, gain: m.balance - m.contributed });
+  }
+  if (startAt) {
+    points.set(currentKey, {
+      key: currentKey,
+      projContributed: startAt.contributed,
+      projGain: startAt.balance - startAt.contributed,
+    });
   }
   const now = points.get(currentKey);
   for (const row of plan) {
@@ -134,13 +177,21 @@ export function chartPoints(input: {
     });
   }
   if (scenario) {
-    if (now) now.scenarioValue = (now.contributed ?? 0) + (now.gain ?? 0);
+    if (now) {
+      now.scenarioValue = startAt ? startAt.balance : (now.contributed ?? 0) + (now.gain ?? 0);
+    }
     for (const row of scenario) {
       if (row.key <= currentKey) continue;
       points.set(row.key, { ...points.get(row.key), key: row.key, scenarioValue: row.value });
     }
   }
-  return [...points.values()].sort((a, b) => a.key.localeCompare(b.key));
+  const sorted = [...points.values()].sort((a, b) => a.key.localeCompare(b.key));
+  if (targetOn) {
+    for (const point of sorted) {
+      point.target = targetOn(point.key === currentKey ? today : periodEnd(point.key));
+    }
+  }
+  return sorted;
 }
 
 /** The name of the month 1-12 in the UI language. */

@@ -109,6 +109,31 @@ saved or applied.
 The "comparison with investing" of the loan planner ([loans.md](loans.md)) can take its return
 from an investment or savings account (the expected return, else the historical one).
 
+## Inflation
+
+The budget has one **expected inflation** per year (default 2 %, 0 to 100 %), edited by owners and
+editors in the budget settings and linked from the investment screen.
+
+A toggle **"Nominal / Heutige Kaufkraft"** (default nominal, remembered per browser) converts
+everything derived from the projection: chart, table, the key figure "Wert am …" and the simulator
+results. Balance, contributions and gain in the header stay nominal, and no date changes.
+
+- Every contribution is converted from its own date to today's purchasing power; the gain is the
+  rest of the real value. It only shows what exceeds inflation and can be negative.
+- The chart leaves out the history in this view: there is no price index for the past yet. Past
+  contributions are converted with the expected rate.
+
+A **target amount** can be marked "In heutiger Kaufkraft" (default off). The day it is saved is the
+price basis; it stays until the amount or the switch changes (`targetPriceBasis`). The target grows
+from there with inflation, and "Ziel erreicht" compares with the amount carried forward to today:
+"500.000 € (Kaufkraft Dezember 2026), heute 541.000 €". In the chart the target is a horizontal
+line in the view it is meant in; in the other one a purchasing-power target rises (nominal view) or
+a nominal target falls (purchasing-power view). Both views cross on the same date.
+
+The maths is in `packages/core/src/inflation.ts`: rates are millionths of a percent, the price
+ratio between two days is `(1 + r)^(days / 365)`, amounts are converted half up in integer
+arithmetic.
+
 ## Out of scope
 
-Taxes (everything is gross), individual securities and prices, inflation (BB-32), volatility (BB-33), withdrawal plans (BB-34).
+Taxes (everything is gross), individual securities and prices, historical inflation (BB-62), volatility (BB-33), withdrawal plans (BB-34).

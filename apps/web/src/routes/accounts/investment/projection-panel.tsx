@@ -5,18 +5,35 @@ import {
   type InvestmentRow,
   type MonthKey,
   type PlanTarget,
+  priceRatio,
   type Resolution,
+  scaleByRatio,
+  targetAmountOn,
 } from "@budget-budget/core";
 import { CompositeChart } from "@mantine/charts";
-import { Alert, Group, Paper, SegmentedControl, Stack, Table, Text, Title } from "@mantine/core";
+import {
+  Alert,
+  Anchor,
+  Group,
+  Paper,
+  SegmentedControl,
+  Stack,
+  Table,
+  Text,
+  Title,
+} from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../../i18n/format.ts";
 import theme from "../../../theme.module.css";
+import { rateDisplayText } from "../loan/percent.ts";
 import { useStoredChoice } from "../loan/stored-choice.ts";
-import { chartPoints, defaultResolution } from "./model.ts";
+import { chartPoints, defaultResolution, inflationOf } from "./model.ts";
+import { MONEY_VIEWS, type MoneyView } from "./money-view.ts";
 import type { InvestmentView } from "./queries.ts";
+import { useTargetLabel } from "./target-label.ts";
 
 const VIEWS = ["chart", "table"] as const;
 const RESOLUTIONS = ["month", "year"] as const;
@@ -38,19 +55,32 @@ function merge(plan: InvestmentRow[], scenario: InvestmentRow[]): Merged[] {
 }
 
 export function ProjectionPanel({
+  workspaceId,
   view,
   currency,
   projection,
   scenario,
+  contributed,
+  real,
+  onMoneyView,
+  canEdit,
 }: {
+  workspaceId: string;
   view: InvestmentView;
   currency: string;
   projection: InvestmentProjection;
   /** The simulator's scenario, drawn dashed and shown next to the current plan. */
   scenario?: InvestmentProjection | undefined;
+  /** Contributions up to today, in the money shown. */
+  contributed: number;
+  /** In today's purchasing power (the projections passed in already are). */
+  real: boolean;
+  onMoneyView: (value: MoneyView) => void;
+  canEdit: boolean;
 }) {
   const { t } = useTranslation();
-  const { money, monthShort } = useFormat();
+  const { money, monthShort, locale } = useFormat();
+  const targetLabel = useTargetLabel(currency);
   const [shown, setShown] = useStoredChoice("bb.investment.view", VIEWS, "chart");
   const [resolution, setResolution] = useStoredChoice<Resolution>(
     "bb.investment.resolution",
@@ -59,9 +89,23 @@ export function ProjectionPanel({
   );
 
   const baseline = useMemo(
-    () => ({ contributed: view.contributed, balance: view.balance }),
-    [view.contributed, view.balance],
+    () => ({ contributed, balance: view.balance }),
+    [contributed, view.balance],
   );
+  const target: PlanTarget = projection.target;
+  // A target is a horizontal line in the view it is meant in, else it rises or falls.
+  const flat = target.kind !== "amount" || Boolean(target.priceBasis) === real;
+  const targetOn = useMemo(() => {
+    if (target.kind !== "amount" || flat) return undefined;
+    const inflation = inflationOf(view);
+    return (date: string) => {
+      const nominal = targetAmountOn(target, date, inflation);
+      return real ? scaleByRatio(nominal, priceRatio(inflation, date, view.today)) : nominal;
+    };
+  }, [target, flat, real, view]);
+  const targetToday =
+    target.kind === "amount" ? targetAmountOn(target, view.today, inflationOf(view)) : 0;
+  const flatAmount = target.kind === "amount" ? (real ? targetToday : target.amount) : 0;
   const planRows = useMemo(
     () => aggregateInvestment(projection.steps, resolution, baseline),
     [projection, resolution, baseline],
@@ -81,14 +125,26 @@ export function ProjectionPanel({
         resolution,
         plan: planRows,
         scenario: scenario ? scenarioRows : undefined,
+        // Without an index there is no past in today's purchasing power.
+        startAt: real ? baseline : undefined,
+        targetOn,
       }),
-    [view.months, view.today, resolution, planRows, scenario, scenarioRows],
+    [
+      view.months,
+      view.today,
+      resolution,
+      planRows,
+      scenario,
+      scenarioRows,
+      real,
+      baseline,
+      targetOn,
+    ],
   );
   const data = points.map(({ key, ...values }) => ({ period: label(key), ...values }));
   const todayLabel = label(
     resolution === "month" ? view.today.slice(0, 7) : view.today.slice(0, 4),
   );
-  const target: PlanTarget = projection.target;
 
   return (
     <Paper withBorder p="md">
@@ -96,6 +152,15 @@ export function ProjectionPanel({
         <Group justify="space-between" align="center">
           <Title order={4}>{t("investment.projection.title")}</Title>
           <Group gap="xs">
+            <SegmentedControl
+              size="xs"
+              value={real ? "real" : "nominal"}
+              onChange={(value) => onMoneyView(value as MoneyView)}
+              data={MONEY_VIEWS.map((value) => ({
+                value,
+                label: t(`investment.projection.${value}`),
+              }))}
+            />
             <SegmentedControl
               size="xs"
               value={shown}
@@ -116,7 +181,7 @@ export function ProjectionPanel({
         {target.kind === "amount" && projection.reachedDate === null && (
           <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
             {t("investment.projection.neverReached", {
-              amount: money(target.amount, currency),
+              amount: targetLabel(target, targetToday),
               years: 50,
             })}
           </Alert>
@@ -137,12 +202,12 @@ export function ProjectionPanel({
             areaProps={{ stackId: "value" }}
             referenceLines={[
               { x: todayLabel, label: t("investment.projection.today"), color: "gray.6" },
-              ...(target.kind === "amount"
+              ...(target.kind === "amount" && flat
                 ? [
                     {
-                      y: target.amount,
+                      y: flatAmount,
                       label: t("investment.projection.target", {
-                        amount: money(target.amount, currency),
+                        amount: money(flatAmount, currency),
                       }),
                       color: "orange.6",
                     },
@@ -150,18 +215,23 @@ export function ProjectionPanel({
                 : []),
             ]}
             series={[
-              {
-                name: "contributed",
-                label: t("investment.projection.contributions"),
-                color: "blue.6",
-                type: "area",
-              },
-              {
-                name: "gain",
-                label: t("investment.projection.gain"),
-                color: "teal.6",
-                type: "area",
-              },
+              // The past has no series in today's purchasing power.
+              ...(real
+                ? []
+                : ([
+                    {
+                      name: "contributed",
+                      label: t("investment.projection.contributions"),
+                      color: "blue.6",
+                      type: "area",
+                    },
+                    {
+                      name: "gain",
+                      label: t("investment.projection.gain"),
+                      color: "teal.6",
+                      type: "area",
+                    },
+                  ] as const)),
               {
                 name: "projContributed",
                 label: t("investment.projection.projContributions"),
@@ -184,6 +254,16 @@ export function ProjectionPanel({
                       color: "grape.6",
                       type: "line",
                       strokeDasharray: "6 4",
+                    },
+                  ] as const)
+                : []),
+              ...(targetOn
+                ? ([
+                    {
+                      name: "target",
+                      label: t("investment.projection.targetLine"),
+                      color: "orange.6",
+                      type: "line",
                     },
                   ] as const)
                 : []),
@@ -245,6 +325,21 @@ export function ProjectionPanel({
         )}
         <Text size="xs" c="dimmed">
           {t("investment.projection.note")}
+        </Text>
+        <Text size="xs" c="dimmed">
+          {t("investment.projection.inflation", {
+            rate: rateDisplayText(view.expectedInflation, locale),
+          })}{" "}
+          {canEdit && (
+            <Anchor
+              renderRoot={(props) => (
+                <Link {...props} to="/workspaces/$workspaceId/settings" params={{ workspaceId }} />
+              )}
+              size="xs"
+            >
+              {t("investment.projection.changeInflation")}
+            </Anchor>
+          )}
         </Text>
       </Stack>
     </Paper>

@@ -204,6 +204,13 @@
       "when": 1798062798653,
       "tag": "0028_savings_growth",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798063250421,
+      "tag": "0029_expected_inflation",
+      "breakpoints": true
     }
   ]
 }

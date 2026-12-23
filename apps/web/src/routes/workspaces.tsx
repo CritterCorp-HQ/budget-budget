@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery, useSinglePerson } from "../session.ts";
 import { StatusIcon } from "../status-icon.tsx";
+import { InflationSettings } from "./inflation-settings.tsx";
 import styles from "./settings.module.css";
 import { SettingsPage } from "./settings-page.tsx";
 import { WorkspaceNav } from "./workspace-nav.tsx";
@@ -269,6 +270,8 @@ export function WorkspaceSettingsPage() {
           </Stack>
         </Card>
       )}
+
+      {workspace.role !== "viewer" && <InflationSettings workspaceId={workspaceId} />}
     </Stack>
   );
 }

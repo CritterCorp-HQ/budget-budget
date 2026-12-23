@@ -36,13 +36,16 @@ Users, sessions, instance and workspace roles, invitations, disabling and deleti
 the platform's: see [platform.md](../platform.md). What Budget Budget adds to a workspace is the
 **`budget_settings`** row it gets when it is created (`createWorkspace`, together with its income
 category): the main `currency` (ISO 4217, `EUR` by default) and the budgeting `method`
-(`zero_based_envelope`, [budgeting.md](budgeting.md)).
+(`zero_based_envelope`, [budgeting.md](budgeting.md)) and the expected inflation per year
+(`expected_inflation`, millionths of a percent, 2 % by default,
+[investments.md](investments.md#inflation)).
 
 `GET /api/workspaces/:workspaceId/budget-settings` (any member, API tokens too) returns them;
 `PATCH` `{ currency }` (owner) changes the currency, but only while the budget has no account
 (409 `has_accounts` otherwise), because every amount is in minor units of that currency and
 accounts take it over when they are created. The web app lets the owner pick the currency when
-creating a budget.
+creating a budget. `PATCH …/budget-settings/inflation` `{ expectedInflation }` (owners and
+editors, 0 to 100 %) changes the expected inflation.
 
 ## Accounts
 

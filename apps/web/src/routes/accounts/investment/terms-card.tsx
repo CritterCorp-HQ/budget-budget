@@ -1,11 +1,13 @@
 /** The stored investment terms ("Anlagedaten") at a glance, with "Bearbeiten". */
+import { targetAmountOn } from "@budget-budget/core";
 import { Alert, Button, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../../i18n/format.ts";
 import { rateDisplayText } from "../loan/percent.ts";
-import { monthName, schedulesAvailable } from "./model.ts";
+import { inflationOf, monthName, planTarget, schedulesAvailable } from "./model.ts";
 import type { InvestmentTerms, InvestmentView } from "./queries.ts";
+import { useTargetLabel } from "./target-label.ts";
 
 export function TermsCard({
   view,
@@ -22,6 +24,7 @@ export function TermsCard({
 }) {
   const { t } = useTranslation();
   const { locale, money, calendarDate } = useFormat();
+  const targetLabel = useTargetLabel(currency);
   const savings =
     !terms || terms.savingsMode === "schedules"
       ? t("investment.terms.fromSchedules", {
@@ -39,9 +42,12 @@ export function TermsCard({
           month: monthName(terms.savingsGrowthMonth, locale),
         })
       : undefined;
+  const stored = planTarget(terms);
   const target =
-    terms?.targetKind === "amount"
-      ? t("investment.terms.targetAmount", { amount: money(terms.targetAmount ?? 0, currency) })
+    stored.kind === "amount"
+      ? t("investment.terms.targetAmount", {
+          amount: targetLabel(stored, targetAmountOn(stored, view.today, inflationOf(view))),
+        })
       : terms?.targetKind === "date" && terms.targetDate
         ? t("investment.terms.targetDate", { date: calendarDate(terms.targetDate) })
         : t("investment.terms.targetDefault");

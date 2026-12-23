@@ -34,6 +34,8 @@ interface View {
   contributed: number;
   months: { month: string; contributed: number; balance: number }[];
   historicalReturn: number | null;
+  contributions: { date: string; amount: number }[];
+  expectedInflation: number;
   accruedFrom: string;
   terms: {
     expectedReturn: number | null;
@@ -48,6 +50,7 @@ interface View {
     targetKind: string;
     targetAmount: number | null;
     targetDate: string | null;
+    targetPriceBasis: string | null;
     accrualStart: string;
   } | null;
   schedules: { monthly: unknown[]; total: number; day: number | null; otherCount: number };
@@ -122,6 +125,7 @@ describe("investment terms routes", () => {
       targetKind: "default",
       targetAmount: null,
       targetDate: null,
+      targetPriceBasis: null,
       accrualStart: "2026-10-12",
     });
     expect(stored.accruedFrom).toBe("2026-10-12");
@@ -142,6 +146,45 @@ describe("investment terms routes", () => {
     expect((await view(w, s)).terms).toMatchObject({ savingsGrowth: 0, savingsGrowthMonth: 4 });
     expect((await put(w, s, terms({ savingsGrowth: -1 }))).status).toBe(400);
     expect((await put(w, s, terms({ savingsGrowthMonth: 13 }))).status).toBe(400);
+  });
+
+  it("keeps the price basis of a target in purchasing power until it changes", async () => {
+    const w = await world();
+    const s = await setup(w);
+    const target = (targetAmount: number, targetReal?: boolean) =>
+      terms({
+        targetKind: "amount",
+        targetAmount,
+        ...(targetReal !== undefined && { targetReal }),
+      });
+    const basis = async () => (await view(w, s)).terms?.targetPriceBasis;
+
+    await put(w, s, target(5_000_000));
+    expect(await basis()).toBeNull();
+    await put(w, s, target(5_000_000, true));
+    expect(await basis()).toBe("2026-10-12");
+    await database.db.update(investmentTerms).set({ targetPriceBasis: "2026-01-15" });
+    // Neither saving again nor omitting the switch moves it.
+    await put(w, s, target(5_000_000, true));
+    await put(w, s, target(5_000_000));
+    expect(await basis()).toBe("2026-01-15");
+    await put(w, s, target(6_000_000, true));
+    expect(await basis()).toBe("2026-10-12");
+    await put(w, s, target(6_000_000, false));
+    expect(await basis()).toBeNull();
+    await put(w, s, target(6_000_000, true));
+    await put(w, s);
+    expect(await basis()).toBeNull();
+  });
+
+  it("returns the budget's expected inflation and the dated contributions", async () => {
+    const w = await world();
+    const s = await setup(w);
+    await w.owner.patch(`${s.base}/budget-settings/inflation`, { expectedInflation: 3_000_000 });
+    expect(await view(w, s)).toMatchObject({
+      expectedInflation: 3_000_000,
+      contributions: [{ date: "2025-01-01", amount: 1_000_000 }],
+    });
   });
 
   it("stores the plan target and validates it", async () => {
