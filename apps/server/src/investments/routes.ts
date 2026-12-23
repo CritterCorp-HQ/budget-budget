@@ -41,6 +41,9 @@ const putTerms = z
     /** Fixed mode: monthly savings in minor units, 0 allowed. */
     savingsAmount: minorUnits.min(0).nullish(),
     savingsDay: day.default(1),
+    /** Yearly increase of the savings, millionths of a percent. Omitted: unchanged (none). */
+    savingsGrowth: z.number().int().min(0).max(MAX_RATE).optional(),
+    savingsGrowthMonth: z.number().int().min(1).max(12).optional(),
     targetKind: z.enum(TARGET_KINDS).default("default"),
     targetAmount: minorUnits.positive().nullish(),
     targetDate: calendarDate.nullish(),
@@ -89,6 +92,8 @@ export function investmentRoutes({
     savingsMode: row.savingsMode,
     savingsAmount: row.savingsAmount,
     savingsDay: row.savingsDay,
+    savingsGrowth: row.savingsGrowth,
+    savingsGrowthMonth: row.savingsGrowthMonth,
     targetKind: row.targetKind,
     targetAmount: row.targetAmount,
     targetDate: row.targetDate,
@@ -236,6 +241,8 @@ export function investmentRoutes({
             savingsMode: input.savingsMode,
             savingsAmount: input.savingsMode === "schedules" ? null : (input.savingsAmount ?? 0),
             savingsDay: input.savingsDay,
+            savingsGrowth: input.savingsGrowth ?? existing?.savingsGrowth ?? 0,
+            savingsGrowthMonth: input.savingsGrowthMonth ?? existing?.savingsGrowthMonth ?? 1,
             targetKind: input.targetKind,
             targetAmount: input.targetKind === "amount" ? (input.targetAmount ?? null) : null,
             targetDate: input.targetKind === "date" ? (input.targetDate ?? null) : null,

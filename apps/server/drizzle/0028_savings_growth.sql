@@ -1,0 +1,3 @@
+ALTER TABLE "investment_terms" ADD COLUMN "savings_growth" bigint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "investment_terms" ADD COLUMN "savings_growth_month" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
+ALTER TABLE "investment_terms" ADD CONSTRAINT "investment_terms_savings_growth" CHECK ("investment_terms"."savings_growth" between 0 and 100000000 and "investment_terms"."savings_growth_month" between 1 and 12);

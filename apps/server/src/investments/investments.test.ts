@@ -43,6 +43,8 @@ interface View {
     savingsMode: string;
     savingsAmount: number | null;
     savingsDay: number;
+    savingsGrowth: number;
+    savingsGrowthMonth: number;
     targetKind: string;
     targetAmount: number | null;
     targetDate: string | null;
@@ -115,12 +117,31 @@ describe("investment terms routes", () => {
       savingsMode: "fixed",
       savingsAmount: 10_000,
       savingsDay: 1,
+      savingsGrowth: 0,
+      savingsGrowthMonth: 1,
       targetKind: "default",
       targetAmount: null,
       targetDate: null,
       accrualStart: "2026-10-12",
     });
     expect(stored.accruedFrom).toBe("2026-10-12");
+  });
+
+  it("stores the yearly increase of the savings and keeps it when a request omits it", async () => {
+    const w = await world();
+    const s = await setup(w);
+    expect(
+      (await put(w, s, terms({ savingsGrowth: 3_000_000, savingsGrowthMonth: 4 }))).status,
+    ).toBe(200);
+    await put(w, s);
+    expect((await view(w, s)).terms).toMatchObject({
+      savingsGrowth: 3_000_000,
+      savingsGrowthMonth: 4,
+    });
+    await put(w, s, terms({ savingsGrowth: 0 }));
+    expect((await view(w, s)).terms).toMatchObject({ savingsGrowth: 0, savingsGrowthMonth: 4 });
+    expect((await put(w, s, terms({ savingsGrowth: -1 }))).status).toBe(400);
+    expect((await put(w, s, terms({ savingsGrowthMonth: 13 }))).status).toBe(400);
   });
 
   it("stores the plan target and validates it", async () => {

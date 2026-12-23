@@ -424,6 +424,10 @@ export const investmentTerms = pgTable(
     /** Mode `fixed`: the monthly savings, minor units, 0 allowed. */
     savingsAmount: money(),
     savingsDay: integer().notNull().default(1),
+    /** Yearly increase of the savings in millionths of a percent (3 % = 3000000), 0 = none. */
+    savingsGrowth: bigint({ mode: "number" }).notNull().default(0),
+    /** 1-12: from this month's savings date on the raised amount is saved. */
+    savingsGrowthMonth: integer().notNull().default(1),
     targetKind: investmentTargetKind().notNull().default("default"),
     targetAmount: money(),
     targetDate: date(),
@@ -443,6 +447,10 @@ export const investmentTerms = pgTable(
     ),
     check("investment_terms_booking_day", sql`${t.bookingDay} between 1 and 31`),
     check("investment_terms_savings_day", sql`${t.savingsDay} between 1 and 31`),
+    check(
+      "investment_terms_savings_growth",
+      sql`${t.savingsGrowth} between 0 and 100000000 and ${t.savingsGrowthMonth} between 1 and 12`,
+    ),
     check(
       "investment_terms_savings_amount",
       sql`(${t.savingsMode} = 'schedules' and ${t.savingsAmount} is null) or (${t.savingsMode} = 'fixed' and ${t.savingsAmount} >= 0)`,

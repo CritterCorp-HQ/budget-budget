@@ -152,6 +152,36 @@ export interface Savings {
   amount: number;
   /** 1–31, clamped to short months. */
   day: number;
+  /** The yearly increase of the amount ("Dynamik"), none if absent. */
+  growth?: SavingsGrowth | undefined;
+}
+
+export interface SavingsGrowth {
+  /** Millionths of a percent per year: 3 % = 3_000_000. */
+  rate: number;
+  /** 1–12, the month from whose savings date on the raised amount is saved. */
+  month: number;
+}
+
+/** `amount` raised `times` times by `rate`, rounded half up after each raise. */
+export function grownAmount(amount: number, rate: number, times: number): number {
+  if (rate <= 0 || amount <= 0) return amount;
+  const denominator = BigInt(RATE_DENOMINATOR);
+  const factor = denominator + BigInt(rate);
+  let value = BigInt(amount);
+  for (let i = 0; i < times && value <= BigInt(VALUE_LIMIT); i++) {
+    value = (2n * value * factor + denominator) / (2n * denominator);
+  }
+  return Number(value);
+}
+
+/**
+ * How often the savings are raised between the month of `from` (in which `from`'s amount is the
+ * current one) and the month of `date`: once for every `month` after `from`'s month.
+ */
+export function raisesBetween(from: string, date: string, month: number): number {
+  const yearOf = (d: string) => Math.floor((monthIndex(d) - (month - 1)) / 12);
+  return Math.max(0, yearOf(date) - yearOf(from));
 }
 
 export interface OneOff {
@@ -262,8 +292,14 @@ export function projectInvestment(input: InvestmentProjectionInput): InvestmentP
     }
     value += gain;
     if (savingsDates.has(date)) {
-      const change = input.savingsChange;
-      contribution += change && date >= change.from ? change.amount : savings.amount;
+      // A new amount is current in the month it starts; raises count from there.
+      const change = input.savingsChange && date >= input.savingsChange.from;
+      const base = change ? (input.savingsChange?.amount ?? 0) : savings.amount;
+      const since = change ? (input.savingsChange?.from ?? today) : today;
+      const growth = savings.growth;
+      contribution += growth
+        ? grownAmount(base, growth.rate, raisesBetween(since, date, growth.month))
+        : base;
     }
     contribution += oneOffs.get(date) ?? 0;
     // A withdrawal can't take more than there is.
@@ -344,6 +380,8 @@ export interface InvestmentScenario {
   oneOff?: OneOff | undefined;
   /** A different effective return from today. */
   rate?: number | undefined;
+  /** A different yearly increase of the savings (millionths of a percent, 0 = none). */
+  growth?: number | undefined;
 }
 
 export function applyInvestmentScenario(
@@ -352,6 +390,13 @@ export function applyInvestmentScenario(
 ): InvestmentProjectionInput {
   return {
     ...input,
+    savings:
+      scenario.growth === undefined
+        ? input.savings
+        : {
+            ...input.savings,
+            growth: { rate: scenario.growth, month: input.savings.growth?.month ?? 1 },
+          },
     rate: scenario.rate ?? input.rate,
     savingsChange: scenario.savings ?? input.savingsChange,
     oneOffs: [...(input.oneOffs ?? []), ...(scenario.oneOff ? [scenario.oneOff] : [])],

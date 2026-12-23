@@ -1134,12 +1134,12 @@ export const en: Translation = {
       empty: "No projection yet.",
       neverReached:
         "The target of {{amount}} is not reached this way (the projection ends after {{years}} years). A higher savings rate or return would help.",
-      note: "Gross, without taxes. Return and savings rate are carried on unchanged.",
+      note: "Gross, without taxes. Return and savings rate (with its yearly increase) are carried forward.",
     },
     simulator: {
       title: "Simulator",
       intro:
-        "What would a different savings rate, a one-off payment or a different return change? Everything can be combined.",
+        "What would a different savings rate, yearly increase or return, or a one-off payment change? Everything can be combined.",
       newSavings: "New savings per month",
       nowSaving: "Currently: {{amount}}",
       savingsFrom: "From",
@@ -1148,7 +1148,10 @@ export const en: Translation = {
       oneOffDate: "Date of the one-off payment",
       rate: "Different return",
       rateHint: "Return per year from today, currently {{rate}} %",
-      empty: "Enter a savings rate, a one-off payment or a return to see a scenario.",
+      growth: "Different yearly increase",
+      growthHint: "Per year, currently {{rate}} %",
+      empty:
+        "Enter a savings rate, a one-off payment, a return or a yearly increase to see a scenario.",
       endValue: "Value on {{date}}",
       differenceValue: "Difference to the plan",
       endGain: "Gain until then",
@@ -1170,6 +1173,7 @@ export const en: Translation = {
       savings: "Savings rate",
       fromSchedules: "From scheduled transactions: {{amount}} per month, on the {{day}}.",
       fixedSavings: "{{amount}} per month, on the {{day}}.",
+      growth: "Yearly increase: +{{rate}} %, from {{month}}",
       target: "Plan target",
       targetDefault: "The next 5 years",
       targetAmount: "Until {{amount}} is reached",
@@ -1216,6 +1220,10 @@ export const en: Translation = {
       fixedHint: "0 is fine too: the balance only grows by its return.",
       savingsAmount: "Savings per month",
       savingsDay: "Savings day",
+      growth: "Yearly increase",
+      growthHint: "By how much the savings rate rises each year. Empty: not at all.",
+      growthMonth: "Raised in",
+      growthMonthHint: "From that month's savings day on.",
       target: "Plan target",
       targetHint: "How far the projection runs. The target stays until you change it.",
       targets: {

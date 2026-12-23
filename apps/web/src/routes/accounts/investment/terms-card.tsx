@@ -4,7 +4,7 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../../i18n/format.ts";
 import { rateDisplayText } from "../loan/percent.ts";
-import { schedulesAvailable } from "./model.ts";
+import { monthName, schedulesAvailable } from "./model.ts";
 import type { InvestmentTerms, InvestmentView } from "./queries.ts";
 
 export function TermsCard({
@@ -32,6 +32,13 @@ export function TermsCard({
           amount: money(terms.savingsAmount ?? 0, currency),
           day: terms.savingsDay,
         });
+  const growth =
+    terms && terms.savingsGrowth > 0
+      ? t("investment.terms.growth", {
+          rate: rateDisplayText(terms.savingsGrowth, locale),
+          month: monthName(terms.savingsGrowthMonth, locale),
+        })
+      : undefined;
   const target =
     terms?.targetKind === "amount"
       ? t("investment.terms.targetAmount", { amount: money(terms.targetAmount ?? 0, currency) })
@@ -65,7 +72,7 @@ export function TermsCard({
                 : t("investment.terms.noReturn")
             }
           />
-          <Fact label={t("investment.terms.savings")} value={savings} />
+          <Fact label={t("investment.terms.savings")} value={savings} hint={growth} />
           <Fact label={t("investment.terms.target")} value={target} />
           <Fact
             label={t("investment.terms.booking")}
