@@ -330,6 +330,22 @@ async function seedBudget(
       targetKind: "amount",
       targetAmount: account.investment?.targetAmount,
     });
+    await call(
+      api,
+      "PUT",
+      `${base}/accounts/${accountId(account.key)}/investment/withdrawal-plan`,
+      {
+        mode: "duration",
+        years: 25,
+        startDate: null,
+        returnRate: 3_000_000,
+        indexed: true,
+        taxKind: "equity",
+        churchTax: 0,
+        allowance: 100_000,
+        baseRate: 3_200_000,
+      },
+    );
   }
 
   // Reconcile up to now, then the imports arrive (booked, so cleared, but not yet reviewed).

@@ -121,6 +121,23 @@ difference to the plan; with a target amount the date it is reached and the time
 The scenario is drawn dashed in the chart and shown next to the plan in the table. Nothing is
 saved or applied.
 
+## Withdrawal plan
+
+For investment and savings accounts that are not closed (ADR 0104). Every input acts at once;
+editors can save them per account.
+
+- **Monthly amount** (net, what should arrive) → how long the money lasts; or **duration** → the
+  highest monthly amount that lasts that long.
+- **First withdrawal:** a future date (default: the first of next month). Saving goes on until
+  then as in the projection.
+- **Return during withdrawal:** optional, else the return of the projection.
+- **Raise with inflation** (default on): the amount is in today's money and grows once a year by
+  the expected inflation.
+- **Taxes:** equity, mixed or other fund, or interest (default by account type); church tax;
+  saver's allowance per year; base interest rate for the Vorabpauschale.
+- **Results:** value and gain at the start, total tax and payout, and per year what is paid out,
+  the tax and what remains — in today's purchasing power if the projection is shown that way.
+
 ## Loan planner
 
 The "comparison with investing" of the loan planner ([loans.md](loans.md)) can take its return
@@ -182,4 +199,4 @@ arithmetic.
 
 ## Out of scope
 
-Taxes (everything is gross), individual securities and prices, inflation data via MCP, the World Bank as a source (BB-63), withdrawal plans (BB-34).
+Taxes outside the withdrawal plan (projection, return and history are gross), individual securities and prices, inflation data via MCP, the World Bank as a source (BB-63).

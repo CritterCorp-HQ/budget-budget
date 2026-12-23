@@ -118,6 +118,9 @@ Behaviour (`/api/workspaces/:workspaceId/accounts`, viewers read, editors write)
   on delete). The return bookings are ordinary transactions with the payee "Rendite"; the
   transaction list marks them with `returnBooking: true`. See
   [investments.md](investments.md) and [ADR 0031](../adr/0031-investment-return-model.md).
+- `withdrawal_plans` (1:1, cascade): the saved inputs of the account's withdrawal plan (ADR 0104):
+  monthly amount or duration, start, return, inflation switch and the tax settings. Results are
+  computed, never stored.
 - **Reorder**: `POST …/accounts/reorder` with the ids in the new order (`sort_order`). The ids may
   be a subset (the UI sends one section, without closed accounts): the listed accounts take over
   each other's places in the budget-wide order, all others keep theirs.

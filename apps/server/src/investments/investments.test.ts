@@ -279,6 +279,53 @@ describe("investment terms routes", () => {
   });
 });
 
+describe("withdrawal plan", () => {
+  const plan = (overrides: Record<string, unknown> = {}) => ({
+    mode: "amount",
+    amount: 100_000,
+    startDate: "2030-01-01",
+    returnRate: null,
+    indexed: true,
+    taxKind: "equity",
+    churchTax: 0,
+    allowance: 100_000,
+    baseRate: 3_200_000,
+    ...overrides,
+  });
+  const url = (s: Setup, id = s.depot) => `${s.base}/accounts/${id}/investment/withdrawal-plan`;
+
+  it("is saved and replaced, also without investment terms", async () => {
+    const w = await world();
+    const s = await setup(w);
+    const stored = async () =>
+      json<{ withdrawalPlan: Record<string, unknown> | null }>(
+        await w.owner.get(`${s.base}/accounts/${s.depot}/investment`),
+      );
+    expect((await stored()).withdrawalPlan).toBeNull();
+    expect((await w.owner.put(url(s), plan())).status).toBe(200);
+    expect((await stored()).withdrawalPlan).toEqual({ ...plan(), years: null });
+    await w.owner.put(url(s), plan({ mode: "duration", amount: null, years: 25 }));
+    expect((await stored()).withdrawalPlan).toMatchObject({ amount: null, years: 25 });
+  });
+
+  it("validates the input, the role and the account type", async () => {
+    const w = await world();
+    const s = await setup(w);
+    for (const bad of [
+      { amount: null },
+      { years: 10 },
+      { amount: 0 },
+      { churchTax: 7 },
+      { mode: "duration", amount: null, years: 61 },
+    ]) {
+      expect((await w.owner.put(url(s), plan(bad))).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await w.viewer.put(url(s), plan())).status).toBe(403);
+    expect((await w.outsider.put(url(s), plan())).status).toBe(404);
+    expect((await w.owner.put(url(s, s.checking), plan())).status).toBe(400);
+  });
+});
+
 describe("contributions and gain", () => {
   it("counts transfers and the starting balance as contributions, the rest as gain", async () => {
     const w = await world();
