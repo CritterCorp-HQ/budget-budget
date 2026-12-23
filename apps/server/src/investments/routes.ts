@@ -9,6 +9,7 @@ import {
   BOOKING_FREQUENCIES,
   bookingDateOnOrBefore,
   historicalReturn,
+  historicalVolatility,
   INVESTMENT_ACCOUNT_TYPES,
   impliedInflation,
   MAX_RATE,
@@ -23,7 +24,13 @@ import { incomingSchedules } from "../accounts/transfer-schedules.ts";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import { loadBudgetSettings } from "../budget-settings/routes.ts";
 import type { Database } from "../db/client.ts";
-import { accounts, bankAccounts, investmentTerms, transactions } from "../db/schema.ts";
+import {
+  accounts,
+  bankAccounts,
+  investmentReturnBookings,
+  investmentTerms,
+  transactions,
+} from "../db/schema.ts";
 import type { InflationRunner } from "../inflation/runner.ts";
 import { loadRegion } from "../inflation/store.ts";
 import { localToday, type Today } from "../lib/clock.ts";
@@ -38,6 +45,8 @@ const putTerms = z
   .object({
     /** Millionths of a percent, effective per year: 5 % = 5000000. Null: no expected return. */
     expectedReturn: z.number().int().min(0).max(MAX_RATE).nullable(),
+    /** Millionths of a percent per year. Null: none; omitted: unchanged. */
+    expectedVolatility: z.number().int().min(0).max(MAX_RATE).nullish(),
     bookingFrequency: z.enum(BOOKING_FREQUENCIES),
     bookingDay: day,
     /** Default when the terms are first stored: on, unless the account is linked to a bank. */
@@ -95,6 +104,7 @@ export function investmentRoutes({
 
   const view = (row: typeof investmentTerms.$inferSelect) => ({
     expectedReturn: row.expectedReturn,
+    expectedVolatility: row.expectedVolatility,
     bookingFrequency: row.bookingFrequency,
     bookingDay: row.bookingDay,
     autoBooking: row.autoBooking,
@@ -139,8 +149,17 @@ export function investmentRoutes({
           sql<number>`coalesce(sum(${transactions.amount}) filter (where ${isContribution}), 0)`.mapWith(
             Number,
           ),
+        // The value was updated: not a payment and not the estimate the app booked itself.
+        valuation:
+          sql<boolean>`bool_or(not ${isContribution} and ${investmentReturnBookings.transactionId} is null)`.mapWith(
+            Boolean,
+          ),
       })
       .from(transactions)
+      .leftJoin(
+        investmentReturnBookings,
+        eq(investmentReturnBookings.transactionId, transactions.id),
+      )
       .where(and(eq(transactions.accountId, account.id), sql`${transactions.date} <= ${now}`))
       .groupBy(transactions.date)
       .orderBy(transactions.date);
@@ -228,6 +247,8 @@ export function investmentRoutes({
           : { rate: real, inflation: impliedInflation(nominal, real) },
       /** The money-weighted return (effective, per year), null with less than a year of history. */
       historicalReturn: nominal,
+      /** From the value history, null with too few values (ADR 0103). */
+      historicalVolatility: historicalVolatility(rows),
       /** Where the return not booked yet starts counting. */
       accruedFrom,
       terms: terms ? view(terms) : null,
@@ -289,6 +310,10 @@ export function investmentRoutes({
                 : now;
           const values = {
             expectedReturn: input.expectedReturn,
+            expectedVolatility:
+              input.expectedVolatility === undefined
+                ? (existing?.expectedVolatility ?? null)
+                : input.expectedVolatility,
             bookingFrequency: input.bookingFrequency,
             bookingDay: input.bookingDay,
             autoBooking,

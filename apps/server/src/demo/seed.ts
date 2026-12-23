@@ -325,6 +325,8 @@ async function seedBudget(
       savingsAmount: 30_000,
       savingsDay: 2,
       savingsGrowth: 3_000_000,
+      // Set for the demo, so the range shows even with a short history.
+      expectedVolatility: 14_000_000,
       targetKind: "amount",
       targetAmount: account.investment?.targetAmount,
     });

@@ -78,6 +78,16 @@ export function TermsCard({
                 : t("investment.terms.noReturn")
             }
           />
+          <Fact
+            label={t("investment.terms.expectedVolatility")}
+            value={
+              terms?.expectedVolatility != null
+                ? t("investment.terms.perYear", {
+                    rate: rateDisplayText(terms.expectedVolatility, locale),
+                  })
+                : t("investment.terms.noReturn")
+            }
+          />
           <Fact label={t("investment.terms.savings")} value={savings} hint={growth} />
           <Fact label={t("investment.terms.target")} value={target} />
           <Fact

@@ -6,8 +6,10 @@ import {
   compareInvestmentScenario,
   type InvestmentProjection,
   type InvestmentProjectionInput,
+  type InvestmentRange,
   type InvestmentScenario,
   type MonthKey,
+  rangeOn,
 } from "@budget-budget/core";
 import { Paper, SimpleGrid, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useEffect, useMemo, useState } from "react";
@@ -24,6 +26,8 @@ export function Simulator({
   input,
   plan,
   scenarioProjection,
+  range,
+  reached,
   onScenario,
   currency,
 }: {
@@ -31,6 +35,10 @@ export function Simulator({
   plan: InvestmentProjection;
   /** The projection of the scenario this reported, if any. */
   scenarioProjection: InvestmentProjection | undefined;
+  /** The range around the scenario, in the money shown. */
+  range?: InvestmentRange | undefined;
+  /** "amount" target: when the scenario's paths reach it. */
+  reached?: InvestmentRange["reached"] | undefined;
   onScenario: (scenario: InvestmentScenario | undefined) => void;
   currency: string;
 }) {
@@ -127,6 +135,9 @@ export function Simulator({
     ? compareInvestmentScenario(plan, scenarioProjection, input.balance)
     : undefined;
   const amountTarget = plan.target.kind === "amount";
+  const spread = range && rangeOn(range, plan.endDate);
+  const reachedLabel = (date: string | null) =>
+    date ? monthLabel(date) : t("investment.simulator.never");
   const monthLabel = (date: string) => month(date.slice(0, 7) as MonthKey);
 
   return (
@@ -248,6 +259,20 @@ export function Simulator({
                   value={money(diff.gain, currency)}
                 />
               </SimpleGrid>
+            )}
+            {(amountTarget ? reached : spread) && (
+              <Text size="sm">
+                {amountTarget && reached
+                  ? t("investment.header.reachedRange", {
+                      early: reachedLabel(reached.early),
+                      late: reachedLabel(reached.late),
+                    })
+                  : spread &&
+                    t("investment.header.valueRange", {
+                      low: money(spread.low, currency),
+                      high: money(spread.high, currency),
+                    })}
+              </Text>
             )}
             <Text size="xs" c="dimmed">
               {t("investment.simulator.notApplied")}

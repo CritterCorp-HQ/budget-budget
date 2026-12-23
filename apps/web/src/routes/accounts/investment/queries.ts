@@ -12,6 +12,7 @@ export type InvestmentTerms = NonNullable<InvestmentView["terms"]>;
 /** What is stored in the investment terms (the request of `PUT .../investment`). */
 export interface InvestmentTermsInput {
   expectedReturn: number | null;
+  expectedVolatility?: number | null | undefined;
   bookingFrequency: BookingFrequency;
   bookingDay: number;
   autoBooking?: boolean | undefined;

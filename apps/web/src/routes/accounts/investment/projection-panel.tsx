@@ -1,7 +1,9 @@
 /** The projection of an investment: stacked contributions and gain over time, or the table. */
 import {
   aggregateInvestment,
+  aggregateRange,
   type InvestmentProjection,
+  type InvestmentRange,
   type InvestmentRow,
   type MonthKey,
   type PlanTarget,
@@ -60,6 +62,7 @@ export function ProjectionPanel({
   currency,
   projection,
   scenario,
+  range,
   contributed,
   real,
   onMoneyView,
@@ -71,6 +74,8 @@ export function ProjectionPanel({
   projection: InvestmentProjection;
   /** The simulator's scenario, drawn dashed and shown next to the current plan. */
   scenario?: InvestmentProjection | undefined;
+  /** The range around the scenario, or around the plan; absent without a volatility. */
+  range?: InvestmentRange | undefined;
   /** Contributions up to today, in the money shown. */
   contributed: number;
   /** In today's purchasing power (the projections passed in already are). */
@@ -117,6 +122,10 @@ export function ProjectionPanel({
   const merged = useMemo(() => merge(planRows, scenarioRows), [planRows, scenarioRows]);
 
   const label = (key: string) => (resolution === "month" ? monthShort(key as MonthKey) : key);
+  const rangeRows = useMemo(
+    () => (range ? aggregateRange(range, resolution) : undefined),
+    [range, resolution],
+  );
   // In today's purchasing power the past needs a price index.
   const history = useMemo(() => (real ? realHistory(view) : view.months), [real, view]);
   const points = useMemo(
@@ -129,8 +138,21 @@ export function ProjectionPanel({
         scenario: scenario ? scenarioRows : undefined,
         startAt: history ? undefined : baseline,
         targetOn,
+        range: rangeRows,
+        balance: view.balance,
       }),
-    [history, view.today, resolution, planRows, scenario, scenarioRows, baseline, targetOn],
+    [
+      history,
+      view.today,
+      view.balance,
+      resolution,
+      planRows,
+      scenario,
+      scenarioRows,
+      baseline,
+      targetOn,
+      rangeRows,
+    ],
   );
   const data = points.map(({ key, ...values }) => ({ period: label(key), ...values }));
   const todayLabel = label(
@@ -248,6 +270,24 @@ export function ProjectionPanel({
                     },
                   ] as const)
                 : []),
+              ...(range
+                ? ([
+                    {
+                      name: "rangeLow",
+                      label: t("investment.projection.pessimistic"),
+                      color: "red.6",
+                      type: "line",
+                      strokeDasharray: "2 3",
+                    },
+                    {
+                      name: "rangeHigh",
+                      label: t("investment.projection.optimistic"),
+                      color: "green.8",
+                      type: "line",
+                      strokeDasharray: "2 3",
+                    },
+                  ] as const)
+                : []),
               ...(targetOn
                 ? ([
                     {
@@ -261,7 +301,7 @@ export function ProjectionPanel({
             ]}
           />
         ) : (
-          <Table.ScrollContainer minWidth={scenario ? 760 : 520} mah={420}>
+          <Table.ScrollContainer minWidth={(scenario ? 760 : 520) + (range ? 360 : 0)} mah={420}>
             <Table verticalSpacing={6} highlightOnHover stickyHeader>
               <Table.Thead>
                 <Table.Tr>
@@ -280,6 +320,19 @@ export function ProjectionPanel({
                       </Table.Th>
                       <Table.Th className={theme.numeric}>
                         {t("investment.projection.scenarioValue")}
+                      </Table.Th>
+                    </>
+                  )}
+                  {range && (
+                    <>
+                      <Table.Th className={theme.numeric}>
+                        {t("investment.projection.pessimistic")}
+                      </Table.Th>
+                      <Table.Th className={theme.numeric}>
+                        {t("investment.projection.median")}
+                      </Table.Th>
+                      <Table.Th className={theme.numeric}>
+                        {t("investment.projection.optimistic")}
                       </Table.Th>
                     </>
                   )}
@@ -308,6 +361,15 @@ export function ProjectionPanel({
                         </Table.Td>
                       </>
                     )}
+                    {range &&
+                      (["low", "median", "high"] as const).map((part) => {
+                        const value = rangeRows?.get(key)?.[part];
+                        return (
+                          <Table.Td key={part} className={theme.numeric}>
+                            {value === undefined ? "" : money(value, currency)}
+                          </Table.Td>
+                        );
+                      })}
                   </Table.Tr>
                 ))}
               </Table.Tbody>
@@ -316,6 +378,7 @@ export function ProjectionPanel({
         )}
         <Text size="xs" c="dimmed">
           {t("investment.projection.note")}
+          {range && ` ${t("investment.projection.rangeNote")}`}
         </Text>
         <Text size="xs" c="dimmed">
           {t("investment.projection.inflation", {

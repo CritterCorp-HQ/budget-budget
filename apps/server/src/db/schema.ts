@@ -462,6 +462,8 @@ export const investmentTerms = pgTable(
       .references(() => accounts.id, { onDelete: "cascade" }),
     /** Expected effective return per year in millionths of a percent (5 % = 5000000), optional. */
     expectedReturn: bigint({ mode: "number" }),
+    /** Expected yearly volatility in millionths of a percent (ADR 0103), optional. */
+    expectedVolatility: bigint({ mode: "number" }),
     bookingFrequency: investmentBookingFrequency().notNull().default("monthly"),
     /** 1-31, clamped to the length of the month. */
     bookingDay: integer().notNull().default(1),
@@ -506,6 +508,10 @@ export const investmentTerms = pgTable(
     check(
       "investment_terms_savings_amount",
       sql`(${t.savingsMode} = 'schedules' and ${t.savingsAmount} is null) or (${t.savingsMode} = 'fixed' and ${t.savingsAmount} >= 0)`,
+    ),
+    check(
+      "investment_terms_volatility_range",
+      sql`${t.expectedVolatility} is null or ${t.expectedVolatility} between 0 and 100000000`,
     ),
     check(
       "investment_terms_price_basis",

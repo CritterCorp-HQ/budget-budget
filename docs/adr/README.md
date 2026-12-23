@@ -50,3 +50,4 @@ to it.
 | [0100](0100-budget-budget-follows-the-template.md)        | Budget Budget follows the app template; a budget is a workspace       | Accepted |
 | [0101](0101-crittercorp-styleguide.md)                    | Budget Budget follows the CritterCorp styleguide                      | Accepted |
 | [0102](0102-imf-price-indexes-and-real-return.md)         | Historical inflation: IMF price indexes and the real return           | Accepted |
+| [0103](0103-volatility-and-projection-range.md)           | Volatility of investment accounts and the range of the projection     | Accepted |

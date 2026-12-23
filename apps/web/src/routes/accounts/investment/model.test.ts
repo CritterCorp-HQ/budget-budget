@@ -8,6 +8,7 @@ import {
   projectionInput,
   realHistory,
   usedReturn,
+  usedVolatility,
 } from "./model.ts";
 import type { InvestmentView } from "./queries.ts";
 
@@ -23,6 +24,7 @@ const view = (overrides: Partial<InvestmentView> = {}): InvestmentView => ({
     { month: "2026-10", contributed: 1_000_000, balance: 1_100_000 },
   ],
   historicalReturn: 4_000_000,
+  historicalVolatility: null,
   contributions: [{ date: "2026-08-01", amount: 1_000_000 }],
   expectedInflation: 2_000_000,
   inflation: {
@@ -43,6 +45,7 @@ const view = (overrides: Partial<InvestmentView> = {}): InvestmentView => ({
 const terms = (overrides: Record<string, unknown> = {}) =>
   ({
     expectedReturn: 6_000_000,
+    expectedVolatility: null,
     bookingFrequency: "monthly",
     bookingDay: 1,
     autoBooking: true,
@@ -68,6 +71,20 @@ describe("usedReturn", () => {
     });
     expect(usedReturn(view({ historicalReturn: null }))).toBeNull();
     expect(projectionInput(view({ historicalReturn: null }))).toBeNull();
+  });
+});
+
+describe("usedVolatility", () => {
+  it("prefers the expected volatility; 0 switches the range off", () => {
+    const history = { historicalVolatility: 12_000_000 };
+    expect(usedVolatility(view(history))).toEqual({ rate: 12_000_000, source: "historical" });
+    expect(
+      usedVolatility(view({ ...history, terms: terms({ expectedVolatility: 15_000_000 }) })),
+    ).toEqual({ rate: 15_000_000, source: "expected" });
+    expect(
+      usedVolatility(view({ ...history, terms: terms({ expectedVolatility: 0 }) })),
+    ).toBeNull();
+    expect(usedVolatility(view())).toBeNull();
   });
 });
 

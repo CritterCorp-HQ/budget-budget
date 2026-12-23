@@ -1144,6 +1144,11 @@ export const en: Translation = {
       dataFrom: "Inflation data only from {{month}}",
     },
     header: {
+      historicalVolatility: "Volatility so far",
+      expectedVolatility: "Expected volatility",
+      tooFewValues: "Too few values yet",
+      valueRange: "Range: {{low}} to {{high}}",
+      reachedRange: "Range: {{early}} to {{late}}",
       inTodaysMoney: "in today's purchasing power",
       value: "Current value",
       contributed: "Contributions",
@@ -1164,6 +1169,11 @@ export const en: Translation = {
       action: "Edit investment data",
     },
     projection: {
+      pessimistic: "Pessimistic",
+      median: "Median",
+      optimistic: "Optimistic",
+      rangeNote:
+        "Range of 1,000 simulated paths: 10 % end below “pessimistic”, 10 % above “optimistic”.",
       nominal: "Nominal",
       real: "Today's money",
       targetLine: "Target",
@@ -1220,6 +1230,7 @@ export const en: Translation = {
       notApplied: "The scenario is not saved and nothing is changed.",
     },
     terms: {
+      expectedVolatility: "Expected volatility",
       title: "Investment data",
       edit: "Edit",
       expectedReturn: "Expected return",
@@ -1248,6 +1259,9 @@ export const en: Translation = {
         "There are no matching monthly scheduled transactions any more: the projection runs without savings.",
     },
     dialog: {
+      expectedVolatility: "Expected volatility per year",
+      expectedVolatilityHint:
+        "Shows a range around the projection; about 15 % for a broad equity ETF. Empty: the volatility so far, if known. 0: no range.",
       targetReal: "In today's purchasing power",
       targetRealHint: "The target grows with inflation from today on.",
       title: "Investment data",

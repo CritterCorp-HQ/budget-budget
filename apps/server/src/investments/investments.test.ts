@@ -34,11 +34,13 @@ interface View {
   contributed: number;
   months: { month: string; contributed: number; balance: number }[];
   historicalReturn: number | null;
+  historicalVolatility: number | null;
   contributions: { date: string; amount: number }[];
   expectedInflation: number;
   accruedFrom: string;
   terms: {
     expectedReturn: number | null;
+    expectedVolatility: number | null;
     bookingFrequency: string;
     bookingDay: number;
     autoBooking: boolean;
@@ -114,6 +116,7 @@ describe("investment terms routes", () => {
     const stored = await view(w, s);
     expect(stored.terms).toEqual({
       expectedReturn: 5_000_000,
+      expectedVolatility: null,
       bookingFrequency: "monthly",
       bookingDay: 1,
       autoBooking: true,
@@ -305,6 +308,28 @@ describe("contributions and gain", () => {
     expect(v.months.find((m) => m.month === "2026-06")).toMatchObject({ balance: 1_022_500 });
     expect(v.months.at(-1)?.month).toBe("2026-10");
     expect(v.months[0]).toEqual({ month: "2025-01", contributed: 1_000_000, balance: 1_000_000 });
+  });
+
+  it("calculates the volatility from value updates, not from its own return bookings", async () => {
+    const w = await world();
+    const s = await setup(w);
+    // Twelve monthly values of 2025, swinging.
+    for (let month = 2; month <= 13; month++) {
+      const date = month > 12 ? "2026-01-01" : `2025-${String(month).padStart(2, "0")}-01`;
+      const res = await w.owner.post(`${s.base}/transactions`, {
+        accountId: s.depot,
+        date,
+        amount: month % 2 ? -30_000 : 30_000,
+      });
+      expect(res.status).toBe(201);
+    }
+    const volatility = (await view(w, s)).historicalVolatility ?? 0;
+    expect(volatility).toBeGreaterThan(8_000_000);
+    expect(volatility).toBeLessThan(13_000_000);
+    // Booked returns are estimates: they add no value updates.
+    await put(w, s);
+    await book(w, "2027-02-01");
+    expect((await view(w, s)).historicalVolatility).toBe(volatility);
   });
 
   it("calculates the historical return from a year of history", async () => {

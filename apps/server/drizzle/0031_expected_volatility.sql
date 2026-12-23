@@ -1,0 +1,2 @@
+ALTER TABLE "investment_terms" ADD COLUMN "expected_volatility" bigint;--> statement-breakpoint
+ALTER TABLE "investment_terms" ADD CONSTRAINT "investment_terms_volatility_range" CHECK ("investment_terms"."expected_volatility" is null or "investment_terms"."expected_volatility" between 0 and 100000000);
