@@ -13,7 +13,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv, WorkspaceEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { accounts, budgetSettings } from "../db/schema.ts";
+import { accounts, budgetSettings, priceSeries } from "../db/schema.ts";
 import type { InflationRunner } from "../inflation/runner.ts";
 import { availableCountries, loadRegion } from "../inflation/store.ts";
 import { localToday, type Today } from "../lib/clock.ts";
@@ -135,7 +135,12 @@ export function budgetSettingsRoutes({
         const { inflationRegion } = await loadBudgetSettings(db, c.get("workspace").id);
         const data = await loadRegion(db, inflationRegion, today(), inflation.enabled);
         // Only while there is nothing stored: stored values are refreshed weekly.
-        if (inflationRegion && data.index.length === 0) {
+        if (inflationRegion && data.index.length === 0 && inflation.enabled) {
+          // Forget the failure, so the screen shows that it is loading again.
+          await db
+            .update(priceSeries)
+            .set({ failedAt: null })
+            .where(eq(priceSeries.code, inflationRegion));
           await inflation.requestRegion(inflationRegion);
         }
         return c.body(null, 202);

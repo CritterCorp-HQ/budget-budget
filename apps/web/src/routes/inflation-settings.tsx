@@ -44,8 +44,12 @@ export function InflationSettings({ workspaceId }: { workspaceId: string }) {
       return res.json();
     },
     // The list of countries and the chosen series arrive in the background.
+    // Not for ever: the source may be unreachable.
     refetchInterval: (query) =>
-      query.state.data?.countriesLoading || query.state.data?.status === "loading" ? 3000 : false,
+      query.state.dataUpdateCount < 20 &&
+      (query.state.data?.countriesLoading || query.state.data?.status === "loading")
+        ? 3000
+        : false,
   });
 
   const save = useMutation({

@@ -41,8 +41,13 @@ async function run(deps: FetchDeps, { region }: Job): Promise<void> {
 /** Wanted regions with no value yet or older than a week, and a missing overview. */
 async function due(deps: FetchDeps, all: boolean): Promise<Job[]> {
   const wanted = await wantedRegions(deps.db);
+  const [overview] = await deps.db.select().from(priceOverview).limit(1);
+  // Once there is an overview it is kept current, also without an investment account.
+  if (all) {
+    const regions = wanted.map((region) => ({ region }));
+    return overview || regions.length > 0 ? [{ region: null }, ...regions] : [];
+  }
   if (wanted.length === 0) return [];
-  if (all) return [{ region: null }, ...wanted.map((region) => ({ region }))];
   const stale = await deps.db
     .select({ code: priceSeries.code })
     .from(priceSeries)
@@ -51,7 +56,6 @@ async function due(deps: FetchDeps, all: boolean): Promise<Job[]> {
     );
   const known = await deps.db.select({ code: priceSeries.code }).from(priceSeries);
   const fresh = new Set(known.map((r) => r.code).filter((c) => !stale.some((s) => s.code === c)));
-  const [overview] = await deps.db.select().from(priceOverview).limit(1);
   return [
     ...(overview ? [] : [{ region: null }]),
     ...wanted.filter((region) => !fresh.has(region)).map((region) => ({ region })),
@@ -127,8 +131,17 @@ export async function pgBossInflationRunner(
   deps: FetchDeps,
   { log, timeZone }: { log?: Log | undefined; timeZone?: string | undefined } = {},
 ): Promise<InflationRunner> {
+  // At most one new job per region and minute: pages poll while something is loading. A request
+  // never fails because of the queue.
   const send = async (job: Job) => {
-    await boss.send(INFLATION_QUEUE, job, { singletonKey: job.region ?? "overview" });
+    try {
+      await boss.send(INFLATION_QUEUE, job, {
+        singletonKey: job.region ?? "overview",
+        singletonSeconds: 60,
+      });
+    } catch (error) {
+      log?.warn({ err: error, region: job.region }, "inflation data could not be requested");
+    }
   };
   await boss.createQueue(INFLATION_QUEUE, {
     policy: "short",

@@ -48,7 +48,10 @@ export const investmentQuery = (workspaceId: string, accountId: string) =>
     },
     staleTime: 15_000,
     // The price index arrives in the background.
-    refetchInterval: (query) => (query.state.data?.inflation.status === "loading" ? 3000 : false),
+    refetchInterval: (query) =>
+      query.state.dataUpdateCount < 20 && query.state.data?.inflation.status === "loading"
+        ? 3000
+        : false,
   });
 
 /** Asks the server to try again to fetch the price index of the budget's region. */
