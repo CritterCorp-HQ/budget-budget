@@ -11,6 +11,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -293,12 +294,50 @@ export const budgetSettings = pgTable(
     method: budgetingMethod().notNull().default("zero_based_envelope"),
     /** Expected inflation per year in millionths of a percent, 2 % unless changed. */
     expectedInflation: bigint({ mode: "number" }).notNull().default(2000000),
+    /** The region whose price index past values are compared with (IMF code), or none. */
+    inflationRegion: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("budget_settings_inflation_range", sql`${t.expectedInflation} between 0 and 100000000`),
   ],
+);
+
+// --- Price indexes -----------------------------------------------------------
+// Public IMF data, kept once per installation and belonging to no workspace (ADR 0102).
+
+/** The latest month of every country's series, per frequency ("M" or "Q"). */
+export const priceOverview = pgTable(
+  "price_overview",
+  {
+    code: text().notNull(),
+    frequency: text().$type<"M" | "Q">().notNull(),
+    latestMonth: date().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.code, t.frequency] })],
+);
+
+/** The state of a region's stored series. */
+export const priceSeries = pgTable("price_series", {
+  code: text().primaryKey(),
+  frequency: text().$type<"M" | "Q">(),
+  fetchedAt: timestamp({ withTimezone: true }),
+  /** Set while the last attempt failed. */
+  failedAt: timestamp({ withTimezone: true }),
+});
+
+export const priceIndex = pgTable(
+  "price_index",
+  {
+    code: text()
+      .notNull()
+      .references(() => priceSeries.code, { onDelete: "cascade" }),
+    /** First day of the month the value stands for. */
+    month: date().notNull(),
+    value: doublePrecision().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.code, t.month] })],
 );
 
 // --- Accounts ----------------------------------------------------------------

@@ -20,6 +20,10 @@ const OUTSIDE_WORKSPACES = new Set([
   // Budget Budget's own: the instance-wide allowlist and the user's personal API tokens.
   "healthcheck_allowlist",
   "api_tokens",
+  // Budget Budget's own: public price indexes, the same for everyone (ADR 0102).
+  "price_overview",
+  "price_series",
+  "price_index",
 ]);
 
 /**

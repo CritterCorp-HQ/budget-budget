@@ -120,8 +120,11 @@ results. Balance, contributions and gain in the header stay nominal, and no date
 
 - Every contribution is converted from its own date to today's purchasing power; the gain is the
   rest of the real value. It only shows what exceeds inflation and can be negative.
-- The chart leaves out the history in this view: there is no price index for the past yet. Past
-  contributions are converted with the expected rate.
+- The history in the chart is converted with the price index of the budget's region: each
+  contribution from its own date, each month's value from the month's end. Without a current index
+  (no region, not loaded, outdated) the history is left out, and past contributions are converted
+  with the expected rate where the index does not reach. For an account older than the data the
+  chart starts with the data.
 
 A **target amount** can be marked "In heutiger Kaufkraft" (default off). The day it is saved is the
 price basis; it stays until the amount or the switch changes (`targetPriceBasis`). The target grows
@@ -130,10 +133,36 @@ from there with inflation, and "Ziel erreicht" compares with the amount carried 
 line in the view it is meant in; in the other one a purchasing-power target rises (nominal view) or
 a nominal target falls (purchasing-power view). Both views cross on the same date.
 
+### Historical inflation and real return
+
+Each budget has one **region** (IMF code): world, euro area (HICP), a continent or a country, or
+"Keine". Budgets in euro start with Germany, others without one. Owners and editors change it in
+the budget settings; countries with values from the last twelve months are offered.
+Data and fetching: [imf.md](../integrations/imf.md),
+[ADR 0102](../adr/0102-imf-price-indexes-and-real-return.md).
+
+Below the historical return: "real 3,1 % · Inflation 2,4 % (Deutschland)", with an explanation
+(money-weighted), how current the data is and the source. It does not depend on the toggle, and
+like the historical return it needs twelve months of history. Projection and simulator keep using
+the nominal return.
+
+| Situation                       | What the screen shows                                                 |
+| ------------------------------- | --------------------------------------------------------------------- |
+| Latest months not published yet | the index is carried on at the expected rate, "Inflationsdaten bis …" |
+| Data more than 12 months behind | no comparison, with the reason; the region is kept, with a warning    |
+| Account older than the data     | no real return, "Inflationsdaten erst ab …"                           |
+| No region                       | a link to choose one (nothing for viewers)                            |
+| Nothing stored, fetching failed | "Inflationsdaten konnten nicht geladen werden", "Erneut versuchen"    |
+
+The settings offer the average of the last 12 months and the last 10 years, rounded to 0.1
+percentage points, to apply as expected inflation by click (not when outside 0 to 100 %).
+Targets in purchasing power use the index as far as it reaches, then the expected rate, and are
+recalculated every time: a new month, a revision or another region can reopen a reached target.
+
 The maths is in `packages/core/src/inflation.ts`: rates are millionths of a percent, the price
 ratio between two days is `(1 + r)^(days / 365)`, amounts are converted half up in integer
 arithmetic.
 
 ## Out of scope
 
-Taxes (everything is gross), individual securities and prices, historical inflation (BB-62), volatility (BB-33), withdrawal plans (BB-34).
+Taxes (everything is gross), individual securities and prices, inflation data via MCP, the World Bank as a source (BB-63), volatility (BB-33), withdrawal plans (BB-34).

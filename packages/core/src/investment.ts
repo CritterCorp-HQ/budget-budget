@@ -142,6 +142,30 @@ export function historicalReturn(
   return Math.round(((low + high) / 2) * RATE_DENOMINATOR);
 }
 
+/**
+ * The money-weighted return above inflation: every contribution and withdrawal in today's
+ * purchasing power (ADR 0102). Null like {@link historicalReturn}.
+ */
+export function realReturn(
+  flows: readonly CashFlow[],
+  finalValue: number,
+  today: string,
+  prices: PriceModel,
+): number | null {
+  return historicalReturn(
+    flows.map((f) => ({
+      date: f.date,
+      amount: scaleByRatio(f.amount, priceRatio(prices, f.date, today)),
+    })),
+    finalValue,
+    today,
+  );
+}
+
+/** The inflation that fits a nominal and a real return: `(1 + nominal) / (1 + real) − 1`. */
+export const impliedInflation = (nominal: number, real: number): number =>
+  Math.round(((RATE_DENOMINATOR + nominal) / (RATE_DENOMINATOR + real) - 1) * RATE_DENOMINATOR);
+
 // --- Projection ----------------------------------------------------------------------------
 
 export type PlanTarget =

@@ -47,7 +47,26 @@ export const investmentQuery = (workspaceId: string, accountId: string) =>
       return res.json();
     },
     staleTime: 15_000,
+    // The price index arrives in the background.
+    refetchInterval: (query) =>
+      query.state.dataUpdateCount < 20 && query.state.data?.inflation.status === "loading"
+        ? 3000
+        : false,
   });
+
+/** Asks the server to try again to fetch the price index of the budget's region. */
+export function useRetryInflation(workspaceId: string, accountId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const res = await api.workspaces[":workspaceId"]["budget-settings"].inflation.retry.$post({
+        param: { workspaceId },
+      });
+      if (!res.ok) throw new InvestmentApiError(res.status);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: investmentKey(workspaceId, accountId) }),
+  });
+}
 
 export function useSaveInvestmentTerms(workspaceId: string, accountId: string) {
   const client = useQueryClient();

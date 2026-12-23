@@ -41,6 +41,14 @@ const schema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
+  /**
+   * Fetch consumer price indexes from the IMF for the inflation comparison of investment
+   * accounts. Only the requested regions are sent. `false`: stored values stay in use.
+   */
+  INFLATION_DATA_FETCH: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
   /** Disable scheduled jobs and handle explicit requests in-process in the demo. */
   BACKGROUND_JOBS: z
     .enum(["true", "false"])

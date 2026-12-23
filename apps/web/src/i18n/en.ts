@@ -1091,6 +1091,32 @@ export const en: Translation = {
     },
   },
   inflation: {
+    region: "Region to compare with",
+    regionHint:
+      "For the historical return and the purchasing power of the past. Regions are a rough average; single countries differ a lot.",
+    none: "None",
+    aggregates: "World and regions",
+    countries: "Countries",
+    countriesLoading: "Loading the list of countries …",
+    fetchingOff:
+      "Fetching inflation data is turned off on this server and none has been stored yet.",
+    outdated:
+      "The data of this region ends in {{month}}. Comparison and suggestions are left out until newer values appear.",
+    targetsNote:
+      "For targets in purchasing power a new region applies from their price basis, also for the past.",
+    average12: "Ø 12 months to {{month}}: {{rate}} %",
+    average120: "Ø 10 years to {{month}}: {{rate}} %",
+    source: "Source: International Monetary Fund (IMF).",
+    dataset: "Open the dataset",
+    regions: {
+      G001: "World",
+      G163: "Euro area (HICP)",
+      U002: "Africa",
+      U019: "Americas",
+      U142: "Asia",
+      U150: "Europe",
+      U009: "Oceania",
+    },
     title: "Inflation",
     intro:
       "Used by the purchasing power view of investment and savings accounts. It applies to the whole budget.",
@@ -1103,6 +1129,20 @@ export const en: Translation = {
     loadFailed: "The investment data could not be loaded.",
     returnBooking: "Automatic return booking",
     closedNote: "The account is closed: no return bookings, no projection and no simulator.",
+    real: {
+      line: "real {{real}} · inflation {{inflation}} ({{region}})",
+      info: "About the real return",
+      weighting:
+        "Weighted by your contributions: every payment and withdrawal is converted to today's purchasing power. The inflation is the one that fits both returns.",
+      current: "Inflation data up to {{month}}",
+      chooseRegion: "Choose a region for the inflation comparison",
+      failed: "The inflation data could not be loaded.",
+      retry: "Try again",
+      loading: "Loading inflation data …",
+      disabled: "No inflation comparison: fetching is turned off on this server.",
+      outdated: "No inflation comparison: the data ends in {{month}}.",
+      dataFrom: "Inflation data only from {{month}}",
+    },
     header: {
       inTodaysMoney: "in today's purchasing power",
       value: "Current value",

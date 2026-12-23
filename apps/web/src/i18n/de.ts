@@ -1098,6 +1098,32 @@ export const de = {
     },
   },
   inflation: {
+    region: "Region für den Vergleich",
+    regionHint:
+      "Für die bisherige Rendite und die Kaufkraft der Vergangenheit. Regionen sind ein grober Durchschnitt, einzelne Länder weichen stark ab.",
+    none: "Keine",
+    aggregates: "Welt und Regionen",
+    countries: "Länder",
+    countriesLoading: "Die Länderliste wird geladen …",
+    fetchingOff:
+      "Der Abruf von Inflationsdaten ist auf diesem Server abgeschaltet und es sind noch keine gespeichert.",
+    outdated:
+      "Die Daten dieser Region enden im {{month}}. Vergleich und Vorschläge entfallen, bis neuere Werte erscheinen.",
+    targetsNote:
+      "Für Ziele in heutiger Kaufkraft gilt eine neue Region ab ihrer Preisbasis, auch rückwirkend.",
+    average12: "Ø 12 Monate bis {{month}}: {{rate}} %",
+    average120: "Ø 10 Jahre bis {{month}}: {{rate}} %",
+    source: "Quelle: Internationaler Währungsfonds (IWF).",
+    dataset: "Zum Datensatz",
+    regions: {
+      G001: "Welt",
+      G163: "Euroraum (HVPI)",
+      U002: "Afrika",
+      U019: "Amerika",
+      U142: "Asien",
+      U150: "Europa",
+      U009: "Ozeanien",
+    },
     title: "Inflation",
     intro:
       "Damit rechnet die Kaufkraft-Ansicht von Anlage- und Sparkonten. Der Wert gilt für das ganze Budget.",
@@ -1111,6 +1137,20 @@ export const de = {
     returnBooking: "Automatische Renditebuchung",
     closedNote:
       "Das Konto ist geschlossen: keine Renditebuchungen, keine Prognose und kein Simulator.",
+    real: {
+      line: "real {{real}} · Inflation {{inflation}} ({{region}})",
+      info: "Erklärung zur Realrendite",
+      weighting:
+        "Gewichtet nach deinen Einzahlungen: Jede Einzahlung und Entnahme wird in heutige Kaufkraft umgerechnet. Die Inflation passt rechnerisch zu beiden Renditen.",
+      current: "Inflationsdaten bis {{month}}",
+      chooseRegion: "Region für Inflationsvergleich wählen",
+      failed: "Inflationsdaten konnten nicht geladen werden.",
+      retry: "Erneut versuchen",
+      loading: "Inflationsdaten werden geladen …",
+      disabled: "Kein Inflationsvergleich: Der Abruf ist auf diesem Server abgeschaltet.",
+      outdated: "Kein Inflationsvergleich: Die Daten enden im {{month}}.",
+      dataFrom: "Inflationsdaten erst ab {{month}}",
+    },
     header: {
       inTodaysMoney: "in heutiger Kaufkraft",
       value: "Aktueller Wert",

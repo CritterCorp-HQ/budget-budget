@@ -30,7 +30,7 @@ import { useFormat } from "../../../i18n/format.ts";
 import theme from "../../../theme.module.css";
 import { rateDisplayText } from "../loan/percent.ts";
 import { useStoredChoice } from "../loan/stored-choice.ts";
-import { chartPoints, defaultResolution, inflationOf } from "./model.ts";
+import { chartPoints, defaultResolution, inflationOf, realHistory } from "./model.ts";
 import { MONEY_VIEWS, type MoneyView } from "./money-view.ts";
 import type { InvestmentView } from "./queries.ts";
 import { useTargetLabel } from "./target-label.ts";
@@ -117,29 +117,20 @@ export function ProjectionPanel({
   const merged = useMemo(() => merge(planRows, scenarioRows), [planRows, scenarioRows]);
 
   const label = (key: string) => (resolution === "month" ? monthShort(key as MonthKey) : key);
+  // In today's purchasing power the past needs a price index.
+  const history = useMemo(() => (real ? realHistory(view) : view.months), [real, view]);
   const points = useMemo(
     () =>
       chartPoints({
-        months: view.months,
+        months: history ?? [],
         today: view.today,
         resolution,
         plan: planRows,
         scenario: scenario ? scenarioRows : undefined,
-        // Without an index there is no past in today's purchasing power.
-        startAt: real ? baseline : undefined,
+        startAt: history ? undefined : baseline,
         targetOn,
       }),
-    [
-      view.months,
-      view.today,
-      resolution,
-      planRows,
-      scenario,
-      scenarioRows,
-      real,
-      baseline,
-      targetOn,
-    ],
+    [history, view.today, resolution, planRows, scenario, scenarioRows, baseline, targetOn],
   );
   const data = points.map(({ key, ...values }) => ({ period: label(key), ...values }));
   const todayLabel = label(
@@ -216,7 +207,7 @@ export function ProjectionPanel({
             ]}
             series={[
               // The past has no series in today's purchasing power.
-              ...(real
+              ...(history === null
                 ? []
                 : ([
                     {

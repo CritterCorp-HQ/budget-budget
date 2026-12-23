@@ -22,6 +22,7 @@ describe("budget settings", () => {
       currency: "EUR",
       method: "zero_based_envelope",
       expectedInflation: 2_000_000,
+      inflationRegion: "DEU",
     });
   });
 

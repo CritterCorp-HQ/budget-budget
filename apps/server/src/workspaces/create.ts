@@ -5,6 +5,7 @@
  */
 import { SINGLE_PERSON_WORKSPACE_NAME } from "@budget-budget/core";
 import { eq, sql } from "drizzle-orm";
+import { defaultRegion } from "../budget-settings/routes.ts";
 import type { Database } from "../db/client.ts";
 import { budgetSettings, categories, workspaceMembers, workspaces } from "../db/schema.ts";
 
@@ -29,7 +30,11 @@ export async function createWorkspace(
     .insert(workspaceMembers)
     .values({ workspaceId: created.id, userId: ownerId, role: "owner" });
   // The app's starter data for a new workspace goes here: its budget settings and income category.
-  await tx.insert(budgetSettings).values({ workspaceId: created.id, currency: DEFAULT_CURRENCY });
+  await tx.insert(budgetSettings).values({
+    workspaceId: created.id,
+    currency: DEFAULT_CURRENCY,
+    inflationRegion: defaultRegion(DEFAULT_CURRENCY),
+  });
   await tx
     .insert(categories)
     .values({ workspaceId: created.id, kind: "income", name: INCOME_CATEGORY_NAME });

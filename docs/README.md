@@ -11,6 +11,7 @@
 | [domain/reports.md](domain/reports.md)                           | Spending, income vs. expense and net worth reports                         |
 | [domain/loans.md](domain/loans.md)                               | Loan accounts: terms, interest booking, projection, planner                |
 | [domain/investments.md](domain/investments.md)                   | Investment and savings accounts: return, projection, simulator             |
+| [integrations/imf.md](integrations/imf.md)                       | Consumer price indexes for the inflation comparison                        |
 | [integrations/enable-banking.md](integrations/enable-banking.md) | Bank import: setup, linking, re-authorization, sync                        |
 | [integrations/healthchecks.md](integrations/healthchecks.md)     | Monitoring imports with Healthchecks                                       |
 | [integrations/ynab.md](integrations/ynab.md)                     | Migrating a YNAB budget: how to import, what is mapped, what differs       |

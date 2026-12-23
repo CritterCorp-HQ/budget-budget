@@ -22,6 +22,8 @@ import { budgetSettingsRoutes } from "./budget-settings/routes.ts";
 import { categoryRoutes } from "./categories/routes.ts";
 import type { Database } from "./db/client.ts";
 import { users, workspaceMembers, workspaces } from "./db/schema.ts";
+import { inflationRoutes } from "./inflation/routes.ts";
+import { disabledInflationRunner, type InflationRunner } from "./inflation/runner.ts";
 import type { HealthchecksDeps } from "./integrations/healthchecks/healthchecks.ts";
 import { investmentRoutes } from "./investments/routes.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
@@ -71,6 +73,8 @@ export interface AppDeps {
    * `@budget-budget/core`. Tests choose it per app.
    */
   singlePerson?: boolean | undefined;
+  /** Fetches the price indexes; default: not at all. */
+  inflation?: InflationRunner | undefined;
 }
 
 const signUpViaInvitation = z.object({
@@ -91,6 +95,7 @@ export function createApi({
   importer,
   healthchecks,
   today = localToday,
+  inflation = disabledInflationRunner,
   proxies = trustedProxies([]),
   singlePerson = SINGLE_PERSON_MODE,
 }: AppDeps) {
@@ -257,14 +262,15 @@ export function createApi({
       .route("/account/tokens", apiTokenRoutes({ db, requireSession }))
       .route("/admin", admin)
       .route("/workspaces", workspaceRoutes({ db, appUrl, singlePerson, mw }))
-      .route("/workspaces", budgetSettingsRoutes({ db, mw }))
+      .route("/workspaces", budgetSettingsRoutes({ db, mw, inflation, today }))
+      .route("/workspaces", inflationRoutes({ db, mw, inflation, today }))
       .route("/workspaces", categoryRoutes({ db, mw }))
       .route("/workspaces", budgetMonthRoutes({ db, mw }))
       .route("/workspaces", targetRoutes({ db, mw }))
       .route("/workspaces", reportRoutes({ db, mw, today }))
       .route("/workspaces", accountRoutes({ db, mw, today }))
       .route("/workspaces", loanRoutes({ db, mw, today }))
-      .route("/workspaces", investmentRoutes({ db, mw, today }))
+      .route("/workspaces", investmentRoutes({ db, mw, today, inflation }))
       .route("/workspaces", transactionRoutes({ db, mw }))
       .route("/workspaces", tagRoutes({ db, mw }))
       .route("/workspaces", scheduledTransactionRoutes({ db, mw, today }))

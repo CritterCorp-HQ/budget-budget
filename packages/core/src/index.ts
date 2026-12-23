@@ -2,6 +2,7 @@ export * from "./app.ts";
 export * from "./averages.ts";
 export * from "./budget.ts";
 export * from "./category-icon.ts";
+export * from "./country-codes.ts";
 export * from "./debt.ts";
 export * from "./formula.ts";
 export * from "./inflation.ts";

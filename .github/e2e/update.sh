@@ -22,6 +22,7 @@ UPDATER_PULL=false
 # The images are built locally and have no signature; the last step switches verification on.
 UPDATER_VERIFY=false
 UPDATE_CHECK_INTERVAL_MINUTES=0
+INFLATION_DATA_FETCH=false
 DOCKER_CONFIG_DIR=$work/docker-config
 ENV
 
