@@ -53,6 +53,9 @@ export function InvestmentTermsDialog({
   const [expected, setExpected] = useState(
     terms?.expectedReturn != null ? rateInputText(terms.expectedReturn, locale) : "",
   );
+  const [volatility, setVolatility] = useState(
+    terms?.expectedVolatility != null ? rateInputText(terms.expectedVolatility, locale) : "",
+  );
   const [frequency, setFrequency] = useState<BookingFrequency>(
     terms?.bookingFrequency ?? "monthly",
   );
@@ -77,6 +80,7 @@ export function InvestmentTermsDialog({
   const [targetDate, setTargetDate] = useState(terms?.targetDate ?? "");
   const [errors, setErrors] = useState<{
     rate?: string;
+    volatility?: string;
     amount?: string;
     growth?: string;
     target?: string;
@@ -102,6 +106,14 @@ export function InvestmentTermsDialog({
         expectedReturn = parsePercentInput(expected, locale);
       } catch {
         next.rate = t("investment.dialog.rateInvalid");
+      }
+    }
+    let expectedVolatility: number | null = null;
+    if (volatility.trim() !== "") {
+      try {
+        expectedVolatility = parsePercentInput(volatility, locale);
+      } catch {
+        next.volatility = t("investment.dialog.rateInvalid");
       }
     }
     let savingsAmount: number | null = null;
@@ -134,10 +146,11 @@ export function InvestmentTermsDialog({
       next.target = t("investment.dialog.dateInvalid");
     }
     setErrors(next);
-    if (next.rate || next.amount || next.growth || next.target) return;
+    if (next.rate || next.volatility || next.amount || next.growth || next.target) return;
     try {
       await save.mutateAsync({
         expectedReturn,
+        expectedVolatility,
         bookingFrequency: frequency,
         bookingDay: Number(bookingDay) || 1,
         autoBooking: auto,
@@ -176,6 +189,17 @@ export function InvestmentTermsDialog({
             error={errors.rate}
             value={expected}
             onChange={(e) => setExpected(e.currentTarget.value)}
+          />
+
+          <TextInput
+            label={t("investment.dialog.expectedVolatility")}
+            description={t("investment.dialog.expectedVolatilityHint")}
+            inputMode="decimal"
+            autoComplete="off"
+            rightSection={<Text size="sm">%</Text>}
+            error={errors.volatility}
+            value={volatility}
+            onChange={(e) => setVolatility(e.currentTarget.value)}
           />
 
           <Group align="flex-start" grow>

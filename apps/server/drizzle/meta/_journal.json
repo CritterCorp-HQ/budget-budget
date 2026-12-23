@@ -218,6 +218,13 @@
       "when": 1798063984334,
       "tag": "0030_price_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798065614359,
+      "tag": "0031_expected_volatility",
+      "breakpoints": true
     }
   ]
 }

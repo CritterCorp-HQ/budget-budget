@@ -21,4 +21,5 @@ export * from "./tags.ts";
 export * from "./targets.ts";
 export * from "./transfers.ts";
 export * from "./user.ts";
+export * from "./volatility.ts";
 export * from "./workspace.ts";

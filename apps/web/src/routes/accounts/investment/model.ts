@@ -48,6 +48,16 @@ export function usedReturn(view: InvestmentView): { rate: number; source: RateSo
   return null;
 }
 
+/** The volatility of the range: the expected one, else the historical one. 0 or none: no range. */
+export function usedVolatility(view: InvestmentView): { rate: number; source: RateSource } | null {
+  const expected = view.terms?.expectedVolatility;
+  if (expected !== null && expected !== undefined) {
+    return expected > 0 ? { rate: expected, source: "expected" } : null;
+  }
+  const historical = view.historicalVolatility;
+  return historical ? { rate: historical, source: "historical" } : null;
+}
+
 export function planTarget(terms: InvestmentTerms | null): PlanTarget {
   if (terms?.targetKind === "amount" && terms.targetAmount !== null) {
     return {
@@ -160,6 +170,9 @@ export interface ChartPoint {
   projGain?: number;
   /** The total value of the simulator's scenario. */
   scenarioValue?: number;
+  /** The pessimistic and optimistic value (ADR 0103). */
+  rangeLow?: number;
+  rangeHigh?: number;
   /** The target amount of that day, when it is not the same all along. */
   target?: number;
 }
@@ -177,10 +190,14 @@ export function chartPoints(input: {
   scenario?: readonly InvestmentRow[] | undefined;
   /** Without a history: start the projection at today's values (purchasing power view). */
   startAt?: { contributed: number; balance: number } | undefined;
+  /** The range around the path, by row key. */
+  range?: ReadonlyMap<string, { low: number; high: number }> | undefined;
+  /** Today's value, where the range starts. */
+  balance?: number | undefined;
   /** The target amount on a date, for a target line that rises or falls. */
   targetOn?: ((date: string) => number) | undefined;
 }): ChartPoint[] {
-  const { today, resolution, plan, scenario, startAt, targetOn } = input;
+  const { today, resolution, plan, scenario, startAt, targetOn, range, balance } = input;
   const months = startAt ? [] : input.months;
   const currentKey = resolution === "month" ? today.slice(0, 7) : today.slice(0, 4);
   const points = new Map<string, ChartPoint>();
@@ -216,6 +233,20 @@ export function chartPoints(input: {
     }
   }
   const sorted = [...points.values()].sort((a, b) => a.key.localeCompare(b.key));
+  if (range) {
+    for (const point of sorted) {
+      const spread =
+        point.key === currentKey && balance !== undefined
+          ? { low: balance, high: balance }
+          : point.key > currentKey
+            ? range.get(point.key)
+            : undefined;
+      if (spread) {
+        point.rangeLow = spread.low;
+        point.rangeHigh = spread.high;
+      }
+    }
+  }
   if (targetOn) {
     for (const point of sorted) {
       point.target = targetOn(point.key === currentKey ? today : periodEnd(point.key));

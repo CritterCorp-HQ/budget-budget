@@ -6,10 +6,14 @@
 import {
   activeTarget,
   applyInvestmentScenario,
+  type InvestmentProjectionInput,
   type InvestmentScenario,
+  investmentRange,
   type MonthKey,
   projectInvestment,
+  rangeOn,
   realProjection,
+  realRange,
   targetAmountOn,
 } from "@budget-budget/core";
 import { Alert, Button, Paper, SimpleGrid, Skeleton, Stack, Text, Title } from "@mantine/core";
@@ -21,7 +25,15 @@ import { useFormat } from "../../../i18n/format.ts";
 import { rateDisplayText } from "../loan/percent.ts";
 import { useStoredChoice } from "../loan/stored-choice.ts";
 import type { Account } from "../queries.ts";
-import { inflationOf, monthReached, planTarget, projectionInput, usedReturn } from "./model.ts";
+import {
+  inflationOf,
+  monthReached,
+  planTarget,
+  projectionInput,
+  type RateSource,
+  usedReturn,
+  usedVolatility,
+} from "./model.ts";
 import { MONEY_VIEWS } from "./money-view.ts";
 import { ProjectionPanel } from "./projection-panel.tsx";
 import { investmentQuery } from "./queries.ts";
@@ -79,6 +91,20 @@ export function InvestmentSections({
     };
   }, [view, real, plan, scenarioProjection]);
 
+  // The range around the plan and around the scenario, in the money shown.
+  const volatility = view ? usedVolatility(view) : null;
+  const planRange = useRange(input, volatility?.rate);
+  const scenarioInput = useMemo(
+    () => (input && scenario ? applyInvestmentScenario(input, scenario) : null),
+    [input, scenario],
+  );
+  const scenarioRange = useRange(scenarioInput, volatility?.rate);
+  const shownRanges = useMemo(() => {
+    const convert = (range: typeof planRange) =>
+      view && real && range ? realRange(range, view.today, inflationOf(view)) : range;
+    return { plan: convert(planRange), scenario: convert(scenarioRange) };
+  }, [view, real, planRange, scenarioRange]);
+
   if (query.isError)
     return (
       <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
@@ -111,6 +137,31 @@ export function InvestmentSections({
       : stored.kind === "date"
         ? calendarDate(stored.date)
         : "";
+
+  const endRange = shown.plan && shownRanges.plan && rangeOn(shownRanges.plan, shown.plan.endDate);
+  const monthLabel = (date: string | null) =>
+    date ? month(date.slice(0, 7) as MonthKey) : t("investment.header.never");
+  const rangeHint =
+    plan?.target.kind === "amount"
+      ? planRange?.reached &&
+        t("investment.header.reachedRange", {
+          early: monthLabel(planRange.reached.early),
+          late: monthLabel(planRange.reached.late),
+        })
+      : endRange &&
+        t("investment.header.valueRange", {
+          low: money(endRange.low, currency),
+          high: money(endRange.high, currency),
+        });
+  const volatilityFigure = (label: string, rate: number | null, source: RateSource) => (
+    <Figure
+      label={label}
+      value={
+        rate === null ? t("investment.header.tooFewValues") : `${rateDisplayText(rate, locale)} %`
+      }
+      hint={volatility?.source === source ? t("investment.header.used") : undefined}
+    />
+  );
 
   const returnLabel = (label: string, rate: number | null, source: "expected" | "historical") => (
     <Figure
@@ -158,6 +209,19 @@ export function InvestmentSections({
               terms?.expectedReturn ?? null,
               "expected",
             )}
+            {volatilityFigure(
+              t("investment.header.historicalVolatility"),
+              view.historicalVolatility === null
+                ? null
+                : Math.round(view.historicalVolatility / 100_000) * 100_000,
+              "historical",
+            )}
+            {terms?.expectedVolatility != null &&
+              volatilityFigure(
+                t("investment.header.expectedVolatility"),
+                terms.expectedVolatility,
+                "expected",
+              )}
           </SimpleGrid>
           {plan && shown.plan && !view.closed && (
             <Figure
@@ -179,9 +243,12 @@ export function InvestmentSections({
                   : money(shown.plan.endValue, currency)
               }
               hint={
-                real && plan.target.kind !== "amount"
-                  ? t("investment.header.inTodaysMoney")
-                  : undefined
+                [
+                  real && plan.target.kind !== "amount" ? t("investment.header.inTodaysMoney") : "",
+                  rangeHint || "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || undefined
               }
             />
           )}
@@ -220,6 +287,7 @@ export function InvestmentSections({
             currency={currency}
             projection={shown.plan}
             scenario={shown.scenario}
+            range={shownRanges.scenario ?? shownRanges.plan}
             contributed={shown.contributed}
             real={real}
             onMoneyView={(value) => setMoneyView(value)}
@@ -229,6 +297,8 @@ export function InvestmentSections({
             input={input}
             plan={shown.plan}
             scenarioProjection={shown.scenario}
+            range={shownRanges.scenario}
+            reached={scenarioRange?.reached}
             onScenario={setScenario}
             currency={currency}
           />
@@ -253,6 +323,14 @@ export function InvestmentSections({
         />
       )}
     </Stack>
+  );
+}
+
+/** The Monte Carlo range of a projection; only computed with a volatility. */
+function useRange(input: InvestmentProjectionInput | null, volatility: number | undefined) {
+  return useMemo(
+    () => (input && volatility ? investmentRange(input, volatility) : undefined),
+    [input, volatility],
   );
 }
 

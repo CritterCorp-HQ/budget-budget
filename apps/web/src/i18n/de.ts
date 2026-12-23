@@ -1152,6 +1152,11 @@ export const de = {
       dataFrom: "Inflationsdaten erst ab {{month}}",
     },
     header: {
+      historicalVolatility: "Bisherige Schwankung",
+      expectedVolatility: "Erwartete Schwankung",
+      tooFewValues: "Noch zu wenig Wertstände",
+      valueRange: "Spanne: {{low}} bis {{high}}",
+      reachedRange: "Spanne: {{early}} bis {{late}}",
       inTodaysMoney: "in heutiger Kaufkraft",
       value: "Aktueller Wert",
       contributed: "Einzahlungen",
@@ -1172,6 +1177,11 @@ export const de = {
       action: "Anlagedaten bearbeiten",
     },
     projection: {
+      pessimistic: "Pessimistisch",
+      median: "Median",
+      optimistic: "Optimistisch",
+      rangeNote:
+        "Spanne aus 1.000 simulierten Verläufen: In 10 % liegt es unter „pessimistisch“, in 10 % über „optimistisch“.",
       nominal: "Nominal",
       real: "Heutige Kaufkraft",
       targetLine: "Ziel",
@@ -1228,6 +1238,7 @@ export const de = {
       notApplied: "Das Szenario wird nicht gespeichert und nichts wird geändert.",
     },
     terms: {
+      expectedVolatility: "Erwartete Schwankung",
       title: "Anlagedaten",
       edit: "Bearbeiten",
       expectedReturn: "Erwartete Rendite",
@@ -1256,6 +1267,9 @@ export const de = {
         "Es gibt keine passenden monatlichen Daueraufträge mehr: die Prognose rechnet ohne Sparrate.",
     },
     dialog: {
+      expectedVolatility: "Erwartete Schwankung pro Jahr",
+      expectedVolatilityHint:
+        "Zeigt eine Spanne um die Prognose, bei einem breit gestreuten Aktien-ETF etwa 15 %. Leer: die bisherige Schwankung, falls bekannt. 0: keine Spanne.",
       targetReal: "In heutiger Kaufkraft",
       targetRealHint: "Das Ziel wächst ab heute mit der Inflation.",
       title: "Anlagedaten",

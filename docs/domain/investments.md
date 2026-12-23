@@ -28,6 +28,23 @@ closed account keeps the screen without projection, simulator and return booking
   screen asks for an expected return ("Erwartete Rendite hinterlegen"). The header shows both and
   marks the one in use.
 
+## Volatility
+
+- **Historical volatility**: the standard deviation of the yearly log return, from the days on
+  which the value was updated: any non-transfer booking except the app's own return bookings
+  (balance adjustments, imported dividends, fees). Between two such days the return is the gain on
+  the value before, payments weighted by the time they were in; periods of different length are
+  weighted by their length. It needs 12 such periods covering a year, else "Noch zu wenig
+  Wertstände". Values closer than 7 days count as one. Only as good as the value history: an
+  account that is rarely updated, or only gets dividends, shows too little.
+- **Expected volatility** (optional, 0 to 100 %, `expectedVolatility`): used instead of the
+  historical one; 0 switches the range off.
+- **Range**: with a volatility, 1,000 simulated paths ([ADR 0103](../adr/0103-volatility-and-projection-range.md))
+  give a pessimistic (10th percentile), median and optimistic (90th) value around the expected
+  path: lines in the chart, columns in the table, under the key figure and in the simulator (the
+  scenario's range). For a target amount it is a span of dates ("nicht absehbar" where too few
+  paths reach it within 50 years). The purchasing-power view converts the range like the path.
+
 ## Savings rate
 
 `GET` / `PUT /api/workspaces/:workspaceId/accounts/:accountId/investment` (viewers read, editors write;
@@ -165,4 +182,4 @@ arithmetic.
 
 ## Out of scope
 
-Taxes (everything is gross), individual securities and prices, inflation data via MCP, the World Bank as a source (BB-63), volatility (BB-33), withdrawal plans (BB-34).
+Taxes (everything is gross), individual securities and prices, inflation data via MCP, the World Bank as a source (BB-63), withdrawal plans (BB-34).
