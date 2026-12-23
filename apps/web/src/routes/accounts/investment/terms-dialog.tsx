@@ -73,6 +73,7 @@ export function InvestmentTermsDialog({
   const [targetAmount, setTargetAmount] = useState(
     terms?.targetAmount ? plain(terms.targetAmount, currency) : "",
   );
+  const [targetReal, setTargetReal] = useState(Boolean(terms?.targetPriceBasis));
   const [targetDate, setTargetDate] = useState(terms?.targetDate ?? "");
   const [errors, setErrors] = useState<{
     rate?: string;
@@ -147,6 +148,7 @@ export function InvestmentTermsDialog({
         savingsGrowthMonth: growthMonth,
         targetKind: kind,
         targetAmount: planAmount,
+        targetReal: kind === "amount" && targetReal,
         targetDate: kind === "date" ? targetDate : null,
       });
       onClose();
@@ -294,13 +296,21 @@ export function InvestmentTermsDialog({
             </Stack>
           </Radio.Group>
           {kind === "amount" && (
-            <AmountInput
-              label={t("investment.dialog.targetAmount")}
-              currency={currency}
-              error={errors.target}
-              value={targetAmount}
-              onValueChange={setTargetAmount}
-            />
+            <Stack gap="xs">
+              <AmountInput
+                label={t("investment.dialog.targetAmount")}
+                currency={currency}
+                error={errors.target}
+                value={targetAmount}
+                onValueChange={setTargetAmount}
+              />
+              <Switch
+                label={t("investment.dialog.targetReal")}
+                description={t("investment.dialog.targetRealHint")}
+                checked={targetReal}
+                onChange={(e) => setTargetReal(e.currentTarget.checked)}
+              />
+            </Stack>
           )}
           {kind === "date" && (
             <Group align="flex-start" grow>

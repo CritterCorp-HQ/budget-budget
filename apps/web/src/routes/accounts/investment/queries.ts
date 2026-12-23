@@ -23,6 +23,7 @@ export interface InvestmentTermsInput {
   targetKind: TargetKind;
   targetAmount?: number | null | undefined;
   targetDate?: string | null | undefined;
+  targetReal?: boolean | undefined;
 }
 
 export class InvestmentApiError extends Error {

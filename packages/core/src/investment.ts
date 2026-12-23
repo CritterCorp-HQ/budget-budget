@@ -9,6 +9,8 @@
  * integer (1e-15), the amount is then multiplied in exact BigInt arithmetic, so no float touches
  * an amount. Periods count 30/360 days like loans (a full month is 1/12 of a year).
  */
+
+import { type PriceModel, priceRatio, scaleByRatio } from "./inflation.ts";
 import {
   type BookingFrequency,
   type BookingSchedule,
@@ -144,8 +146,22 @@ export function historicalReturn(
 
 export type PlanTarget =
   | { kind: "default" }
-  | { kind: "amount"; amount: number }
+  /**
+   * With `priceBasis` the amount is meant in the purchasing power of that day and grows with
+   * inflation from there.
+   */
+  | { kind: "amount"; amount: number; priceBasis?: string | undefined }
   | { kind: "date"; date: string };
+
+/** The amount of an "amount" target in the money of `date`. */
+export function targetAmountOn(
+  target: { amount: number; priceBasis?: string | undefined },
+  date: string,
+  inflation: PriceModel | undefined,
+): number {
+  if (!target.priceBasis || !inflation) return target.amount;
+  return scaleByRatio(target.amount, priceRatio(inflation, target.priceBasis, date));
+}
 
 export interface Savings {
   /** Minor units per month, ≥ 0. */
@@ -206,6 +222,8 @@ export interface InvestmentProjectionInput {
   savingsChange?: { from: string; amount: number } | undefined;
   oneOffs?: readonly OneOff[];
   target: PlanTarget;
+  /** How prices develop; only a target in purchasing power depends on it. */
+  inflation?: PriceModel | undefined;
 }
 
 export interface InvestmentStep {
@@ -239,8 +257,15 @@ export const projectionHorizon = (today: string, target: PlanTarget): string => 
 };
 
 /** The plan target that is still ahead: a reached amount or a passed date falls back to the default. */
-export function activeTarget(target: PlanTarget, today: string, balance: number): PlanTarget {
-  if (target.kind === "amount" && balance >= target.amount) return { kind: "default" };
+export function activeTarget(
+  target: PlanTarget,
+  today: string,
+  balance: number,
+  inflation?: PriceModel,
+): PlanTarget {
+  if (target.kind === "amount" && balance >= targetAmountOn(target, today, inflation)) {
+    return { kind: "default" };
+  }
   if (target.kind === "date" && target.date <= today) return { kind: "default" };
   return target;
 }
@@ -252,7 +277,7 @@ export function activeTarget(target: PlanTarget, today: string, balance: number)
  */
 export function projectInvestment(input: InvestmentProjectionInput): InvestmentProjection {
   const { today, booking, savings } = input;
-  const target = activeTarget(input.target, today, input.balance);
+  const target = activeTarget(input.target, today, input.balance, input.inflation);
   const horizon = projectionHorizon(today, target);
   const rate = input.rate;
   let value = Math.max(0, input.balance);
@@ -279,7 +304,6 @@ export function projectInvestment(input: InvestmentProjectionInput): InvestmentP
   let addedContribution = 0;
   let addedGain = 0;
   let reachedDate: string | null = null;
-  const goal = target.kind === "amount" ? target.amount : null;
 
   for (const date of dates) {
     let gain = 0;
@@ -308,7 +332,7 @@ export function projectInvestment(input: InvestmentProjectionInput): InvestmentP
     addedContribution += contribution;
     addedGain += gain;
     steps.push({ date, contribution, gain, value });
-    if (goal !== null && value >= goal) {
+    if (target.kind === "amount" && value >= targetAmountOn(target, date, input.inflation)) {
       reachedDate = date;
       break;
     }

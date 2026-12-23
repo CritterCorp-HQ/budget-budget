@@ -48,6 +48,7 @@ describe("creating workspaces", () => {
     expect(await json(await owner.get(`/workspaces/${created.id}/budget-settings`))).toEqual({
       currency: "EUR",
       method: "zero_based_envelope",
+      expectedInflation: 2_000_000,
     });
 
     const rows = await database.db

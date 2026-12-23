@@ -1097,12 +1097,22 @@ export const de = {
       failed: "Die Kreditdaten konnten nicht gespeichert werden.",
     },
   },
+  inflation: {
+    title: "Inflation",
+    intro:
+      "Damit rechnet die Kaufkraft-Ansicht von Anlage- und Sparkonten. Der Wert gilt für das ganze Budget.",
+    expected: "Erwartete Inflation pro Jahr",
+    invalid: "Gib eine Zahl von 0 bis 100 ein.",
+    failed: "Die Inflation konnte nicht gespeichert werden.",
+  },
   investment: {
+    targetInMoneyOf: "{{amount}} (Kaufkraft {{month}}), heute {{today}}",
     loadFailed: "Die Anlagedaten konnten nicht geladen werden.",
     returnBooking: "Automatische Renditebuchung",
     closedNote:
       "Das Konto ist geschlossen: keine Renditebuchungen, keine Prognose und kein Simulator.",
     header: {
+      inTodaysMoney: "in heutiger Kaufkraft",
       value: "Aktueller Wert",
       contributed: "Einzahlungen",
       gain: "Gewinn / Verlust",
@@ -1122,6 +1132,11 @@ export const de = {
       action: "Anlagedaten bearbeiten",
     },
     projection: {
+      nominal: "Nominal",
+      real: "Heutige Kaufkraft",
+      targetLine: "Ziel",
+      inflation: "Erwartete Inflation: {{rate}} % pro Jahr.",
+      changeInflation: "Ändern",
       title: "Prognose",
       chart: "Diagramm",
       table: "Tabelle",
@@ -1201,6 +1216,8 @@ export const de = {
         "Es gibt keine passenden monatlichen Daueraufträge mehr: die Prognose rechnet ohne Sparrate.",
     },
     dialog: {
+      targetReal: "In heutiger Kaufkraft",
+      targetRealHint: "Das Ziel wächst ab heute mit der Inflation.",
       title: "Anlagedaten",
       expectedReturn: "Erwartete Rendite pro Jahr",
       expectedReturnHint:

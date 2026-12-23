@@ -9,6 +9,8 @@ import {
   type InvestmentScenario,
   type MonthKey,
   projectInvestment,
+  realProjection,
+  targetAmountOn,
 } from "@budget-budget/core";
 import { Alert, Button, Paper, SimpleGrid, Skeleton, Stack, Text, Title } from "@mantine/core";
 import { IconAlertTriangle, IconCircleCheckFilled } from "@tabler/icons-react";
@@ -17,11 +19,14 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../../i18n/format.ts";
 import { rateDisplayText } from "../loan/percent.ts";
+import { useStoredChoice } from "../loan/stored-choice.ts";
 import type { Account } from "../queries.ts";
-import { monthReached, planTarget, projectionInput, usedReturn } from "./model.ts";
+import { inflationOf, monthReached, planTarget, projectionInput, usedReturn } from "./model.ts";
+import { MONEY_VIEWS } from "./money-view.ts";
 import { ProjectionPanel } from "./projection-panel.tsx";
 import { investmentQuery } from "./queries.ts";
 import { Simulator } from "./simulator.tsx";
+import { useTargetLabel } from "./target-label.ts";
 import { TermsCard } from "./terms-card.tsx";
 import { InvestmentTermsDialog } from "./terms-dialog.tsx";
 
@@ -42,6 +47,9 @@ export function InvestmentSections({
   const view = query.data;
   const [scenario, setScenario] = useState<InvestmentScenario | undefined>();
   const [editing, setEditing] = useState(false);
+  const [moneyView, setMoneyView] = useStoredChoice("bb.investment.money", MONEY_VIEWS, "nominal");
+  const real = moneyView === "real";
+  const targetLabel = useTargetLabel(currency);
 
   const input = useMemo(() => (view && !view.closed ? projectionInput(view) : null), [view]);
   const plan = useMemo(() => (input ? projectInvestment(input) : null), [input]);
@@ -50,6 +58,25 @@ export function InvestmentSections({
       input && scenario ? projectInvestment(applyInvestmentScenario(input, scenario)) : undefined,
     [input, scenario],
   );
+
+  // In today's purchasing power everything derived from the projection is converted.
+  const shown = useMemo(() => {
+    const flows = view?.contributions ?? [];
+    const convert = (projection: typeof plan) =>
+      view && real && projection
+        ? realProjection(
+            projection,
+            { today: view.today, balance: view.balance, contributions: flows },
+            inflationOf(view),
+          )
+        : null;
+    const realPlan = convert(plan);
+    return {
+      plan: realPlan?.projection ?? plan,
+      scenario: convert(scenarioProjection ?? null)?.projection ?? scenarioProjection,
+      contributed: realPlan?.contributed ?? view?.contributed ?? 0,
+    };
+  }, [view, real, plan, scenarioProjection]);
 
   if (query.isError)
     return (
@@ -72,11 +99,12 @@ export function InvestmentSections({
       : null;
 
   const stored = planTarget(terms);
-  const reached = activeTarget(stored, view.today, view.balance).kind !== stored.kind;
+  const inflation = inflationOf(view);
+  const reached = activeTarget(stored, view.today, view.balance, inflation).kind !== stored.kind;
   const reachedText =
     stored.kind === "amount"
       ? (() => {
-          const key = monthReached(view.months, stored.amount);
+          const key = monthReached(view.months, stored, inflation);
           return key ? month(key as MonthKey) : calendarDate(view.today);
         })()
       : stored.kind === "date"
@@ -122,12 +150,15 @@ export function InvestmentSections({
               "expected",
             )}
           </SimpleGrid>
-          {plan && !view.closed && (
+          {plan && shown.plan && !view.closed && (
             <Figure
               label={
                 plan.target.kind === "amount"
                   ? t("investment.header.reachedOn", {
-                      amount: money(plan.target.amount, currency),
+                      amount: targetLabel(
+                        plan.target,
+                        targetAmountOn(plan.target, view.today, inflation),
+                      ),
                     })
                   : t("investment.header.valueOn", { date: calendarDate(plan.endDate) })
               }
@@ -136,7 +167,12 @@ export function InvestmentSections({
                   ? plan.reachedDate
                     ? month(plan.reachedDate.slice(0, 7) as MonthKey)
                     : t("investment.header.never")
-                  : money(plan.endValue, currency)
+                  : money(shown.plan.endValue, currency)
+              }
+              hint={
+                real && plan.target.kind !== "amount"
+                  ? t("investment.header.inTodaysMoney")
+                  : undefined
               }
             />
           )}
@@ -167,18 +203,23 @@ export function InvestmentSections({
         </Paper>
       )}
 
-      {input && plan && (
+      {input && shown.plan && (
         <>
           <ProjectionPanel
+            workspaceId={workspaceId}
             view={view}
             currency={currency}
-            projection={plan}
-            scenario={scenarioProjection}
+            projection={shown.plan}
+            scenario={shown.scenario}
+            contributed={shown.contributed}
+            real={real}
+            onMoneyView={(value) => setMoneyView(value)}
+            canEdit={canEdit}
           />
           <Simulator
             input={input}
-            plan={plan}
-            scenarioProjection={scenarioProjection}
+            plan={shown.plan}
+            scenarioProjection={shown.scenario}
             onScenario={setScenario}
             currency={currency}
           />

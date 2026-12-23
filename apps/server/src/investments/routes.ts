@@ -19,6 +19,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { incomingSchedules } from "../accounts/transfer-schedules.ts";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import { loadBudgetSettings } from "../budget-settings/routes.ts";
 import type { Database } from "../db/client.ts";
 import { accounts, bankAccounts, investmentTerms, transactions } from "../db/schema.ts";
 import { localToday, type Today } from "../lib/clock.ts";
@@ -47,6 +48,8 @@ const putTerms = z
     targetKind: z.enum(TARGET_KINDS).default("default"),
     targetAmount: minorUnits.positive().nullish(),
     targetDate: calendarDate.nullish(),
+    /** The target amount is meant in today's purchasing power. Omitted: unchanged (nominal). */
+    targetReal: z.boolean().optional(),
   })
   .refine(
     (t) =>
@@ -97,6 +100,7 @@ export function investmentRoutes({
     targetKind: row.targetKind,
     targetAmount: row.targetAmount,
     targetDate: row.targetDate,
+    targetPriceBasis: row.targetPriceBasis,
     accrualStart: row.accrualStart,
   });
 
@@ -181,6 +185,10 @@ export function investmentRoutes({
       contributed,
       /** Per month, cumulative at the month's end, up to the current month. */
       months,
+      /** Contributions (positive) and withdrawals (negative) by date, up to today. */
+      contributions: flows,
+      /** The budget's expected inflation, millionths of a percent per year. */
+      expectedInflation: (await loadBudgetSettings(db, workspaceId)).expectedInflation,
       /** The money-weighted return (effective, per year), null with less than a year of history. */
       historicalReturn: historicalReturn(flows, balance, now),
       /** Where the return not booked yet starts counting. */
@@ -233,6 +241,15 @@ export function investmentRoutes({
             .from(bankAccounts)
             .where(eq(bankAccounts.accountId, account.id));
           const autoBooking = input.autoBooking ?? existing?.autoBooking ?? bank === undefined;
+          const targetAmount = input.targetKind === "amount" ? (input.targetAmount ?? null) : null;
+          const real = input.targetReal ?? Boolean(existing?.targetPriceBasis);
+          // The price basis stays until the amount or the switch changes.
+          const targetPriceBasis =
+            targetAmount === null || !real
+              ? null
+              : existing?.targetPriceBasis && existing.targetAmount === targetAmount
+                ? existing.targetPriceBasis
+                : now;
           const values = {
             expectedReturn: input.expectedReturn,
             bookingFrequency: input.bookingFrequency,
@@ -244,7 +261,8 @@ export function investmentRoutes({
             savingsGrowth: input.savingsGrowth ?? existing?.savingsGrowth ?? 0,
             savingsGrowthMonth: input.savingsGrowthMonth ?? existing?.savingsGrowthMonth ?? 1,
             targetKind: input.targetKind,
-            targetAmount: input.targetKind === "amount" ? (input.targetAmount ?? null) : null,
+            targetAmount,
+            targetPriceBasis,
             targetDate: input.targetKind === "date" ? (input.targetDate ?? null) : null,
           };
           if (!existing) {

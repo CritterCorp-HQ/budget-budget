@@ -22,6 +22,8 @@ const view = (overrides: Partial<InvestmentView> = {}): InvestmentView => ({
     { month: "2026-10", contributed: 1_000_000, balance: 1_100_000 },
   ],
   historicalReturn: 4_000_000,
+  contributions: [{ date: "2026-08-01", amount: 1_000_000 }],
+  expectedInflation: 2_000_000,
   accruedFrom: "2026-10-01",
   terms: null,
   schedules: { monthly: [], total: 0, day: null, otherCount: 0 },
@@ -42,6 +44,7 @@ const terms = (overrides: Record<string, unknown> = {}) =>
     targetKind: "default",
     targetAmount: null,
     targetDate: null,
+    targetPriceBasis: null,
     accrualStart: "2026-10-12",
     ...overrides,
   }) as NonNullable<InvestmentView["terms"]>;

@@ -282,16 +282,24 @@ export const apiTokenWorkspaces = pgTable(
 export const budgetingMethod = pgEnum("budgeting_method", ["zero_based_envelope"]);
 
 /** The budget side of a workspace: its main currency and budgeting method. One row per workspace. */
-export const budgetSettings = pgTable("budget_settings", {
-  workspaceId: uuid()
-    .primaryKey()
-    .references(() => workspaces.id, { onDelete: "cascade" }),
-  /** ISO 4217 code of the budget's main currency. */
-  currency: text().notNull(),
-  method: budgetingMethod().notNull().default("zero_based_envelope"),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const budgetSettings = pgTable(
+  "budget_settings",
+  {
+    workspaceId: uuid()
+      .primaryKey()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    /** ISO 4217 code of the budget's main currency. */
+    currency: text().notNull(),
+    method: budgetingMethod().notNull().default("zero_based_envelope"),
+    /** Expected inflation per year in millionths of a percent, 2 % unless changed. */
+    expectedInflation: bigint({ mode: "number" }).notNull().default(2000000),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("budget_settings_inflation_range", sql`${t.expectedInflation} between 0 and 100000000`),
+  ],
+);
 
 // --- Accounts ----------------------------------------------------------------
 
@@ -432,6 +440,11 @@ export const investmentTerms = pgTable(
     targetAmount: money(),
     targetDate: date(),
     /**
+     * Set for a target amount in purchasing power: the day whose purchasing power it means
+     * (the day it was saved). Null: a nominal amount.
+     */
+    targetPriceBasis: date(),
+    /**
      * The return counts from here, if nothing was booked yet: the day the expected return was
      * stored, moved forward when booking is switched on or the account becomes an investment
      * account again / is reopened, so that no return is booked retroactively.
@@ -454,6 +467,10 @@ export const investmentTerms = pgTable(
     check(
       "investment_terms_savings_amount",
       sql`(${t.savingsMode} = 'schedules' and ${t.savingsAmount} is null) or (${t.savingsMode} = 'fixed' and ${t.savingsAmount} >= 0)`,
+    ),
+    check(
+      "investment_terms_price_basis",
+      sql`${t.targetPriceBasis} is null or ${t.targetKind} = 'amount'`,
     ),
     check(
       "investment_terms_target",
