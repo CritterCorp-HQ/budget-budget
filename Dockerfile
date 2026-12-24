@@ -17,7 +17,7 @@ FROM docker:29-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a
 # cosign verifies the signature of every image the updater is about to use. Pinned by digest (the
 # multi-arch index of the official image, itself signed by the Sigstore project), not downloaded
 # by a script at build time. ci.yml signs with the same cosign release (cosign-release there).
-FROM ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769 AS cosign
+FROM ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d AS cosign
 
 # --- Build the web app --------------------------------------------------------
 FROM base AS web
